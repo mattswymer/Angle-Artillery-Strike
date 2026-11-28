@@ -645,6 +645,29 @@ test("production jump crouches, extends, leaves the ground, tucks, and lands sof
     "torso must remain upright through landing");
 });
 
+test("jump animation lifts both arms and returns them to neutral after landing", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  const rig = productionRig.createStanceRig(world, 0, () => 0, () => 0);
+  const expected = {
+    crouch: [-0.28, 0.28],
+    extend: [-0.58, 0.58],
+    air: [-0.95, 0.95],
+    land: [-0.38, 0.38],
+    idle: [0, 0]
+  };
+  for (const [phase, targets] of Object.entries(expected)) {
+    rig.jumpPhase = phase;
+    const diagnostics = productionRig.stanceController(
+      rig, () => 0, () => 0, 1, 3.5, 0.06, 1.5,
+      0.18, 0.25, 6, 6, 0.12, 0.2, 1, 1, 1
+    );
+    assert.ok(Math.abs(diagnostics.armTargets.leftShoulder - targets[0]) < 1e-9);
+    assert.ok(Math.abs(diagnostics.armTargets.rightShoulder - targets[1]) < 1e-9);
+    assert.ok(Math.abs(diagnostics.armTargets.leftElbow) > 0 ||
+      phase === "idle" || phase === "land");
+  }
+});
+
 test("production rig module builds the same twelve-body, eleven-joint character", () => {
   const world = new planck.World({ gravity: planck.Vec2(0, -10) });
   const ground = world.createBody();
