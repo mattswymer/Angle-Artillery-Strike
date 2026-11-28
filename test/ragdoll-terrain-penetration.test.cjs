@@ -45,7 +45,7 @@ function assertRagdollAboveFlatTerrain(rig, step) {
   for (const piece of rig.pieces) {
     const bottom = lowestFixturePoint(piece);
     assert.ok(
-      bottom >= 0.985,
+      bottom >= 0.999,
       `${piece.name} penetrated the y=1 terrain at step ${step}: bottom=${bottom.toFixed(4)}`
     );
   }
@@ -149,7 +149,7 @@ test("ragdoll segments remain outside sloped terrain during a downward impact", 
         const center = body.getPosition();
         const lowest = center.y - piece.halfWidth * Math.sqrt(1 + slope * slope);
         assert.ok(
-          lowest >= heightAt(center.x) - 0.04,
+          lowest >= heightAt(center.x) - 0.001,
           `${piece.name} penetrated sloped terrain at step ${step}: ${lowest.toFixed(4)}`
         );
         continue;
@@ -160,7 +160,7 @@ test("ragdoll segments remain outside sloped terrain during a downward impact", 
             x * piece.halfWidth, y * piece.halfHeight
           ));
           assert.ok(
-            corner.y >= heightAt(corner.x) - 0.04,
+            corner.y >= heightAt(corner.x) - 0.001,
             `${piece.name} penetrated sloped terrain at step ${step}`
           );
         }
@@ -208,7 +208,7 @@ function assertPieceOutsideTerrainMask(piece, terrain, step) {
     const topSolid = topSolidYAt(terrain, point.x);
     if (topSolid === null) continue;
     assert.ok(
-      point.y >= topSolid - 0.04,
+      point.y >= topSolid - 0.001,
       `${piece.name} entered solid terrain at step ${step}: point=(${point.x.toFixed(3)}, ${point.y.toFixed(3)}), solidTop=${topSolid.toFixed(3)}`
     );
   }
