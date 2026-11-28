@@ -202,6 +202,49 @@ test("active character can jump while moving and never snaps back to the jump or
   assert.ok(character.body.getPosition().x > jumpOriginX + 0.45);
 });
 
+test("walking jump returns to the active walk cycle immediately after landing", () => {
+  const { world, heightAt } = flatWorld();
+  const character = ActiveCharacter.create(Planck, world, { x: 0, heightAt });
+  for (let i = 0; i < 10; i++) {
+    character.update(1 / 50, 0);
+    world.step(1 / 50, 8, 3);
+  }
+  character.setMove(1);
+  character.update(1 / 50, 1);
+  assert.equal(character.jump(), true);
+
+  let landed = false;
+  for (let i = 0; i < 100; i++) {
+    character.setMove(1);
+    character.update(1 / 50, 1);
+    world.step(1 / 50, 8, 3);
+    if (character.grounded() && character.pose().animation === "land") {
+      landed = true;
+      break;
+    }
+  }
+  assert.equal(landed, true, "jump should reach its landing pose");
+
+  let previous = character.pose();
+  let legMotion = 0;
+  let armMotion = 0;
+  for (let i = 0; i < 12; i++) {
+    character.setMove(1);
+    character.update(1 / 50, 1);
+    world.step(1 / 50, 8, 3);
+    const current = character.pose();
+    assert.equal(current.animation, "idle",
+      "landing pose should hand control back to locomotion");
+    legMotion += Math.abs(current.leftFoot.x - previous.leftFoot.x) +
+      Math.abs(current.rightFoot.x - previous.rightFoot.x);
+    armMotion += Math.abs(current.leftHand.x - previous.leftHand.x) +
+      Math.abs(current.rightHand.x - previous.rightHand.x);
+    previous = current;
+  }
+  assert.ok(legMotion > 0.08, "legs should resume alternating after landing");
+  assert.ok(armMotion > 0.02, "arms should resume counter-swinging after landing");
+});
+
 test("active character can step onto a 0.4 unit ledge using the forward ground ray", () => {
   const { world, heightAt } = makeWorld(
     [[-5, 0], [0, 0], [0.01, 0.4], [5, 0.4]],
