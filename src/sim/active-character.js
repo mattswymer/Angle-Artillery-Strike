@@ -166,7 +166,11 @@
       if (direction !== 0 && jumpPosePhase === "idle") {
         gaitPhase += dt * BODY.walkSpeed * 3.2;
       }
-      if (!wasGrounded && grounded && jumpPosePhase !== "idle") {
+      // setMove() can snap the character onto terrain before this update
+      // runs, so a wasGrounded transition is not reliable in the live frame
+      // order. The jump phase itself tells us whether ground contact is a
+      // landing: any airborne phase that is now grounded must enter landing.
+      if (grounded && ["takeoff", "rise", "fall"].includes(jumpPosePhase)) {
         jumpPosePhase = "land";
         jumpPoseElapsed = 0;
       } else if (jumpPosePhase === "land" && jumpPoseElapsed >= 0.18) {
