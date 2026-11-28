@@ -319,8 +319,12 @@ const FOOT_HALF_HEIGHT = 0.03;
       this.fallReason = "hit";
       for (const body of this.bodies) body.setAwake(true);
       for (const joint of this.joints) {
+        // Keep every revolute connection, but remove artificial angular stops.
+        // A limp limb should be free to fold or extend; the joint itself keeps
+        // it attached to the articulated assembly.
         joint.setMotorSpeed(0);
         joint.setMaxMotorTorque(0);
+        joint.enableLimit(false);
       }
       const mass = targetBody.getMass();
       targetBody.applyLinearImpulse(
