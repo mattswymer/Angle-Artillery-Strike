@@ -206,18 +206,19 @@ test("walking jump returns to the active walk cycle immediately after landing", 
   const { world, heightAt } = flatWorld();
   const character = ActiveCharacter.create(Planck, world, { x: 0, heightAt });
   for (let i = 0; i < 10; i++) {
-    character.update(1 / 50, 0);
     world.step(1 / 50, 8, 3);
+    character.update(1 / 50, 0);
   }
   character.setMove(1);
+  world.step(1 / 50, 8, 3);
   character.update(1 / 50, 1);
   assert.equal(character.jump(), true);
 
   let landed = false;
   for (let i = 0; i < 100; i++) {
     character.setMove(1);
-    character.update(1 / 50, 1);
     world.step(1 / 50, 8, 3);
+    character.update(1 / 50, 1);
     if (character.grounded() && character.pose().animation === "land") {
       landed = true;
       break;
@@ -230,8 +231,8 @@ test("walking jump returns to the active walk cycle immediately after landing", 
   let armMotion = 0;
   for (let i = 0; i < 12; i++) {
     character.setMove(1);
-    character.update(1 / 50, 1);
     world.step(1 / 50, 8, 3);
+    character.update(1 / 50, 1);
     const current = character.pose();
     assert.equal(current.animation, "idle",
       "landing pose should hand control back to locomotion");
