@@ -193,7 +193,9 @@
         const dx = Math.cos(angle);
         const dy = Math.sin(angle);
         const x = Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, shoulder.x + dx * 0.42));
-        return { x, y: Math.max(shoulder.y + dy * 0.12, heightAt(x) + 0.18) };
+        // Match the visible shoulder; do not lift the aim origin to clear
+        // terrain ahead of the character.
+        return { x, y: shoulder.y + dy * 0.12 };
       },
       pose() {
         return state.active ? state.active.pose() : null;
