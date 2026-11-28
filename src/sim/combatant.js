@@ -260,6 +260,18 @@
       }
       state.ragdollElapsed += dt;
       const rig = state.rig;
+      // Preserve the initial loose impact, then add damping as the whole
+      // assembly slows so small residual motion can settle instead of hunting.
+      const maxSpeed = Math.max(...rig.bodies.map(body =>
+        Math.max(body.getLinearVelocity().length(), Math.abs(body.getAngularVelocity()) * 0.25)
+      ));
+      const timeBlend = Math.max(0, Math.min(1, (state.ragdollElapsed - 0.4) / 1.6));
+      const speedBlend = Math.max(0, Math.min(1, 1 - maxSpeed / 4));
+      const damping = 0.08 + 1.15 * timeBlend * speedBlend;
+      for (const body of rig.bodies) {
+        body.setLinearDamping(damping);
+        body.setAngularDamping(damping * 0.8);
+      }
       const recovery = CharacterRig.updateRigRecovery(rig, dt, heightAt);
       if (rig.recovering) {
         const settings = rig.settings;
