@@ -20,7 +20,8 @@
       team, number, collisionGroup,
       active: null, rig: null, body: null,
       mode: "active", grounded: false, stableTime: 0,
-      ragdollElapsed: 0, recoveryReason: null
+      ragdollElapsed: 0, recoveryReason: null,
+      getUpAnimation: null, gettingUp: false
     };
 
     function tagRagdoll(rig) {
@@ -72,14 +73,81 @@
       return center;
     }
 
+    function poseFromRig(rig) {
+      const joint = name => {
+        const point = rig.jointMap[name].getAnchorA();
+        return { x: point.x, y: point.y };
+      };
+      const head = rig.head.getPosition();
+      const headRadius = 0.135;
+      const headBottom = { x: head.x, y: head.y - headRadius };
+      const hipsLeft = joint("leftHip");
+      const hipsRight = joint("rightHip");
+      const hips = {
+        x: (hipsLeft.x + hipsRight.x) / 2,
+        y: (hipsLeft.y + hipsRight.y) / 2
+      };
+      const torsoTop = {
+        x: headBottom.x + (hips.x - headBottom.x) * 0.36,
+        y: headBottom.y + (hips.y - headBottom.y) * 0.36
+      };
+      const neckTop = {
+        x: headBottom.x + (torsoTop.x - headBottom.x) * 0.45,
+        y: headBottom.y + (torsoTop.y - headBottom.y) * 0.45
+      };
+      const leftHand = rig.byName["left-lower-arm"].body.getWorldPoint(Vec2(0, -0.17));
+      const rightHand = rig.byName["right-lower-arm"].body.getWorldPoint(Vec2(0, -0.17));
+      const leftFoot = rig.byName["left-foot"].body.getWorldPoint(Vec2(0.12, 0));
+      const rightFoot = rig.byName["right-foot"].body.getWorldPoint(Vec2(0.12, 0));
+      const highestPiece = Math.max(...rig.pieces.map(piece => {
+        const point = piece.body.getPosition();
+        return point.y + (piece.circle ? piece.halfWidth : piece.halfHeight);
+      }));
+      return {
+        head: { x: head.x, y: head.y }, headRadius, neckTop, torsoTop, hips,
+        leftElbow: joint("leftElbow"), rightElbow: joint("rightElbow"),
+        leftKnee: joint("leftKnee"), rightKnee: joint("rightKnee"),
+        leftHand: { x: leftHand.x, y: leftHand.y },
+        rightHand: { x: rightHand.x, y: rightHand.y },
+        leftFoot: { x: leftFoot.x, y: leftFoot.y },
+        rightFoot: { x: rightFoot.x, y: rightFoot.y },
+        healthBarY: highestPiece + 0.28
+      };
+    }
+
+    function interpolatePose(from, to, progress) {
+      const pose = {};
+      for (const key of Object.keys(to)) {
+        if (typeof to[key] === "number") {
+          pose[key] = from[key] + (to[key] - from[key]) * progress;
+        } else if (to[key] && typeof to[key] === "object") {
+          pose[key] = {
+            x: from[key].x + (to[key].x - from[key].x) * progress,
+            y: from[key].y + (to[key].y - from[key].y) * progress
+          };
+        } else {
+          pose[key] = to[key];
+        }
+      }
+      return pose;
+    }
+
     function recover(forceRelocate = false) {
       if (!state.rig) return false;
       const rig = state.rig;
       const currentX = rig.hull.getPosition().x;
       const stable = CharacterRig.rigIsStable(rig);
+      const fromPose = poseFromRig(rig);
       const x = forceRelocate || !stable ? findStandableX(currentX) : currentX;
       for (const body of rig.bodies) world.destroyBody(body);
       createActive(x);
+      state.getUpAnimation = {
+        from: fromPose,
+        to: { ...state.active.pose(), healthBarY: state.active.pose().head.y + 0.23 },
+        elapsed: 0,
+        duration: 0.9
+      };
+      state.gettingUp = true;
       state.ragdollElapsed = 0;
       state.recoveryReason = forceRelocate ? "timeout-relocation" : "natural";
       return true;
@@ -126,8 +194,18 @@
 
     function update(dt = 1 / 50, direction = null) {
       if (state.mode === "active") {
-        state.active.update(dt, direction);
+        state.active.update(dt, state.gettingUp ? 0 : direction);
         state.grounded = state.active.grounded();
+        if (state.getUpAnimation) {
+          const animation = state.getUpAnimation;
+          animation.elapsed += dt;
+          const t = Math.max(0, Math.min(1, animation.elapsed / animation.duration));
+          const eased = t * t * (3 - 2 * t);
+          if (t >= 1) {
+            state.getUpAnimation = null;
+            state.gettingUp = false;
+          }
+        }
         return;
       }
       state.ragdollElapsed += dt;
@@ -198,7 +276,13 @@
         return { x, y: shoulder.y + dy * 0.12 };
       },
       pose() {
-        return state.active ? state.active.pose() : null;
+        if (!state.active) return null;
+        const target = { ...state.active.pose(), healthBarY: state.active.pose().head.y + 0.23 };
+        if (!state.getUpAnimation) return target;
+        const animation = state.getUpAnimation;
+        const t = Math.max(0, Math.min(1, animation.elapsed / animation.duration));
+        const eased = t * t * (3 - 2 * t);
+        return interpolatePose(animation.from, target, eased);
       }
     });
   }
