@@ -25,7 +25,7 @@ function seeded(seed) {
   };
 }
 
-function makeActor(seed = 1) {
+function makeActor(seed = 1, options = {}) {
   const random = seeded(seed);
   const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
   const ground = world.createBody({ userData: { kind: "terrain" } });
@@ -42,7 +42,7 @@ function makeActor(seed = 1) {
     settingsForX,
     collisionGroup: -1,
     team: 0, number: 1, worldWidth: 16,
-    isOccupied: () => false
+    isOccupied: options.isOccupied || (() => false)
   });
   return { world, actor, random };
 }
@@ -125,7 +125,7 @@ test("ragdoll timeout relocates a stuck character and restores one active body",
 });
 
 test("an unsupported ragdoll is moved as one connected rig onto unoccupied terrain", () => {
-  const { world, actor } = makeActor(29);
+  const { world, actor } = makeActor(29, { isOccupied: x => x > 8 });
   actor.enterRagdoll(Planck.Vec2(0, 0));
   const rig = actor.rig;
   for (const body of rig.bodies) {
