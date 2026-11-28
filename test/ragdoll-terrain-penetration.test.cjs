@@ -53,7 +53,9 @@ function assertRagdollAboveFlatTerrain(rig, step) {
 
 function stepAndCheck(world, rig, count, offset = 0) {
   for (let i = 0; i < count; i++) {
-    world.step(1 / 50, 180, 60);
+    world.step(1 / 100, 180, 60);
+    assertRagdollAboveFlatTerrain(rig, offset + i);
+    world.step(1 / 100, 180, 60);
     assertRagdollAboveFlatTerrain(rig, offset + i);
   }
 }
@@ -142,7 +144,7 @@ test("ragdoll segments remain outside sloped terrain during a downward impact", 
   rig.hit(Planck.Vec2(0, -20), rig.hull);
 
   for (let step = 0; step < 320; step++) {
-    world.step(1 / 50, 180, 60);
+    world.step(1 / 100, 180, 60);
     for (const piece of rig.pieces) {
       const body = piece.body;
       if (piece.circle) {
@@ -163,6 +165,26 @@ test("ragdoll segments remain outside sloped terrain during a downward impact", 
             corner.y >= heightAt(corner.x) - 0.001,
             `${piece.name} penetrated sloped terrain at step ${step}`
           );
+        }
+      }
+    }
+    world.step(1 / 100, 180, 60);
+    for (const piece of rig.pieces) {
+      const body = piece.body;
+      if (piece.circle) {
+        const center = body.getPosition();
+        const lowest = center.y - piece.halfWidth * Math.sqrt(1 + slope * slope);
+        assert.ok(lowest >= heightAt(center.x) - 0.001,
+          `${piece.name} penetrated sloped terrain at step ${step} (second substep)`);
+      } else {
+        for (const x of [-1, 1]) {
+          for (const y of [-1, 1]) {
+            const corner = body.getWorldPoint(Planck.Vec2(
+              x * piece.halfWidth, y * piece.halfHeight
+            ));
+            assert.ok(corner.y >= heightAt(corner.x) - 0.001,
+              `${piece.name} penetrated sloped terrain at step ${step} (second substep)`);
+          }
         }
       }
     }
@@ -225,7 +247,11 @@ test("ragdoll cannot pass through the solid walls or floor around a freshly carv
   rig.hit(Planck.Vec2(12, -8), rig.hull);
 
   for (let step = 0; step < 360; step++) {
-    world.step(1 / 50, 180, 60);
+    world.step(1 / 100, 180, 60);
+    for (const piece of rig.pieces) {
+      assertPieceOutsideTerrainMask(piece, terrain, step);
+    }
+    world.step(1 / 100, 180, 60);
     for (const piece of rig.pieces) {
       assertPieceOutsideTerrainMask(piece, terrain, step);
     }
