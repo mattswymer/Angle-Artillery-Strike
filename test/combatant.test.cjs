@@ -109,12 +109,19 @@ test("ragdoll timeout relocates a stuck character and restores one active body",
   }
   assert.equal(actor.mode, "active");
   assert.equal(actor.recoveryReason, "timeout-relocation");
+  assert.equal(actor.gettingUp, true, "timeout recovery should begin a visible get-up transition");
+  const startPose = actor.pose();
+  assert.ok(startPose && startPose.head && startPose.leftHand && startPose.rightFoot,
+    "get-up transition should expose a complete connected stickman pose");
   assert.equal(countDynamicBodies(world), 1);
   assert.equal(countJoints(world), 0);
   actor.update(1 / 50, 0);
   world.step(1 / 50, 8, 3);
   actor.update(1 / 50, 0);
   assert.equal(actor.active.grounded(), true);
+  for (let i = 0; i < 60; i++) actor.update(1 / 50, 0);
+  assert.equal(actor.gettingUp, false, "get-up animation should finish and return to normal control");
+  assert.equal(actor.pose().headRadius, 0.135);
 });
 
 test("50 seeded explosion handoffs never leave a combatant stuck in ragdoll mode", () => {
