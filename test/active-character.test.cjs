@@ -273,6 +273,19 @@ test("muzzle position follows the rendered shoulder rather than the body origin"
   assert.ok(Math.abs(muzzle.x - (pose.torsoTop.x + 0.42)) < 1e-9);
 });
 
+test("aim origin stays at shoulder height while moving past a higher terrain sample", () => {
+  const heightAt = x => x > 2.3 ? 3 : 0;
+  const { world } = flatWorld();
+  const character = ActiveCharacter.create(Planck, world, { x: 2, heightAt });
+  character.body.setLinearVelocity(Planck.Vec2(2, 0));
+
+  const pose = character.pose();
+  const muzzle = character.muzzlePosition(0);
+  assert.ok(Math.abs(muzzle.y - pose.torsoTop.y) < 1e-9,
+    "terrain ahead lifted the aim origin above the rendered shoulder");
+  assert.ok(muzzle.x > pose.torsoTop.x);
+});
+
 test("active character and muzzle follow the stickman after terrain is lowered", () => {
   let surface = 0;
   const heightAt = () => surface;
