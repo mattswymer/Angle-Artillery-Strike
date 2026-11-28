@@ -272,15 +272,12 @@
         body.setLinearDamping(damping);
         body.setAngularDamping(damping * 0.8);
       }
-      const recovery = CharacterRig.updateRigRecovery(rig, dt, heightAt);
+      CharacterRig.updateRigRecovery(rig, dt, heightAt);
       if (rig.recovering) {
-        const settings = rig.settings;
-        CharacterRig.stanceController(
-          rig, heightAt, terrainAngleAt, recovery.stiffness,
-          3.5, 0.06, 1.5, settings.stepReach, settings.stepLookahead,
-          6, 6, settings.swingHeight, settings.swingDuration,
-          1, settings.hipHeightBlend, settings.upperBodyTorqueScale
-        );
+        // Physics owns impact and settling. Once every segment has rested on
+        // terrain, hand the captured pose to the deterministic get-up animation.
+        recover(false);
+        return;
       }
       if (rig.mode === "active" && CharacterRig.rigIsStable(rig)) {
         state.stableTime += dt;
