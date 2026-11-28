@@ -100,6 +100,22 @@ test("ragdoll body and physical limbs remain supported by the terrain", () => {
     "no articulated ragdoll segment has physical terrain support contact");
 });
 
+test("a terrain-settled ragdoll transitions directly into the get-up animation", () => {
+  const { world, actor } = makeActor(19);
+  actor.enterRagdoll(Planck.Vec2(0, 0));
+  for (let i = 0; i < 500 && !actor.gettingUp; i++) {
+    actor.update(1 / 50, null);
+    world.step(1 / 50, 180, 60);
+  }
+  assert.equal(actor.mode, "active");
+  assert.equal(actor.gettingUp, true,
+    "settled physical ragdoll should hand off to the visible get-up animation");
+  assert.equal(actor.recoveryReason, "natural");
+  assert.equal(countDynamicBodies(world), 1);
+  assert.equal(countJoints(world), 0);
+  actor.destroy();
+});
+
 test("ragdoll timeout relocates a stuck character and restores one active body", () => {
   const { world, actor } = makeActor(22);
   actor.enterRagdoll(Planck.Vec2(7, 9));
