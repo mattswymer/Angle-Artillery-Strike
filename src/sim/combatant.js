@@ -136,6 +136,26 @@
       return pose;
     }
 
+    function rotatePoseAroundHips(pose, angle) {
+      if (!angle) return pose;
+      const pivot = pose.hips;
+      const cosine = Math.cos(angle);
+      const sine = Math.sin(angle);
+      const rotated = { ...pose };
+      for (const [key, value] of Object.entries(pose)) {
+        if (!value || typeof value !== "object" ||
+            typeof value.x !== "number" || typeof value.y !== "number") continue;
+        const x = value.x - pivot.x;
+        const y = value.y - pivot.y;
+        rotated[key] = {
+          x: pivot.x + x * cosine - y * sine,
+          y: pivot.y + x * sine + y * cosine
+        };
+      }
+      rotated.healthBarY = rotated.head.y + 0.23;
+      return rotated;
+    }
+
     function relocateRigToTerrain(rig) {
       const centerX = rig.hull.getPosition().x;
       const maxX = (options.worldWidth || 24) - 0.35;
@@ -192,6 +212,7 @@
       state.getUpAnimation = {
         from: fromPose,
         to: { ...state.active.pose(), healthBarY: state.active.pose().head.y + 0.23 },
+        terrainAngle: terrainAngleAt(x),
         elapsed: 0,
         duration: 0.9
       };
@@ -351,7 +372,12 @@
         const animation = state.getUpAnimation;
         const t = Math.max(0, Math.min(1, animation.elapsed / animation.duration));
         const eased = t * t * (3 - 2 * t);
-        return interpolatePose(animation.from, target, eased);
+        // Start the standing target aligned to the local slope, then smoothly
+        // blend back to the normal upright stance as the get-up completes.
+        const slopeAlignedTarget = rotatePoseAroundHips(
+          target, animation.terrainAngle * (1 - eased)
+        );
+        return interpolatePose(animation.from, slopeAlignedTarget, eased);
       }
     });
   }
