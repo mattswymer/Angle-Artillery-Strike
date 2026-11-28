@@ -123,7 +123,6 @@
       direction = Math.max(-1, Math.min(1, Math.sign(direction)));
       if (direction) facing = direction;
       const velocity = body.getLinearVelocity();
-      if (direction !== 0) gaitPhase += dt * BODY.walkSpeed * 3.2;
       body.setLinearVelocity(Vec2(direction * BODY.walkSpeed, velocity.y));
       if (!jumpLock) snapToGround(direction);
       return grounded;
@@ -161,6 +160,12 @@
         }
       }
       if (!jumpLock) snapToGround(direction || 0);
+      // Advance the walk cycle from the fixed-step update, not from setMove.
+      // This keeps the gait synchronized after landing even when input and
+      // physics updates arrive through different call paths.
+      if (grounded && direction !== 0) {
+        gaitPhase += dt * BODY.walkSpeed * 3.2;
+      }
       if (!wasGrounded && grounded && jumpPosePhase !== "idle") {
         jumpPosePhase = "land";
         jumpPoseElapsed = 0;
