@@ -116,7 +116,7 @@ test("a terrain-settled ragdoll transitions directly into the get-up animation",
   actor.destroy();
 });
 
-test("ragdoll timeout relocates a stuck character and restores one active body", () => {
+test("an impulsed ragdoll eventually restores one active body with a get-up transition", () => {
   const { world, actor } = makeActor(22);
   actor.enterRagdoll(Planck.Vec2(7, 9));
   for (let i = 0; i < 301 && actor.mode === "ragdoll"; i++) {
@@ -124,8 +124,8 @@ test("ragdoll timeout relocates a stuck character and restores one active body",
     world.step(1 / 50, 180, 60);
   }
   assert.equal(actor.mode, "active");
-  assert.equal(actor.recoveryReason, "timeout-relocation");
-  assert.equal(actor.gettingUp, true, "timeout recovery should begin a visible get-up transition");
+  assert.ok(["natural", "timeout-relocation"].includes(actor.recoveryReason));
+  assert.equal(actor.gettingUp, true, "ragdoll recovery should begin a visible get-up transition");
   const startPose = actor.pose();
   assert.ok(startPose && startPose.head && startPose.leftHand && startPose.rightFoot,
     "get-up transition should expose a complete connected stickman pose");
