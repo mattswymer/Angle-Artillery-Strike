@@ -163,7 +163,7 @@
       // Advance the walk cycle from the fixed-step update, not from setMove.
       // This keeps the gait synchronized after landing even when input and
       // physics updates arrive through different call paths.
-      if (grounded && direction !== 0) {
+      if (direction !== 0 && jumpPosePhase === "idle") {
         gaitPhase += dt * BODY.walkSpeed * 3.2;
       }
       if (!wasGrounded && grounded && jumpPosePhase !== "idle") {
@@ -177,7 +177,11 @@
 
     function pose() {
       const p = body.getPosition();
-      const moving = Math.abs(body.getLinearVelocity().x) > 0.15 && grounded;
+      // Once the jump state machine returns to idle, horizontal travel should
+      // immediately use the ordinary walk cycle. Do not let a one-frame lag
+      // in the ground-contact flag freeze the limbs while the body keeps moving.
+      const moving = Math.abs(body.getLinearVelocity().x) > 0.15 &&
+        jumpPosePhase === "idle";
       const phase = gaitPhase % (Math.PI * 2);
       const H = 1.65;
       const headRadius = 0.135; // Match the physical ragdoll head exactly.
