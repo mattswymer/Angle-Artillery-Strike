@@ -246,6 +246,45 @@ test("jump returns to the active walk cycle after landing", () => {
   assert.ok(armMotion > 0.02, "arms should resume counter-swinging after landing");
 });
 
+test("live movement update order completes jump landing and resumes walking", () => {
+  const { world, heightAt } = flatWorld();
+  const character = ActiveCharacter.create(Planck, world, { x: 0, heightAt });
+  for (let i = 0; i < 10; i++) {
+    character.update(1 / 50, 0);
+    world.step(1 / 50, 8, 3);
+  }
+  assert.equal(character.jump(), true);
+
+  let sawLanding = false;
+  for (let i = 0; i < 100; i++) {
+    // Match main.js: movement ground-snap, character update, then physics.
+    character.setMove(1);
+    character.update(1 / 50, 1);
+    world.step(1 / 50, 8, 3);
+    const pose = character.pose();
+    if (pose.animation === "land") sawLanding = true;
+    if (sawLanding && pose.animation === "idle") break;
+  }
+  assert.equal(sawLanding, true, "live update order should trigger landing");
+  assert.equal(character.pose().animation, "idle",
+    "landing should return to the normal locomotion state");
+
+  let previous = character.pose();
+  let limbMotion = 0;
+  for (let i = 0; i < 12; i++) {
+    character.setMove(1);
+    character.update(1 / 50, 1);
+    world.step(1 / 50, 8, 3);
+    const pose = character.pose();
+    limbMotion += Math.abs(pose.leftFoot.x - previous.leftFoot.x) +
+      Math.abs(pose.rightFoot.x - previous.rightFoot.x) +
+      Math.abs(pose.leftHand.x - previous.leftHand.x) +
+      Math.abs(pose.rightHand.x - previous.rightHand.x);
+    previous = pose;
+  }
+  assert.ok(limbMotion > 0.1, "walking limbs should animate after landing");
+});
+
 test("active character can step onto a 0.4 unit ledge using the forward ground ray", () => {
   const { world, heightAt } = makeWorld(
     [[-5, 0], [0, 0], [0.01, 0.4], [5, 0.4]],
