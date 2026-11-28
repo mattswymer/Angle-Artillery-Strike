@@ -124,6 +124,33 @@ test("ragdoll timeout relocates a stuck character and restores one active body",
   assert.equal(actor.pose().headRadius, 0.135);
 });
 
+test("an unsupported ragdoll is moved as one connected rig onto unoccupied terrain", () => {
+  const { world, actor } = makeActor(29);
+  actor.enterRagdoll(Planck.Vec2(0, 0));
+  const rig = actor.rig;
+  for (const body of rig.bodies) {
+    const position = body.getPosition();
+    body.setTransform(Planck.Vec2(position.x + 10, position.y + 2), body.getAngle());
+  }
+  const relativeHeadX = rig.head.getPosition().x - rig.hull.getPosition().x;
+  const relativeHeadY = rig.head.getPosition().y - rig.hull.getPosition().y;
+  for (let i = 0; i < 301 && actor.recoveryReason !== "terrain-relocation"; i++) {
+    actor.update(1 / 50, null);
+    world.step(1 / 50, 180, 60);
+  }
+  assert.equal(actor.mode, "ragdoll", "the rig should remain physical while it drops onto terrain");
+  assert.equal(actor.recoveryReason, "terrain-relocation");
+  assert.ok(actor.rig.hull.getPosition().x < 8,
+    "unsupported rig should be moved back over the available terrain");
+  assert.ok(Math.abs(
+    actor.rig.head.getPosition().x - actor.rig.hull.getPosition().x - relativeHeadX
+  ) < 1e-8, "horizontal rig geometry must be preserved during relocation");
+  assert.ok(Math.abs(
+    actor.rig.head.getPosition().y - actor.rig.hull.getPosition().y - relativeHeadY
+  ) < 1e-8, "vertical rig geometry must be preserved during relocation");
+  actor.destroy();
+});
+
 test("50 seeded explosion handoffs never leave a combatant stuck in ragdoll mode", () => {
   const failures = [];
   for (let seed = 1; seed <= 50; seed++) {
