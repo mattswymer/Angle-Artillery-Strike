@@ -5,6 +5,74 @@ const assert = require("node:assert/strict");
 const Planck = require("planck");
 const CharacterRig = require("../src/character-rig.js").create(Planck);
 
+test("a ragdoll hit applies a coherent rigid-body impulse to every connected segment", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
+  const rig = CharacterRig.createStanceRig(
+    world, 0, () => 0, () => 0,
+    0.12, 0.95, 0, 0, 0.6, "side", 0.4, 1, -17
+  );
+  const target = rig.hull;
+  const targetMass = target.getMass();
+  const dv = Planck.Vec2(8, 5);
+  const impact = Planck.Vec2(
+    target.getWorldCenter().x + 0.2,
+    target.getWorldCenter().y + 0.15
+  );
+
+  let totalMass = 0;
+  let centerX = 0;
+  let centerY = 0;
+  for (const body of rig.bodies) {
+    const mass = body.getMass();
+    const center = body.getWorldCenter();
+    totalMass += mass;
+    centerX += center.x * mass;
+    centerY += center.y * mass;
+  }
+  const centerOfMass = Planck.Vec2(centerX / totalMass, centerY / totalMass);
+  let totalInertia = 0;
+  for (const body of rig.bodies) {
+    const mass = body.getMass();
+    const center = body.getWorldCenter();
+    const x = center.x - centerOfMass.x;
+    const y = center.y - centerOfMass.y;
+    totalInertia += body.getInertia() + mass * (x * x + y * y);
+  }
+  const impulse = Planck.Vec2(dv.x * targetMass, dv.y * targetMass);
+  const angularImpulse =
+    (impact.x - centerOfMass.x) * impulse.y -
+    (impact.y - centerOfMass.y) * impulse.x;
+  const expectedAngularVelocity = angularImpulse / totalInertia;
+  const expectedTranslation = Planck.Vec2(
+    impulse.x / totalMass,
+    impulse.y / totalMass
+  );
+
+  rig.hit(dv, target, impact);
+
+  for (const body of rig.bodies) {
+    const center = body.getWorldCenter();
+    const x = center.x - centerOfMass.x;
+    const y = center.y - centerOfMass.y;
+    assert.ok(Math.abs(body.getAngularVelocity() - expectedAngularVelocity) < 1e-8);
+    assert.ok(Math.abs(
+      body.getLinearVelocity().x -
+      (expectedTranslation.x - expectedAngularVelocity * y)
+    ) < 1e-8);
+    assert.ok(Math.abs(
+      body.getLinearVelocity().y -
+      (expectedTranslation.y + expectedAngularVelocity * x)
+    ) < 1e-8);
+  }
+
+  for (const joint of rig.joints) {
+    const a = joint.getAnchorA();
+    const b = joint.getAnchorB();
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1e-6,
+      "impact must not pull connected joint anchors apart");
+  }
+});
+
 test("an unobstructed ragdoll settles and sleeps as one articulated assembly", () => {
   const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
   world.setAllowSleeping(true);
