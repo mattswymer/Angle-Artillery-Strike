@@ -455,12 +455,13 @@ test("limp recovery waits for low speed and ground contact, then smoothly raises
 
   let recoveryStarted = false;
   let maxRecoveryStiffness = 0;
+  let lastControl = null;
   for (let i = 0; i < 1000 && rig.mode === "limp"; i++) {
     const state = updateRigRecovery(rig, 0.02, () => 0);
     if (rig.recovering) {
       recoveryStarted = true;
       maxRecoveryStiffness = Math.max(maxRecoveryStiffness, state.stiffness);
-      stanceController(rig, () => 0, () => 0, state.stiffness,
+      lastControl = stanceController(rig, () => 0, () => 0, state.stiffness,
         3.5, 0.02, 1.5, 0.12, 0.41, 6, 6, 0.12, 0.2, 1, 1, 0.1);
     }
     world.step(1 / 50, 180, 60);
@@ -493,6 +494,13 @@ test("limp recovery waits for low speed and ground contact, then smoothly raises
       }
       return count;
     }),
+    stanceTargets: rig.stanceTargets,
+    recoveryPelvisRatio: rig.recoveryPelvisRatio,
+    hipAngles: rig.legs.map(leg => leg.hip.getJointAngle()),
+    hipMotorSpeeds: rig.legs.map(leg => leg.hip.getMotorSpeed()),
+    kneeAngles: rig.legs.map(leg => leg.knee.getJointAngle()),
+    kneeMotorSpeeds: rig.legs.map(leg => leg.knee.getMotorSpeed()),
+    lastControl,
     hullAngle: rig.hull.getAngle(),
     hullPosition: rig.hull.getPosition(),
     hullVelocity: rig.hull.getLinearVelocity(),
