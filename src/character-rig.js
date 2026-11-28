@@ -951,11 +951,32 @@ function driveJoint(joint, target, kp, wMax, tauMax, stiffness) {
     driveJoint(leg.ankle, ankleTargetAngle, 12, 3, ankleTorqueMax, legStiffness);
   }
 
-  // Keep the head and arms in a neutral, articulated carry pose. These joints
-  // use the same bounded motor driver as the lower body.
+  // Keep the head neutral, but let the arms actively accompany a jump.
+  // Mirrored shoulder targets lift both arms instead of leaving them trailing
+  // behind the torso during ascent and descent. Stronger return torque brings
+  // them back to a relaxed hanging pose after landing.
+  const armTargets = {};
   for (const [name, joint] of Object.entries(walker.upperJoints ?? {})) {
-    const torque = (name === "neck" ? 1 : name.includes("Shoulder") ? 0.9 : 0.7) * upperBodyTorqueScale;
-    driveJoint(joint, 0, 8, 4, torque, stiffness);
+    let target = 0;
+    let kp = 12;
+    let kd = 5;
+    let torque = name === "neck" ? 1.2 : name.includes("Shoulder") ? 2.2 : 1.1;
+    if (name.includes("Shoulder") || name.includes("Elbow")) {
+      const side = name.startsWith("left") ? -1 : 1;
+      if (walker.jumpPhase === "crouch") {
+        target = name.includes("Shoulder") ? side * -0.28 : side * 0.12;
+      } else if (walker.jumpPhase === "extend") {
+        target = name.includes("Shoulder") ? side * 0.58 : side * 0.2;
+      } else if (walker.jumpPhase === "air") {
+        target = name.includes("Shoulder") ? side * 0.95 : side * 0.28;
+        torque *= 1.25;
+      } else if (walker.jumpPhase === "land") {
+        target = name.includes("Shoulder") ? side * 0.38 : side * 0.12;
+        torque *= 1.2;
+      }
+      armTargets[name] = target;
+    }
+    driveJoint(joint, target, kp, kd, torque * upperBodyTorqueScale, stiffness);
   }
 
   return {
@@ -964,7 +985,8 @@ function driveJoint(joint, target, kp, wMax, tauMax, stiffness) {
     hipTargets,
     kneeTargets,
     ankleTargets,
-    hipAngles: legs.map(leg => leg.hip.getJointAngle())
+    hipAngles: legs.map(leg => leg.hip.getJointAngle()),
+    armTargets
   };
 }
 
