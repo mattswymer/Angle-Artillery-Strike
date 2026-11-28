@@ -64,6 +64,8 @@
     let lastGroundY = surface;
     let lockedX = x;
     let facing = team === 0 ? 1 : -1;
+    let jumpPosePhase = "idle";
+    let jumpPoseElapsed = 0;
 
     function rayGround(sampleX, originY) {
       const from = Vec2(sampleX, originY + 0.42);
@@ -133,10 +135,14 @@
       body.setLinearVelocity(Vec2(velocity.x, BODY.jumpSpeed));
       grounded = false;
       jumpLock = true;
+      jumpPosePhase = "takeoff";
+      jumpPoseElapsed = 0;
       return true;
     }
 
     function update(dt = 1 / 50, direction = 0) {
+      const wasGrounded = grounded;
+      jumpPoseElapsed += dt;
       const velocity = body.getLinearVelocity();
       if (jumpLock) lockedX = body.getPosition().x;
       if (jumpLock && velocity.y <= 0) jumpLock = false;
@@ -147,7 +153,21 @@
           lockedX = body.getPosition().x;
         }
       }
+      if (!grounded && jumpPosePhase !== "land") {
+        if (jumpPosePhase === "takeoff" && jumpPoseElapsed < 0.08) {
+          // A short visual push-off accent; the physical jump remains immediate.
+        } else {
+          jumpPosePhase = body.getLinearVelocity().y > 0.15 ? "rise" : "fall";
+        }
+      }
       if (!jumpLock) snapToGround(direction || 0);
+      if (!wasGrounded && grounded && jumpPosePhase !== "idle") {
+        jumpPosePhase = "land";
+        jumpPoseElapsed = 0;
+      } else if (jumpPosePhase === "land" && jumpPoseElapsed >= 0.18) {
+        jumpPosePhase = "idle";
+        jumpPoseElapsed = 0;
+      }
     }
 
     function pose() {
@@ -161,8 +181,19 @@
       const armLength = H * 3 / 16;
       const legLength = H / 4;
       const direction = facing >= 0 ? 1 : -1;
+      const airborne = jumpPosePhase === "rise" || jumpPosePhase === "fall" ||
+        jumpPosePhase === "takeoff";
+      const landing = jumpPosePhase === "land"
+        ? Math.max(0, 1 - jumpPoseElapsed / 0.18)
+        : 0;
+      const takeoff = jumpPosePhase === "takeoff"
+        ? Math.max(0, 1 - jumpPoseElapsed / 0.08)
+        : 0;
       const bob = moving ? Math.abs(Math.sin(phase)) * 0.065 : 0;
-      const hip = { x: p.x, y: p.y + BODY.skin + legLength * 2 + bob };
+      const hip = {
+        x: p.x,
+        y: p.y + BODY.skin + legLength * 2 + bob - 0.075 * landing - 0.035 * takeoff
+      };
       
       // The reference walk is a forward-leaning, alternating two-leg gait.
       // Positive angles swing a limb in the facing direction.
@@ -182,9 +213,24 @@
 
       const leg = (side, legPhase) => {
         const swing = moving ? Math.sin(legPhase) : 0;
-        // Slightly separate the legs at rest so both remain visible in profile.
-        const hipAngle = moving ? swing * 34 : side * 8;
-        const kneeBend = moving ? -Math.max(0, Math.cos(legPhase)) * 42 : 0;
+        // Airborne poses tuck the knees on ascent, then reach the feet down
+        // for landing. The short landing compression absorbs the visual impact.
+        const hipAngle = jumpPosePhase === "rise"
+          ? side * 9 + 8
+          : jumpPosePhase === "fall"
+            ? side * 8 - 4
+            : jumpPosePhase === "takeoff"
+              ? side * 8 + 5
+              : moving ? swing * 34 : side * 8;
+        const kneeBend = jumpPosePhase === "rise"
+          ? -58
+          : jumpPosePhase === "fall"
+            ? -18
+            : jumpPosePhase === "takeoff"
+              ? -28 * takeoff
+              : moving
+                ? -Math.max(0, Math.cos(legPhase)) * 42
+                : -48 * landing;
         const hipRad = hipAngle * Math.PI / 180;
         const kneeRad = (hipAngle + kneeBend) * Math.PI / 180;
         const knee = {
@@ -202,11 +248,24 @@
       const rightLeg = leg(1, phase);
 
       const arm = (armPhase, side) => {
-        // Opposing idle angles distinguish the near and far arms.
-        const shoulderAngle = moving ? Math.sin(armPhase) * 30 : side * 6;
-        const elbowBend = moving
-          ? 24 + Math.max(0, -Math.sin(armPhase)) * 28
-          : side * 5;
+        // Lift the arms on ascent, open them for descent, then bring them
+        // forward to balance the brief landing crouch.
+        const shoulderAngle = jumpPosePhase === "rise"
+          ? -128 + side * 7
+          : jumpPosePhase === "fall"
+            ? -92 + side * 8
+            : jumpPosePhase === "takeoff"
+              ? 24 + side * 5
+              : jumpPosePhase === "land"
+                ? 48 + side * 5
+                : moving ? Math.sin(armPhase) * 30 : side * 6;
+        const elbowBend = airborne
+          ? 24
+          : jumpPosePhase === "land"
+            ? 18
+            : moving
+              ? 24 + Math.max(0, -Math.sin(armPhase)) * 28
+              : side * 5;
         const shoulderRad = shoulderAngle * Math.PI / 180;
         const handRad = (shoulderAngle + elbowBend) * Math.PI / 180;
         const elbow = {
@@ -223,7 +282,7 @@
       const rightArm = arm(phase + Math.PI, 1);
 
       return {
-        x: p.x, y: p.y, facing, grounded, head, headRadius,
+        x: p.x, y: p.y, facing, grounded, animation: jumpPosePhase, head, headRadius,
         neckTop: neckTip, torsoTop: upperTorso, torso: upperTorso, hips: hip,
         leftFoot: leftLeg.foot, rightFoot: rightLeg.foot,
         leftKnee: leftLeg.knee, rightKnee: rightLeg.knee,
