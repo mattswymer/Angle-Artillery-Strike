@@ -824,7 +824,10 @@
     while (accumulator >= FIXED_STEP) {
       moveActive();
       updateCharacterRigs();
-      world.step(FIXED_STEP, 180, 60);
+      // Two physics substeps per 50 Hz game update reduce joint stretch and
+      // missed terrain contacts during fast articulated ragdoll impacts.
+      world.step(FIXED_STEP / 2, 180, 60);
+      world.step(FIXED_STEP / 2, 180, 60);
       detectProjectileImpact();
       if (pendingImpact) {
         pendingImpact = false;
