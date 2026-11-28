@@ -108,6 +108,67 @@ test("active character jumps once from ground and remains airborne until descend
   assert.ok(Math.abs(character.body.getPosition().y - 0.055) < 0.05);
 });
 
+test("active stickman animates push-off, tucked ascent, descent, and landing", () => {
+  const { world, heightAt } = flatWorld();
+  const character = ActiveCharacter.create(Planck, world, { x: 0, heightAt });
+  character.update(1 / 50, 0);
+  const standing = character.pose();
+
+  assert.equal(character.jump(), true);
+  assert.equal(character.pose().animation, "takeoff");
+
+  let rising = null;
+  for (let i = 0; i < 8; i++) {
+    world.step(1 / 50, 8, 3);
+    character.update(1 / 50, 0);
+    if (character.pose().animation === "rise") {
+      rising = character.pose();
+      break;
+    }
+  }
+  assert.ok(rising, "jump should enter the rising pose");
+  assert.ok(rising.leftElbow.y > rising.leftShoulder.y,
+    "arms should lift above the shoulders during ascent");
+  assert.ok(rising.leftHand.y > rising.leftElbow.y,
+    "hands should continue upward from the elbows");
+  assert.ok(Math.abs(rising.leftFoot.x - rising.leftKnee.x) > 0.05,
+    "legs should visibly tuck during ascent");
+
+  let falling = null;
+  for (let i = 0; i < 50; i++) {
+    world.step(1 / 50, 8, 3);
+    character.update(1 / 50, 0);
+    if (character.pose().animation === "fall") {
+      falling = character.pose();
+      break;
+    }
+  }
+  assert.ok(falling, "jump should transition to a descending pose");
+  assert.ok(falling.leftFoot.y < falling.leftKnee.y,
+    "feet should reach below the knees while descending");
+
+  let landing = null;
+  for (let i = 0; i < 50; i++) {
+    world.step(1 / 50, 8, 3);
+    character.update(1 / 50, 0);
+    if (character.pose().animation === "land") {
+      landing = character.pose();
+      break;
+    }
+  }
+  assert.ok(landing, "landing should trigger a brief compression pose");
+  assert.ok(landing.hips.y < standing.hips.y + 0.05,
+    "landing pose should compress instead of remaining fully extended");
+
+  for (let i = 0; i < 12; i++) {
+    world.step(1 / 50, 8, 3);
+    character.update(1 / 50, 0);
+  }
+  assert.equal(character.pose().animation, "idle",
+    "landing animation should return cleanly to the idle pose");
+  assert.equal(character.grounded(), true);
+});
+
 test("active character can jump while moving and never snaps back to the jump origin", () => {
   const { world, heightAt } = flatWorld();
   const character = ActiveCharacter.create(Planck, world, { x: 0, heightAt });
