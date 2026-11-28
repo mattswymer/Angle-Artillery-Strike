@@ -118,14 +118,18 @@
     function interpolatePose(from, to, progress) {
       const pose = {};
       for (const key of Object.keys(to)) {
-        if (typeof to[key] === "number") {
-          pose[key] = from[key] + (to[key] - from[key]) * progress;
-        } else if (to[key] && typeof to[key] === "object") {
+        const start = from[key];
+        if (typeof to[key] === "number" && typeof start === "number") {
+          pose[key] = start + (to[key] - start) * progress;
+        } else if (to[key] && typeof to[key] === "object" &&
+            start && typeof start === "object") {
           pose[key] = {
-            x: from[key].x + (to[key].x - from[key].x) * progress,
-            y: from[key].y + (to[key].y - from[key].y) * progress
+            x: start.x + (to[key].x - start.x) * progress,
+            y: start.y + (to[key].y - start.y) * progress
           };
         } else {
+          // Some standing-pose aliases (such as both shoulders) share a
+          // point and are not separate landmarks in the physical ragdoll.
           pose[key] = to[key];
         }
       }
