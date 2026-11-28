@@ -240,7 +240,7 @@
 
   function canMove(character) {
     return Boolean(canAct(character) && !projectile &&
-      character.mode === "active" &&
+      character.mode === "active" && !character.gettingUp &&
       (activeAction === "move" || character.stableTime >= 0.08));
   }
 
