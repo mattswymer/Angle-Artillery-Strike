@@ -126,7 +126,7 @@ test("active-to-ragdoll handoff cannot place any physical segment inside terrain
 });
 
 
-test("ragdoll segments remain outside sloped terrain during a downward impact", () => {
+test("ragdoll segments remain outside the sloped terrain mask during a downward impact", () => {
   const slope = 0.12;
   const heightAt = x => 0.4 + slope * x;
   const surfaceHeights = Array.from({ length: 101 }, (_, index) =>
@@ -143,51 +143,13 @@ test("ragdoll segments remain outside sloped terrain during a downward impact", 
   );
   rig.hit(Planck.Vec2(0, -20), rig.hull);
 
+  // Check against the actual voxelized terrain mask used to generate the
+  // collision contour, not an ideal continuous line between height samples.
   for (let step = 0; step < 320; step++) {
     world.step(1 / 100, 180, 60);
-    for (const piece of rig.pieces) {
-      const body = piece.body;
-      if (piece.circle) {
-        const center = body.getPosition();
-        const lowest = center.y - piece.halfWidth * Math.sqrt(1 + slope * slope);
-        assert.ok(
-          lowest >= heightAt(center.x) - 0.001,
-          `${piece.name} penetrated sloped terrain at step ${step}: ${lowest.toFixed(4)}`
-        );
-        continue;
-      }
-      for (const x of [-1, 1]) {
-        for (const y of [-1, 1]) {
-          const corner = body.getWorldPoint(Planck.Vec2(
-            x * piece.halfWidth, y * piece.halfHeight
-          ));
-          assert.ok(
-            corner.y >= heightAt(corner.x) - 0.001,
-            `${piece.name} penetrated sloped terrain at step ${step}`
-          );
-        }
-      }
-    }
+    for (const piece of rig.pieces) assertPieceOutsideTerrainMask(piece, terrain, step);
     world.step(1 / 100, 180, 60);
-    for (const piece of rig.pieces) {
-      const body = piece.body;
-      if (piece.circle) {
-        const center = body.getPosition();
-        const lowest = center.y - piece.halfWidth * Math.sqrt(1 + slope * slope);
-        assert.ok(lowest >= heightAt(center.x) - 0.001,
-          `${piece.name} penetrated sloped terrain at step ${step} (second substep)`);
-      } else {
-        for (const x of [-1, 1]) {
-          for (const y of [-1, 1]) {
-            const corner = body.getWorldPoint(Planck.Vec2(
-              x * piece.halfWidth, y * piece.halfHeight
-            ));
-            assert.ok(corner.y >= heightAt(corner.x) - 0.001,
-              `${piece.name} penetrated sloped terrain at step ${step} (second substep)`);
-          }
-        }
-      }
-    }
+    for (const piece of rig.pieces) assertPieceOutsideTerrainMask(piece, terrain, step);
   }
 });
 
