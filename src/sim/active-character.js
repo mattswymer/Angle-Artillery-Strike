@@ -238,7 +238,10 @@
       const dx = Math.cos(angle);
       const dy = Math.sin(angle);
       const x = Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, shoulder.x + dx * 0.42));
-      return { x, y: Math.max(shoulder.y + dy * 0.12, heightAt(x) + 0.18) };
+      // Keep the aim origin attached to the rendered shoulder. Terrain
+      // clearance here made the arrow jump vertically when its forward
+      // offset crossed a higher part of the slope.
+      return { x, y: shoulder.y + dy * 0.12 };
     }
 
     function applyImpulse(impulse) {
