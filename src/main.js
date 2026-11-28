@@ -235,7 +235,7 @@
   // Posture is not a turn requirement: a knocked-down combatant can
   // still aim and fire. Only locomotion requires a recovered, stable rig.
   function canAct(character) {
-    return Boolean(!pendingTurnChange && character && !character.eliminated);
+    return Boolean(!pendingTurnChange && character && !character.eliminated && !character.gettingUp);
   }
 
   function canMove(character) {
