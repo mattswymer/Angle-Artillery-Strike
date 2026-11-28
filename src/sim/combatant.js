@@ -20,7 +20,7 @@
       team, number, collisionGroup,
       active: null, rig: null, body: null,
       mode: "active", grounded: false, stableTime: 0,
-      ragdollElapsed: 0, recoveryReason: null,
+      ragdollElapsed: 0, recoveryReason: null, relocatedOnce: false,
       getUpAnimation: null, gettingUp: false
     };
 
@@ -136,6 +136,50 @@
       return pose;
     }
 
+    function relocateRigToTerrain(rig) {
+      const centerX = rig.hull.getPosition().x;
+      const maxX = (options.worldWidth || 24) - 0.35;
+      const minX = 0.35;
+      const originX = Math.max(minX, Math.min(maxX, centerX));
+      const candidates = [0];
+      for (let i = 1; i <= 60; i++) candidates.push(i * 0.15, -i * 0.15);
+      let targetX = null;
+      for (const offset of candidates) {
+        const x = originX + offset;
+        if (x < minX || x > maxX) continue;
+        if (Math.abs(terrainAngleAt(x)) > 50 * Math.PI / 180) continue;
+        if (isOccupied(x, state)) continue;
+        targetX = x;
+        break;
+      }
+      if (targetX === null) return false;
+
+      let lowestY = Infinity;
+      for (const piece of rig.pieces) {
+        const body = piece.body;
+        const position = body.getPosition();
+        const extentY = piece.circle
+          ? piece.halfWidth
+          : Math.abs(Math.sin(body.getAngle())) * piece.halfWidth +
+            Math.abs(Math.cos(body.getAngle())) * piece.halfHeight;
+        lowestY = Math.min(lowestY, position.y - extentY);
+      }
+      const delta = Vec2(
+        targetX - centerX,
+        heightAt(targetX) + 0.35 - lowestY
+      );
+      // Translate every connected segment by the same amount. Joints and
+      // relative limb positions remain intact while the rig drops onto terrain.
+      for (const body of rig.bodies) {
+        const position = body.getPosition();
+        body.setTransform(Vec2(position.x + delta.x, position.y + delta.y), body.getAngle());
+        body.setLinearVelocity(Vec2(0, 0));
+        body.setAngularVelocity(0);
+        body.setAwake(true);
+      }
+      return true;
+    }
+
     function recover(forceRelocate = false) {
       if (!state.rig) return false;
       const rig = state.rig;
@@ -153,6 +197,7 @@
       };
       state.gettingUp = true;
       state.ragdollElapsed = 0;
+      state.relocatedOnce = false;
       state.recoveryReason = forceRelocate ? "timeout-relocation" : "natural";
       return true;
     }
@@ -189,6 +234,7 @@
       state.body = rig.hull;
       state.mode = "ragdoll";
       state.ragdollElapsed = 0;
+      state.relocatedOnce = false;
       state.stableTime = 0;
       state.grounded = false;
       state.recoveryReason = null;
@@ -230,7 +276,17 @@
       } else {
         state.stableTime = 0;
       }
-      if (state.ragdollElapsed >= maxRecoverySeconds) recover(true);
+      if (state.ragdollElapsed >= maxRecoverySeconds) {
+        const hasTerrainSupport = CharacterRig.hasRigGroundContact(rig);
+        if (!hasTerrainSupport && !state.relocatedOnce && relocateRigToTerrain(rig)) {
+          state.ragdollElapsed = 0;
+          state.relocatedOnce = true;
+          state.recoveryReason = "terrain-relocation";
+          state.stableTime = 0;
+        } else {
+          recover(true);
+        }
+      }
     }
 
     function destroy() {
