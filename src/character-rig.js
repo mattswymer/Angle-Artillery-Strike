@@ -326,12 +326,66 @@ const FOOT_HALF_HEIGHT = 0.03;
         joint.setMaxMotorTorque(0);
         joint.enableLimit(false);
       }
-      const mass = targetBody.getMass();
-      targetBody.applyLinearImpulse(
-        Vec2(dv.x * mass, dv.y * mass),
-        impactPoint || targetBody.getWorldCenter(),
-        true
+      // A torso-only impulse creates extreme relative velocity between the
+      // hull and its jointed limbs. Planck's continuous collision detection
+      // does not solve the joints as one swept assembly, so fast limbs can
+      // stretch through terrain before the joint solver catches up.
+      //
+      // Apply the same net linear and angular impulse as the original hit,
+      // but distribute it as a rigid-body velocity change across the whole
+      // connected rig. This preserves momentum and impact torque without
+      // launching the torso away from its attached segments.
+      const targetMass = targetBody.getMass();
+      const impulse = Vec2(dv.x * targetMass, dv.y * targetMass);
+      const impact = impactPoint || targetBody.getWorldCenter();
+      let totalMass = 0;
+      let centerX = 0;
+      let centerY = 0;
+      for (const body of this.bodies) {
+        const mass = body.getMass();
+        const center = body.getWorldCenter();
+        totalMass += mass;
+        centerX += center.x * mass;
+        centerY += center.y * mass;
+      }
+      const centerOfMass = Vec2(centerX / totalMass, centerY / totalMass);
+      let totalInertia = 0;
+      for (const body of this.bodies) {
+        const mass = body.getMass();
+        const center = body.getWorldCenter();
+        const offsetX = center.x - centerOfMass.x;
+        const offsetY = center.y - centerOfMass.y;
+        totalInertia += body.getInertia() +
+          mass * (offsetX * offsetX + offsetY * offsetY);
+      }
+      const angularImpulse =
+        (impact.x - centerOfMass.x) * impulse.y -
+        (impact.y - centerOfMass.y) * impulse.x;
+      const angularDelta = totalInertia > 0
+        ? angularImpulse / totalInertia
+        : 0;
+      const translationDelta = Vec2(
+        impulse.x / totalMass,
+        impulse.y / totalMass
       );
+      for (const body of this.bodies) {
+        const mass = body.getMass();
+        const center = body.getWorldCenter();
+        const offsetX = center.x - centerOfMass.x;
+        const offsetY = center.y - centerOfMass.y;
+        const velocityDelta = Vec2(
+          translationDelta.x - angularDelta * offsetY,
+          translationDelta.y + angularDelta * offsetX
+        );
+        body.applyLinearImpulse(
+          Vec2(velocityDelta.x * mass, velocityDelta.y * mass),
+          center,
+          true
+        );
+        if (angularDelta) {
+          body.applyAngularImpulse(body.getInertia() * angularDelta, true);
+        }
+      }
     }
   };
 }
