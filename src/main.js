@@ -79,6 +79,11 @@
   let cameraTargetY = 3;
   let cameraTargetZoom = 1;
   let cameraTransitionPhase = null;
+  let cameraTransitionStarted = 0;
+  let cameraTransitionDuration = 2350;
+  let cameraTransitionFrom = null;
+  let cameraTransitionOverview = null;
+  let cameraTransitionTarget = null;
   let cameraHoldUntil = 0;
   let cameraPanPointer = null;
   let cameraPanLast = null;
@@ -148,47 +153,10 @@
   }
 
   function generateTerrain(random) {
-    terrainHeights = [];
-    let rolling = 0;
-    let detail = 0;
-    const mountains = Array.from({ length: 5 }, () => ({
-      center: 0.06 + random() * 0.88,
-      width: 0.025 + random() * 0.045,
-      height: 1.8 + random() * 3.8
-    }));
-    const basins = Array.from({ length: 4 }, () => ({
-      center: 0.04 + random() * 0.92,
-      width: 0.025 + random() * 0.05,
-      depth: 0.9 + random() * 2.0
-    }));
-
-    for (let i = 0; i < TERRAIN_SAMPLES; i++) {
-      const x = i / (TERRAIN_SAMPLES - 1);
-      rolling = rolling * 0.88 + (random() - 0.5) * 0.52;
-      detail = detail * 0.58 + (random() - 0.5) * 0.34;
-      let height = 3.8
-        + Math.sin(x * Math.PI * 2.1 + 0.4) * 1.5
-        + Math.sin(x * Math.PI * 5.2 + 1.7) * 0.48
-        + Math.sin(x * Math.PI * 11.3 + 0.8) * 0.14
-        + rolling * 0.72 + detail * 0.55;
-
-      for (const mountain of mountains) {
-        const distance = (x - mountain.center) / mountain.width;
-        height += mountain.height * Math.exp(-distance * distance * 1.8);
-      }
-      for (const basin of basins) {
-        const distance = (x - basin.center) / basin.width;
-        height -= basin.depth * Math.exp(-distance * distance * 1.7);
-      }
-      terrainHeights.push(Math.max(1.1, Math.min(11.5, height)));
-    }
-
-    const source = terrainHeights.slice();
-    for (let i = 1; i < TERRAIN_SAMPLES - 1; i++) {
-      terrainHeights[i] = source[i - 1] * 0.2 + source[i] * 0.6 + source[i + 1] * 0.2;
-    }
+    terrainHeights = window.LandscapeGenerator.generate(
+      random, TERRAIN_SAMPLES, 1.8, 10.8
+    );
   }
-
   function rebuildTerrain() {
     terrainSystem.rebuildPhysics();
     terrainBody = terrainSystem.body;
@@ -760,24 +728,46 @@
     return Math.min(canvasWidth / 22, canvasHeight / 12);
   }
 
-  function frameActiveCharacter(animate = true) {
-    cameraUserControlled = false;
-    cameraTransitionPhase = animate ? "zoom-out" : null;
-    const character = activeCharacter();
-    if (!character) return;
-    const scale = baseCameraScale() * 1;
-    const position = character.body.getPosition();
-    const horizontalBias = character.team === 0 ? 0.30 : -0.30;
-    cameraTargetX = position.x + horizontalBias * canvasWidth / scale;
-    cameraTargetY = position.y + 1.15;
-    cameraTargetZoom = animate ? 0.62 : 1;
-    if (!animate) {
-      cameraX = cameraTargetX;
-      cameraY = cameraTargetY;
-      cameraZoom = cameraTargetZoom;
-    }
+  function fullMapCamera() {
+    const scale = Math.min(canvasWidth / WORLD_WIDTH, canvasHeight / (WORLD_HEIGHT + TERRAIN_DEPTH));
+    return {
+      x: WORLD_WIDTH / 2,
+      y: (WORLD_HEIGHT - TERRAIN_DEPTH) / 2,
+      zoom: scale / baseCameraScale()
+    };
   }
 
+  function activeCameraTarget() {
+    const character = activeCharacter();
+    if (!character) return fullMapCamera();
+    const position = character.body.getPosition();
+    const scale = baseCameraScale();
+    const horizontalBias = character.team === 0 ? 0.30 : -0.30;
+    return {
+      x: position.x + horizontalBias * canvasWidth / scale,
+      y: position.y + 1.15,
+      zoom: 1
+    };
+  }
+
+  function frameActiveCharacter(animate = true) {
+    cameraUserControlled = false;
+    const target = activeCameraTarget();
+    if (!animate) {
+      cameraTransitionPhase = null;
+      cameraX = cameraTargetX = target.x;
+      cameraY = cameraTargetY = target.y;
+      cameraZoom = cameraTargetZoom = target.zoom;
+      return;
+    }
+    const overview = fullMapCamera();
+    cameraTransitionPhase = "zoom-out";
+    cameraTransitionStarted = performance.now();
+    cameraTransitionFrom = { x: cameraX, y: cameraY, zoom: cameraZoom };
+    cameraTransitionOverview = overview;
+    cameraTransitionTarget = target;
+    cameraTransitionDuration = 2350;
+  }
   function worldToScreen(x, y, scale, offsetX) {
     return { x: offsetX + x * scale, y: canvasHeight * 0.5 - (y - cameraY) * scale };
   }
@@ -872,16 +862,39 @@
   }
 
   function drawCharacter(character, scale, offsetX) {
-    if (character.mode === "active") {
-      const pose = character.pose();
-      drawStickmanPose(character, { ...pose,
-        healthBarY: pose.head.y + 0.23 }, scale, offsetX);
-      return;
+    if (character.mode !== "active" && !character.rig) return;
+    const isActive = character === activeCharacter() && canAct(character);
+    const pose = character.mode === "active"
+      ? { ...character.pose(), healthBarY: character.pose().head.y + 0.23 }
+      : ragdollStickmanPose(character);
+    if (isActive) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 310);
+      ctx.save();
+      ctx.shadowColor = "rgba(255,255,255," + (0.72 + pulse * 0.28) + ")";
+      ctx.shadowBlur = 9 + pulse * 15;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(255,255,255," + (0.28 + pulse * 0.3) + ")";
+      ctx.lineWidth = Math.max(5, scale * 0.16);
+      const point = value => worldToScreen(value.x, value.y, scale, offsetX);
+      const links = [
+        [pose.head, pose.neckTop], [pose.neckTop, pose.torsoTop],
+        [pose.torsoTop, pose.hips], [pose.torsoTop, pose.leftElbow],
+        [pose.leftElbow, pose.leftHand], [pose.torsoTop, pose.rightElbow],
+        [pose.rightElbow, pose.rightHand], [pose.hips, pose.leftKnee],
+        [pose.leftKnee, pose.leftFoot], [pose.hips, pose.rightKnee],
+        [pose.rightKnee, pose.rightFoot]
+      ];
+      for (const [from, to] of links) {
+        const a = point(from), b = point(to);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      const head = point(pose.head);
+      ctx.beginPath(); ctx.arc(head.x, head.y, pose.headRadius * scale + 2, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     }
-    if (!character.rig) return;
-    drawStickmanPose(character, ragdollStickmanPose(character), scale, offsetX);
+    drawStickmanPose(character, pose, scale, offsetX);
   }
-
   function drawActiveMarker(scale, offsetX) {
     const character = activeCharacter();
     if (!character || character.eliminated || !canAct(character)) return;
@@ -1045,31 +1058,48 @@
 
   function render() {
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-    if (projectile) {
+    if (projectile && !cameraTransitionPhase) {
       const p = projectile.getPosition();
       cameraTargetX = p.x;
       cameraTargetY = p.y + 1.5;
       cameraTargetZoom = 0.78;
-    } else if (!pendingTurnChange && !gameOver && !cameraUserControlled && !cameraTransitionPhase && performance.now() > cameraHoldUntil) {
-      const active = activeCharacter();
-      if (active) {
-        const p = active.body.getPosition();
-        const bias = active.team === 0 ? 0.30 : -0.30;
-        cameraTargetX = p.x + bias * canvasWidth / baseCameraScale();
-        cameraTargetY = p.y + 1.15;
-        cameraTargetZoom = 1;
-      }
+    } else if (!pendingTurnChange && !gameOver && !cameraUserControlled &&
+        !cameraTransitionPhase && performance.now() > cameraHoldUntil) {
+      const target = activeCameraTarget();
+      cameraTargetX = target.x;
+      cameraTargetY = target.y;
+      cameraTargetZoom = target.zoom;
     }
-    cameraX += (cameraTargetX - cameraX) * 0.10;
-    cameraY += (cameraTargetY - cameraY) * 0.10;
-    cameraZoom += (cameraTargetZoom - cameraZoom) * 0.10;
-    if (cameraTransitionPhase === "zoom-out" && Math.abs(cameraZoom - 0.62) < 0.025) {
-      cameraTransitionPhase = "pan";
-    } else if (cameraTransitionPhase === "pan" && Math.hypot(cameraTargetX - cameraX, cameraTargetY - cameraY) < 0.55) {
-      cameraTransitionPhase = "zoom-in";
-      cameraTargetZoom = 1;
-    } else if (cameraTransitionPhase === "zoom-in" && Math.abs(cameraZoom - 1) < 0.015) {
-      cameraTransitionPhase = null;
+
+    if (cameraTransitionPhase && cameraTransitionFrom && cameraTransitionOverview && cameraTransitionTarget) {
+      const elapsed = Math.max(0, performance.now() - cameraTransitionStarted);
+      const zoomOutDuration = 1250;
+      const zoomInDuration = cameraTransitionDuration - zoomOutDuration;
+      if (elapsed <= zoomOutDuration) {
+        const t = Math.min(1, elapsed / zoomOutDuration);
+        const eased = t * t * t; // slow start, accelerating toward the full-map view
+        cameraX = cameraTransitionFrom.x + (cameraTransitionOverview.x - cameraTransitionFrom.x) * eased;
+        cameraY = cameraTransitionFrom.y + (cameraTransitionOverview.y - cameraTransitionFrom.y) * eased;
+        cameraZoom = cameraTransitionFrom.zoom + (cameraTransitionOverview.zoom - cameraTransitionFrom.zoom) * eased;
+        cameraTransitionPhase = "zoom-out";
+      } else {
+        const t = Math.min(1, (elapsed - zoomOutDuration) / zoomInDuration);
+        const eased = 1 - Math.pow(1 - t, 3); // fast start, gentle landing on the next player
+        cameraX = cameraTransitionOverview.x + (cameraTransitionTarget.x - cameraTransitionOverview.x) * eased;
+        cameraY = cameraTransitionOverview.y + (cameraTransitionTarget.y - cameraTransitionOverview.y) * eased;
+        cameraZoom = cameraTransitionOverview.zoom + (cameraTransitionTarget.zoom - cameraTransitionOverview.zoom) * eased;
+        cameraTransitionPhase = t >= 1 ? null : "zoom-in";
+        if (t >= 1) {
+          cameraX = cameraTargetX = cameraTransitionTarget.x;
+          cameraY = cameraTargetY = cameraTransitionTarget.y;
+          cameraZoom = cameraTargetZoom = cameraTransitionTarget.zoom;
+          cameraTransitionFrom = cameraTransitionOverview = cameraTransitionTarget = null;
+        }
+      }
+    } else {
+      cameraX += (cameraTargetX - cameraX) * 0.10;
+      cameraY += (cameraTargetY - cameraY) * 0.10;
+      cameraZoom += (cameraTargetZoom - cameraZoom) * 0.10;
     }
     const scale = baseCameraScale() * cameraZoom;
     const offsetX = canvasWidth * 0.5 - cameraX * scale;
@@ -1200,8 +1230,7 @@
     jumpQueued = false;
     activeAction = null;
     pendingTurnChange = true;
-    cameraTransitionPhase = "zoom-out";
-    cameraTargetZoom = 0.62;
+    cameraTransitionPhase = null;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
     statusEl.textContent = "Turn transition — waiting for the combatants to settle";
