@@ -7,6 +7,36 @@
 
   const BARREL_RADIUS = 0.24;
 
+
+  function selectSpawnPositions(random, surfaceAt, combatants, worldWidth, count = 3) {
+    const candidates = [];
+    for (let x = 1.25; x <= worldWidth - 1.25; x += 0.25) {
+      const y = surfaceAt(x) + BARREL_RADIUS;
+      const clear = combatants.every(character => {
+        const p = character.body.getPosition();
+        return Math.hypot(p.x - x, p.y - y) >= 1.15;
+      });
+      if (clear) candidates.push({ x, y });
+    }
+
+    // Shuffle candidate ground locations, then spread barrels across the map.
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    const selected = [];
+    for (const minimumSpacing of [2.5, 1.8]) {
+      for (const candidate of candidates) {
+        if (selected.length >= count) break;
+        if (selected.every(position => Math.abs(position.x - candidate.x) >= minimumSpacing)) {
+          selected.push(candidate);
+        }
+      }
+      if (selected.length >= count) break;
+    }
+    return selected;
+  }
+
   function create(Planck, world) {
     let nextId = 1;
     const barrels = new Map();
@@ -98,5 +128,5 @@
     };
   }
 
-  return { create, BARREL_RADIUS };
+  return { create, BARREL_RADIUS, selectSpawnPositions };
 });
