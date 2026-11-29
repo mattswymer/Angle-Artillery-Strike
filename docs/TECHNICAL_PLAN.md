@@ -26,7 +26,7 @@ Planck.js chain fixtures represent the resulting terrain boundaries. The outer t
 
 This representation supports caves, tunnels, holes, and multiple disconnected regions without relying on polygon boolean operations or convex decomposition. It is a practical step toward Worms-style terrain destruction. Its tradeoffs are grid resolution, contour complexity, and the cost of rebuilding collision boundaries after an explosion. The current implementation rebuilds the terrain boundary after each blast; profile this on mobile before increasing resolution or blast frequency.
 
-Planck chain shapes are two-sided and support connected terrain contours. Their loops must not self-intersect, and very short adjacent edges should be avoided.
+The contour builder still produces closed loops for rendering and future geometry operations. Collision fixtures are rebuilt from the occupancy mask, so collision reliability depends on the merged rectangle decomposition rather than chain winding.
 
 References:
 - https://piqnt.com/planck.js/docs/shape/chain.html
