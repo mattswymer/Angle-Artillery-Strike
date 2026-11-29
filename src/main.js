@@ -27,6 +27,7 @@
   const Combatant = window.Combatant;
   const CombatRules = window.CombatRules;
   const TeamTurnOrder = window.TeamTurnOrder;
+  const EnvironmentalHazards = window.EnvironmentalHazards;
   const WORLD_WIDTH = 24;
   const WORLD_HEIGHT = 13.5;
   const TERRAIN_SAMPLES = 121;
@@ -37,6 +38,7 @@
   let world;
   let terrainBody;
   let terrainSystem;
+  let hazards;
   let terrainHeights = [];
   let characters = [];
   let damagePopups = [];
@@ -277,6 +279,18 @@
       ? [firstOrder, secondOrder]
       : [secondOrder, firstOrder];
     turnOrder = TeamTurnOrder.create(teamRosters, firstTeam);
+    hazards = EnvironmentalHazards.create(P, world);
+    const barrelPositions = [];
+    for (let attempt = 0; attempt < 120 && barrelPositions.length < 3; attempt++) {
+      const x = 2.2 + random() * (WORLD_WIDTH - 4.4);
+      const y = terrainSystem.surfaceAt(x) + EnvironmentalHazards.BARREL_RADIUS;
+      const clearOfCombatants = characters.every(character =>
+        Math.hypot(character.body.getPosition().x - x, character.body.getPosition().y - y) > 2.6
+      );
+      const clearOfBarrels = barrelPositions.every(position => Math.abs(position.x - x) > 3.4);
+      if (clearOfCombatants && clearOfBarrels) barrelPositions.push({ x, y });
+    }
+    for (const position of barrelPositions) hazards.add(position.x, position.y);
     // Settle the simple active colliders before the first frame is rendered.
     for (let step = 0; step < 12; step++) {
       characters.forEach(character => character.active.update(FIXED_STEP, 0));
@@ -469,71 +483,86 @@
     impactPoint = null;
     const directHit = projectileHit;
     projectileHit = null;
-    const radius = 1.7;
-    const blastRadius = 2.6;
-    const removedCells = terrainSystem.carveCircle(point.x, point.y, radius);
-    rebuildTerrain();
+
+    const firstBarrel = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
+    const blasts = [{
+      point: firstBarrel || point,
+      directHit: firstBarrel ? null : directHit,
+      source: firstBarrel ? "barrel" : "projectile"
+    }];
     const damageEvents = [];
+    let removedCells = 0;
 
-    for (const character of characters) {
-      if (character.eliminated) continue;
-      const p = character.body.getPosition();
-      const dx = p.x - point.x;
-      const dy = p.y - point.y;
-      const distance = Math.hypot(dx, dy);
-      const isDirectTarget = directHit?.character === character;
-      const damage = CombatRules.damageForHit({
-        direct: isDirectTarget,
-        location: isDirectTarget ? directHit.location : "splash",
-        distance, blastRadius
-      });
+    // Iterative processing keeps chain reactions bounded: a barrel is removed
+    // from the hazard system the first time it is triggered.
+    for (let index = 0; index < blasts.length; index++) {
+      const blast = blasts[index];
+      const craterRadius = blast.source === "barrel" ? 1.95 : 1.7;
+      const blastRadius = blast.source === "barrel" ? 3.15 : 2.6;
+      removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
 
-      if (damage > 0) {
-        const appliedDamage = Math.min(character.health, damage);
-        character.health = Math.max(0, character.health - damage);
-        CombatRules.recordDamage(attackOwner, character, appliedDamage);
-        damageEvents.push({
-          character, damage: appliedDamage, direct: isDirectTarget,
-          location: isDirectTarget ? directHit.location : "splash"
+      for (const character of characters) {
+        if (character.eliminated) continue;
+        const p = character.body.getPosition();
+        const dx = p.x - blast.point.x;
+        const dy = p.y - blast.point.y;
+        const distance = Math.hypot(dx, dy);
+        const isDirectTarget = blast.directHit?.character === character;
+        const damage = CombatRules.damageForHit({
+          direct: isDirectTarget,
+          location: isDirectTarget ? blast.directHit.location : "splash",
+          distance, blastRadius
         });
-        damagePopups.push({
-          x: p.x, y: p.y + 0.9, damage: appliedDamage, direct: isDirectTarget,
-          expires: performance.now() + 1100
-        });
+
+        if (damage > 0) {
+          const appliedDamage = Math.min(character.health, damage);
+          character.health = Math.max(0, character.health - damage);
+          CombatRules.recordDamage(attackOwner, character, appliedDamage);
+          damageEvents.push({
+            character, damage: appliedDamage, direct: isDirectTarget,
+            location: isDirectTarget ? blast.directHit.location : "splash",
+            source: blast.source
+          });
+          damagePopups.push({
+            x: p.x, y: p.y + 0.9, damage: appliedDamage, direct: isDirectTarget,
+            expires: performance.now() + 1100
+          });
+        }
+
+        const knockback = 4.5 * Math.max(0, 1 - distance / 3.3);
+        const impactStrength = 11 * Math.max(0, 1 - distance / blastRadius);
+        if (isDirectTarget || impactStrength > 3.5) {
+          const length = Math.max(0.1, distance);
+          const deltaV = isDirectTarget ? 12 : 11;
+          const dv = V(
+            dx / length * deltaV * Math.max(0.2, 1 - distance / blastRadius),
+            dy / length * deltaV * Math.max(0.2, 1 - distance / blastRadius) + 0.5
+          );
+          character.enterRagdoll(dv, isDirectTarget ? blast.point : null);
+          if (character.rig) applyBlastToRig(character.rig, blast.point,
+            isDirectTarget ? 11 : 10, blastRadius, null);
+        } else if (knockback > 0) {
+          const mass = character.body.getMass();
+          character.applyImpulse(V(dx / Math.max(0.1, distance) * knockback * mass,
+            (dy / Math.max(0.1, distance) * knockback + 0.4) * mass));
+        }
+
+        if (character.health <= 0) {
+          character.eliminated = true;
+          CombatRules.recordElimination(attackOwner, character);
+          character.destroy();
+        }
       }
 
-      const knockback = 4.5 * Math.max(0, 1 - distance / 3.3);
-      const impactStrength = 11 * Math.max(0, 1 - distance / blastRadius);
-      if (isDirectTarget || impactStrength > 3.5) {
-        const hitPartName = isDirectTarget
-          ? directHit.location === "head" ? "head" :
-            directHit.location === "legs" ? "left-upper-leg" : "torso"
-          : "torso";
-        const length = Math.max(0.1, distance);
-        const deltaV = isDirectTarget ? 12 : 11;
-        const dv = V(
-          dx / length * deltaV * Math.max(0.2, 1 - distance / blastRadius),
-          dy / length * deltaV * Math.max(0.2, 1 - distance / blastRadius) + 0.5
-        );
-        character.enterRagdoll(dv, isDirectTarget ? point : null);
-        if (character.rig) applyBlastToRig(character.rig, point, isDirectTarget ? 11 : 10,
-          blastRadius, null);
-      } else if (knockback > 0) {
-        const mass = character.body.getMass();
-        character.applyImpulse(V(dx / Math.max(0.1, distance) * knockback * mass,
-          (dy / Math.max(0.1, distance) * knockback + 0.4) * mass));
-      }
-
-      if (character.health <= 0) {
-        character.eliminated = true;
-        CombatRules.recordElimination(attackOwner, character);
-        character.destroy();
+      for (const barrel of hazards?.triggerWithin(blast.point, blastRadius) || []) {
+        blasts.push({ point: V(barrel.x, barrel.y), directHit: null, source: "barrel" });
       }
     }
 
+    if (removedCells > 0) rebuildTerrain();
     const damageSummary = damageEvents.map(event =>
       (event.character.team === 0 ? "Blue " : "Red ") + event.character.number +
-      " -" + event.damage + (event.direct ? " direct " + event.location : " splash")
+      " -" + event.damage + (event.direct ? " direct " + event.location : " " + event.source)
     ).join(" · ");
     const eliminated = damageEvents.filter(event => event.character.health <= 0)
       .map(event => (event.character.team === 0 ? "Blue " : "Red ") + event.character.number + " eliminated");
@@ -567,6 +596,7 @@
     let fixtureHitFraction = Infinity;
     let fixtureHitTarget = null;
     let fixtureHitLocation = null;
+    let fixtureHitHazardId = null;
 
     // The active movement collider deliberately has no physical head body.
     // Test the rendered head position as a swept circle so headshots work
@@ -590,7 +620,7 @@
       if (fixture.getUserData()?.kind === "projectile") return -1;
       const body = fixture.getBody();
       const bodyKind = body.getUserData()?.kind;
-      if (bodyKind === "terrain" || bodyKind === "character") {
+      if (bodyKind === "terrain" || bodyKind === "character" || bodyKind === "hazard") {
         let target = null;
         if (bodyKind === "character") {
           target = characters.find(character =>
@@ -601,6 +631,7 @@
           fixtureHitFraction = fraction;
           fixtureHitTarget = target;
           fixtureHitLocation = target ? classifyHitLocation(target, fixture, point) : null;
+          fixtureHitHazardId = bodyKind === "hazard" ? body.getUserData()?.hazardId : null;
         }
         hit = true;
         return fraction;
@@ -620,7 +651,7 @@
       impactPoint = V(x, y);
       projectileHit = fixtureHitTarget
         ? { character: fixtureHitTarget, location: fixtureHitLocation }
-        : null;
+        : fixtureHitHazardId ? { hazardId: fixtureHitHazardId } : null;
     }
 
     if (hit) {
@@ -868,6 +899,7 @@
     ctx.fill();
 
     drawTerrain(scale, offsetX);
+    hazards?.draw(ctx, (x, y) => worldToScreen(x, y, scale, offsetX));
     drawAim(scale, offsetX);
     characters.forEach(character => drawCharacter(character, scale, offsetX));
     drawProjectile(scale, offsetX);
