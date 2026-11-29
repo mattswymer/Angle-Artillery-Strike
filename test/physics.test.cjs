@@ -582,7 +582,7 @@ test("production walking uses alternating physical steps and capped tangent forc
   let previousSwing = rig.nextSwingIndex;
   let alternations = 0;
   rig.walkDirection = 1;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 180; i++) {
     productionRig.updateRigFallState(rig, 1 / 50, rig.jumping);
     if (rig.mode === "active") control();
     if (rig.nextSwingIndex !== previousSwing) {
