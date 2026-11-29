@@ -1194,22 +1194,35 @@
   }
 
   function shotCameraFrame(position, velocity, fixedImpact = shotPredictedImpact) {
-    // Keep the landing anchor fixed for the duration of a shot. Re-predicting
-    // it from each frame's physics velocity makes the camera hunt and shake.
+    // Frame the projectile's remaining arc, not just its current height above
+    // the landing point. The ballistic apex is known at launch, so the first
+    // camera frame already has enough room for the entire high-angle flight.
     const impact = fixedImpact || predictTerrainImpact(position, velocity);
-    const verticalSpan = Math.max(1.2, position.y - impact.y);
+    const futureApexY = velocity.y > 0
+      ? position.y + velocity.y * velocity.y / (2 * GRAVITY)
+      : position.y;
+    const minY = Math.min(position.y, impact.y);
+    const maxY = Math.max(position.y, impact.y, futureApexY);
+    const verticalSpan = Math.max(1.2, maxY - minY);
     const horizontalSpan = Math.abs(position.x - impact.x);
-    const verticalScale = canvasHeight * 0.48 / verticalSpan;
-    const horizontalScale = canvasWidth * 0.72 / Math.max(4, horizontalSpan + 2.5);
+
+    // Reserve a margin around the full arc. As the projectile descends, the
+    // remaining bounds contract and the camera naturally zooms back in.
+    const verticalScale = canvasHeight * 0.62 / (verticalSpan + 2.5);
+    const horizontalScale = canvasWidth * 0.72 / Math.max(5, horizontalSpan + 3);
     const desiredScale = Math.min(verticalScale, horizontalScale);
     const zoom = Math.max(0.1, Math.min(1.25, desiredScale / baseCameraScale()));
     const scale = baseCameraScale() * zoom;
-    // Put the projectile near 28% height and the predicted terrain impact
-    // near 76%, with a small horizontal lead in the direction of travel.
-    const targetY = impact.y + canvasHeight * 0.24 / scale;
-    const lead = Math.sign(velocity.x) * Math.min(1.1, Math.abs(velocity.x) * 0.045);
+
+    // Keep the predicted landing point in the lower portion of the frame and
+    // the ballistic apex near the top, while tracking the horizontal span.
+    const targetY = minY + canvasHeight * 0.22 / scale;
+    const lead = Math.sign(velocity.x) * Math.min(0.65, Math.abs(velocity.x) * 0.025);
     return {
-      ...clampShotCamera({ x: (position.x + impact.x) * 0.5 + lead, y: targetY }, zoom),
+      ...clampShotCamera({
+        x: (position.x + impact.x) * 0.5 + lead,
+        y: targetY
+      }, zoom),
       zoom
     };
   }
