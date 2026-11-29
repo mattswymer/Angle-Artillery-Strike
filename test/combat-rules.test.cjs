@@ -2,7 +2,14 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { DIRECT_DAMAGE, MAX_SPLASH_DAMAGE, damageForHit, segmentCircleFraction, segmentCapsuleFraction, recordDamage, recordElimination } = require("../src/sim/combat-rules.js");
+const { DIRECT_DAMAGE, MAX_SPLASH_DAMAGE, damageForHit, segmentCircleFraction, segmentCapsuleFraction, resolveMatchOutcome, recordDamage, recordElimination } = require("../src/sim/combat-rules.js");
+
+test("match outcome distinguishes ongoing, wins, and simultaneous elimination", () => {
+  assert.equal(resolveMatchOutcome(true, true), null);
+  assert.equal(resolveMatchOutcome(true, false), "Blue wins");
+  assert.equal(resolveMatchOutcome(false, true), "Red wins");
+  assert.equal(resolveMatchOutcome(false, false), "Draw");
+});
 
 test("direct hits use the requested head, body, and leg damage", () => {
   assert.deepEqual(DIRECT_DAMAGE, { head: 50, chest: 40, legs: 30 });
