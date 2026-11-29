@@ -306,14 +306,13 @@
     }
 
     function muzzlePosition(angle = 0) {
-      const shoulder = pose().torsoTop;
-      const dx = Math.cos(angle);
-      const dy = Math.sin(angle);
-      const x = Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, shoulder.x + dx * 0.42));
-      // Keep the aim origin attached to the rendered shoulder. Terrain
-      // clearance here made the arrow jump vertically when its forward
-      // offset crossed a higher part of the slope.
-      return { x, y: shoulder.y + dy * 0.12 };
+      const currentPose = pose();
+      const hand = Math.cos(angle) >= 0 ? currentPose.rightHand : currentPose.leftHand;
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      return {
+        x: Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, hand.x + dx * 0.08)),
+        y: hand.y + dy * 0.08
+      };
     }
 
     function applyImpulse(impulse) {
