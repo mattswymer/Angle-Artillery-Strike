@@ -80,6 +80,8 @@
   let cameraPanPointer = null;
   let cameraPanLast = null;
   let spaceHeld = false;
+  const cameraPointers = new Map();
+  let touchGesture = null;
   let canvasWidth = 0;
   let canvasHeight = 0;
   let pixelRatio = 1;
@@ -1154,6 +1156,27 @@
       : "Precision aiming — adjust angle and power, then fire";
   });
   canvas.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch") {
+      cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (cameraPointers.size >= 2) {
+        pullbackPointer = null;
+        pullbackOrigin = null;
+        pullbackDistance = 0;
+        const points = Array.from(cameraPointers.values());
+        const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
+        touchGesture = { midpoint, distance: Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y), x: cameraX, y: cameraY, zoom: cameraZoom };
+        canvas.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        return;
+      }
+    }
+    if (spaceHeld) {
+      cameraPanPointer = event.pointerId;
+      cameraPanLast = { x: event.clientX, y: event.clientY };
+      canvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
     if (aimMode !== "pullback" || projectile || activeAction === "move" || activeAction === "attack") return;
     const character = activeCharacter();
     if (!canAct(character)) return;
@@ -1166,11 +1189,52 @@
     updatePullbackAim(event);
   });
   canvas.addEventListener("pointermove", event => {
+    if (event.pointerType === "touch" && cameraPointers.has(event.pointerId)) {
+      cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touchGesture && cameraPointers.size >= 2) {
+        const points = Array.from(cameraPointers.values());
+        const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
+        const distance = Math.max(24, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
+        const rect = canvas.getBoundingClientRect();
+        const anchorX = midpoint.x - rect.left - canvasWidth * 0.5;
+        const anchorY = midpoint.y - rect.top - canvasHeight * 0.5;
+        const oldScale = baseCameraScale() * touchGesture.zoom;
+        const worldX = touchGesture.x - (touchGesture.midpoint.x - (rect.left + canvasWidth * 0.5)) / oldScale;
+        const worldY = touchGesture.y + (touchGesture.midpoint.y - (rect.top + canvasHeight * 0.5)) / oldScale;
+        cameraZoom = Math.max(0.4, Math.min(2.4, touchGesture.zoom * distance / touchGesture.distance));
+        const newScale = baseCameraScale() * cameraZoom;
+        cameraX = worldX - anchorX / newScale;
+        cameraY = worldY + anchorY / newScale;
+        cameraTargetX = cameraX; cameraTargetY = cameraY; cameraTargetZoom = cameraZoom;
+        event.preventDefault();
+        return;
+      }
+    }
+    if (cameraPanPointer === event.pointerId && cameraPanLast) {
+      const scale = baseCameraScale() * cameraZoom;
+      cameraX -= (event.clientX - cameraPanLast.x) / scale;
+      cameraY += (event.clientY - cameraPanLast.y) / scale;
+      cameraTargetX = cameraX; cameraTargetY = cameraY;
+      cameraPanLast = { x: event.clientX, y: event.clientY };
+      event.preventDefault();
+      return;
+    }
     if (pullbackPointer !== event.pointerId) return;
     event.preventDefault();
     updatePullbackAim(event);
   });
   const finishPullback = event => {
+    if (cameraPointers.has(event.pointerId)) {
+      cameraPointers.delete(event.pointerId);
+      if (cameraPointers.size < 2) touchGesture = null;
+      event.preventDefault();
+      return;
+    }
+    if (cameraPanPointer === event.pointerId) {
+      cameraPanPointer = null; cameraPanLast = null;
+      event.preventDefault();
+      return;
+    }
     if (pullbackPointer !== event.pointerId) return;
     event.preventDefault();
     updatePullbackAim(event);
@@ -1181,6 +1245,9 @@
   };
   canvas.addEventListener("pointerup", finishPullback);
   canvas.addEventListener("pointercancel", event => {
+    cameraPointers.delete(event.pointerId);
+    if (cameraPointers.size < 2) touchGesture = null;
+    if (cameraPanPointer === event.pointerId) { cameraPanPointer = null; cameraPanLast = null; }
     if (pullbackPointer === event.pointerId) {
       pullbackPointer = null;
       pullbackOrigin = null;
@@ -1199,20 +1266,42 @@
   bindHoldButton("move-right", "right");
   bindHoldButton("jump", "jump");
 
+  canvas.addEventListener("wheel", event => {
+    if (!spaceHeld) return;
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const pointerX = event.clientX - rect.left - canvasWidth * 0.5;
+    const pointerY = event.clientY - rect.top - canvasHeight * 0.5;
+    const oldScale = baseCameraScale() * cameraZoom;
+    const worldX = cameraX + pointerX / oldScale;
+    const worldY = cameraY - pointerY / oldScale;
+    cameraZoom = Math.max(0.4, Math.min(2.4, cameraZoom * Math.exp(-event.deltaY * 0.0015)));
+    const newScale = baseCameraScale() * cameraZoom;
+    cameraX = worldX - pointerX / newScale;
+    cameraY = worldY + pointerY / newScale;
+    cameraTargetX = cameraX; cameraTargetY = cameraY; cameraTargetZoom = cameraZoom;
+  }, { passive: false });
+
   window.addEventListener("keydown", event => {
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].includes(event.key)) event.preventDefault();
+    if (event.code === "Space") {
+      spaceHeld = true;
+      event.preventDefault();
+      return;
+    }
+    if (["ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) event.preventDefault();
     if (event.key.toLowerCase() === "a" || event.key === "ArrowLeft") held.left = true;
     if (event.key.toLowerCase() === "d" || event.key === "ArrowRight") held.right = true;
-    if (!event.repeat && (event.key.toLowerCase() === "w" || event.key === "ArrowUp" || event.key === " ")) {
+    if (!event.repeat && (event.key.toLowerCase() === "w" || event.key === "ArrowUp")) {
       jumpQueued = true;
       jumpBufferTime = 0.16;
     }
     if (event.key === "Enter") fire();
   });
   window.addEventListener("keyup", event => {
+    if (event.code === "Space") { spaceHeld = false; cameraPanPointer = null; cameraPanLast = null; return; }
     if (event.key.toLowerCase() === "a" || event.key === "ArrowLeft") held.left = false;
     if (event.key.toLowerCase() === "d" || event.key === "ArrowRight") held.right = false;
-    if (event.key.toLowerCase() === "w" || event.key === "ArrowUp" || event.key === " ") jumpQueued = false;
+    if (event.key.toLowerCase() === "w" || event.key === "ArrowUp") jumpQueued = false;
   });
   window.addEventListener("blur", () => {
     held = { left: false, right: false, jump: false };
