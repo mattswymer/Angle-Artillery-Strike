@@ -83,7 +83,7 @@ This milestone is a physics test, not a complete match. It does not include draf
 Health, direct/splash damage, hit locations, friendly fire, elimination, kill credit, and weapon cooldowns. Current provisional damage: direct head 50, body 40, legs 30; splash 29-to-1 across the blast radius. The active character's rendered head uses a swept-circle projectile test because its simplified movement collider has no separate head body.
 
 ### 3. Terrain and environmental systems
-The occupancy grid now assigns a shallow dirt cap and deeper rock foundation. Rock has lower friction and resists blast carving more strongly; collision fixtures and rendering preserve the material boundary. Next: environmental hazards (barrels, mines, and fire), plus broader terrain material tuning.
+The occupancy grid now assigns a shallow dirt cap and deeper rock foundation. Rock has lower friction and resists blast carving more strongly; collision fixtures and rendering preserve the material boundary. Explosive barrels spawn in validated positions away from starting combatants. Direct projectile hits and nearby blasts detonate them; barrel blasts chain-react, damage combatants, and carve terrain. Next: land mines and fire, plus broader terrain material tuning.
 
 ### 4. Match flow
 Four-character teams, draft, randomized fixed turn order, move-or-attack turns, timers, health settings, and local player modes.
