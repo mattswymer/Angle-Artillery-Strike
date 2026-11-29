@@ -31,6 +31,15 @@ test("barrel spawn selection finds three safe, separated ground locations among 
   ));
 });
 
+
+test("barrel placement skips unsupported ground such as cave entrances", () => {
+  const positions = Hazards.selectSpawnPositions(
+    () => 0.5, () => 3.8, [], 24, 3, x => x > 12
+  );
+  assert.equal(positions.length, 3);
+  assert.ok(positions.every(position => position.x > 12));
+});
+
 test("explosive barrels create solid, identifiable world fixtures", () => {
   const world = new planck.World({ gravity: planck.Vec2(0, -10) });
   const hazards = Hazards.create(planck, world);
