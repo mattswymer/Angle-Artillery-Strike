@@ -100,9 +100,9 @@ test("disconnected terrain islands remain static after the collision rebuild", (
   let hasRight = false;
   for (let fixture = terrain.body.getFixtureList(); fixture; fixture = fixture.getNext()) {
     fixtures++;
-    const center = fixture.getShape().m_p;
-    if (center.x < 5) hasLeft = true;
-    if (center.x > 5) hasRight = true;
+    const bounds = fixture.getAABB(0);
+    if (bounds.lowerBound.x < 5) hasLeft = true;
+    if (bounds.upperBound.x > 5) hasRight = true;
   }
   assert.ok(fixtures >= 2);
   assert.equal(hasLeft, true);
