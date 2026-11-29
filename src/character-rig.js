@@ -642,7 +642,8 @@ function updateRigRecovery(walker, deltaTime = FIXED_DT, heightAt = () => 0) {
       const stanceX = walker.stanceTargets?.length
         ? walker.stanceTargets
         : walker.legs.map(leg => leg.foot.getPosition().x);
-      const targetY = Math.min(...stanceX.map(heightAt)) +
+      const referenceY = walker.hull.getPosition().y;
+      const targetY = Math.min(...stanceX.map(x => heightAt(x, referenceY))) +
         FOOT_HALF_HEIGHT * 2 + walker.pelvisRatio * (UPPER_LENGTH + LOWER_LENGTH) - HIP_Y;
       const heightError = targetY - walker.hull.getPosition().y;
       const force = recoveryAssistForce(mass, heightError, GRAVITY, true) * rightingBlend;
