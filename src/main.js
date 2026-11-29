@@ -372,7 +372,8 @@
     const active = activeCharacter();
     activeNameEl.textContent = gameOver
       ? matchResult
-      : active ? (active.team === 0 ? "Blue" : "Red") + " " + active.number : "—";
+      : active ? (active.team === 0 ? "BLUE" : "RED") + " " + active.number + " — YOUR TURN" : "—";
+    activeNameEl.dataset.team = active ? (active.team === 0 ? "blue" : "red") : "none";
     seedLabel.textContent = "Seed " + seed;
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
@@ -761,7 +762,7 @@
 
   function frameActiveCharacter(animate = true) {
     cameraUserControlled = false;
-    cameraTransitionPhase = animate ? "pan" : null;
+    cameraTransitionPhase = animate ? "zoom-out" : null;
     const character = activeCharacter();
     if (!character) return;
     const scale = baseCameraScale() * 1;
@@ -1062,7 +1063,9 @@
     cameraX += (cameraTargetX - cameraX) * 0.10;
     cameraY += (cameraTargetY - cameraY) * 0.10;
     cameraZoom += (cameraTargetZoom - cameraZoom) * 0.10;
-    if (cameraTransitionPhase === "pan" && Math.hypot(cameraTargetX - cameraX, cameraTargetY - cameraY) < 0.55) {
+    if (cameraTransitionPhase === "zoom-out" && Math.abs(cameraZoom - 0.62) < 0.025) {
+      cameraTransitionPhase = "pan";
+    } else if (cameraTransitionPhase === "pan" && Math.hypot(cameraTargetX - cameraX, cameraTargetY - cameraY) < 0.55) {
       cameraTransitionPhase = "zoom-in";
       cameraTargetZoom = 1;
     } else if (cameraTransitionPhase === "zoom-in" && Math.abs(cameraZoom - 1) < 0.015) {
