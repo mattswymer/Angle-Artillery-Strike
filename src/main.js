@@ -1197,7 +1197,7 @@
     return { x: position.x + velocity.x * 2, y: Math.max(-TERRAIN_DEPTH, position.y + velocity.y * 2 - 20) };
   }
 
-  function shotCameraFrame(position, velocity, fixedImpact = shotPredictedImpact) {
+  function shotCameraFrame(position, velocity, fixedImpact = shotPredictedImpact, zoomOverride = null) {
     // Frame the projectile's remaining arc, not just its current height above
     // the landing point. The ballistic apex is known at launch, so the first
     // camera frame already has enough room for the entire high-angle flight.
@@ -1215,7 +1215,8 @@
     const verticalScale = canvasHeight * 0.62 / (verticalSpan + 2.5);
     const horizontalScale = canvasWidth * 0.72 / Math.max(5, horizontalSpan + 3);
     const desiredScale = Math.min(verticalScale, horizontalScale);
-    const zoom = Math.max(0.1, Math.min(1.25, desiredScale / baseCameraScale()));
+    const calculatedZoom = Math.max(0.1, Math.min(1.25, desiredScale / baseCameraScale()));
+    const zoom = zoomOverride === null ? calculatedZoom : zoomOverride;
     const scale = baseCameraScale() * zoom;
 
     // Keep the predicted landing point in the lower portion of the frame and
@@ -1245,7 +1246,7 @@
     if (projectile) {
       const p = projectile.getPosition();
       const velocity = projectile.getLinearVelocity();
-      const shotTarget = shotCameraFrame(p, velocity, shotPredictedImpact);
+      const fullArcFrame = shotCameraFrame(p, velocity, shotPredictedImpact);
       // Keep the landing anchor fixed while following the projectile. Blend
       // from the launch zoom toward the full-arc overview as it climbs; this
       // avoids an abrupt zoom change on the firing frame.
@@ -1255,7 +1256,8 @@
         : 1;
       const zoomProgress = heightProgress * heightProgress * (3 - 2 * heightProgress);
       const progressiveZoom = shotCameraStartZoom +
-        (shotTarget.zoom - shotCameraStartZoom) * zoomProgress;
+        (fullArcFrame.zoom - shotCameraStartZoom) * zoomProgress;
+      const shotTarget = shotCameraFrame(p, velocity, shotPredictedImpact, progressiveZoom);
       cameraX += (shotTarget.x - cameraX) * 0.18;
       cameraY += (shotTarget.y - cameraY) * 0.18;
       cameraZoom += (progressiveZoom - cameraZoom) * 0.10;
