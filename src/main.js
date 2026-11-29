@@ -205,13 +205,14 @@
 
   function randomTeamPositions(random, minX, maxX, count) {
     const positions = [];
-    const hasGroundSupport = x => {
-      const y = terrainSystem.surfaceAt(x) - 0.2;
+    const hasGroundSupport = x => [-0.32, 0, 0.32].every(offset => {
+      const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
+      const y = terrainSystem.surfaceAt(sampleX) - 0.2;
       return terrainSystem.isSolid(
-        Math.floor(x / terrainSystem.cellSize),
+        Math.floor(sampleX / terrainSystem.cellSize),
         Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize)
       );
-    };
+    });
     const safeSlope = x =>
       Math.abs(terrainAngleAt(x)) <= 35 * Math.PI / 180 && hasGroundSupport(x);
     let attempts = 0;
@@ -321,10 +322,13 @@
     hazards = EnvironmentalHazards.create(P, world);
     const barrelPositions = EnvironmentalHazards.selectSpawnPositions(
       random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3,
-      x => terrainSystem.isSolid(
-        Math.floor(x / terrainSystem.cellSize),
-        Math.floor((terrainSystem.surfaceAt(x) - 0.2 - terrainSystem.originY) / terrainSystem.cellSize)
-      )
+      x => [-0.18, 0, 0.18].every(offset => {
+        const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
+        return terrainSystem.isSolid(
+          Math.floor(sampleX / terrainSystem.cellSize),
+          Math.floor((terrainSystem.surfaceAt(sampleX) - 0.2 - terrainSystem.originY) / terrainSystem.cellSize)
+        );
+      })
     );
     for (const position of barrelPositions) hazards.add(position.x, position.y);
     // Settle the simple active colliders before the first frame is rendered.
