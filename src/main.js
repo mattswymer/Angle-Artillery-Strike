@@ -816,6 +816,21 @@
     };
   }
 
+  function clampShotCamera(target, zoom = cameraZoom) {
+    const scale = baseCameraScale() * zoom;
+    const halfWidth = canvasWidth / (2 * scale);
+    const halfHeight = canvasHeight / (2 * scale);
+    const minX = Math.min(halfWidth, WORLD_WIDTH / 2);
+    const maxX = Math.max(WORLD_WIDTH - halfWidth, WORLD_WIDTH / 2);
+    const minY = Math.min(-TERRAIN_DEPTH + halfHeight, (WORLD_HEIGHT - TERRAIN_DEPTH) / 2);
+    // Shots may travel above the playable terrain. Keep horizontal and lower
+    // world limits, but deliberately remove the upper camera boundary.
+    return {
+      x: Math.max(minX, Math.min(maxX, target.x)),
+      y: Math.max(minY, target.y)
+    };
+  }
+
   function activeCameraTarget(zoom = 1) {
     const character = activeCharacter();
     if (!character) return fullMapCamera();
@@ -1183,7 +1198,7 @@
     const targetY = impact.y + canvasHeight * 0.24 / scale;
     const lead = Math.sign(velocity.x) * Math.min(1.1, Math.abs(velocity.x) * 0.045);
     return {
-      ...clampCamera({ x: (position.x + impact.x) * 0.5 + lead, y: targetY }, zoom),
+      ...clampShotCamera({ x: (position.x + impact.x) * 0.5 + lead, y: targetY }, zoom),
       zoom
     };
   }
