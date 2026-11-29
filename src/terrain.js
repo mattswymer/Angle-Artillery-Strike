@@ -8,7 +8,7 @@
   ]);
 
   class TerrainSystem {
-    constructor(Planck, world, width, height, cellSize, originY, surfaceHeights) {
+    constructor(Planck, world, width, height, cellSize, originY, surfaceHeights, initialMask = null) {
       this.Planck = Planck;
       this.world = world;
       this.width = width;
@@ -24,7 +24,7 @@
       this.loops = [];
       this.materialRects = [];
       this.soilTexture = this.createSoilTexture();
-      this.createInitialTerrain();
+      this.createInitialTerrain(initialMask);
     }
 
     surfaceAt(x) {
@@ -70,7 +70,20 @@
       return tile;
     }
 
-    createInitialTerrain() {
+    createInitialTerrain(initialMask = null) {
+      if (initialMask && initialMask.length === this.mask.length) {
+        this.mask.set(initialMask);
+        for (let y = 0; y < this.rows; y++) {
+          for (let x = 0; x < this.columns; x++) {
+            const index = this.index(x, y);
+            if (!this.mask[index]) continue;
+            const worldY = this.originY + (y + 0.5) * this.cellSize;
+            const surfaceY = this.surfaceAt((x + 0.5) * this.cellSize);
+            this.materialMask[index] = surfaceY - worldY > 0.85 ? 1 : 0;
+          }
+        }
+        return;
+      }
       for (let y = 0; y < this.rows; y++) {
         const worldY = this.originY + (y + 0.5) * this.cellSize;
         for (let x = 0; x < this.columns; x++) {
