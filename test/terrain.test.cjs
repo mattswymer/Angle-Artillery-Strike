@@ -109,5 +109,5 @@ test("disconnected terrain islands remain static after the collision rebuild", (
   assert.equal(hasRight, true);
   assert.equal(terrain.body.isStatic(), true,
     "disconnected terrain remains attached to the static terrain body");
-  assert.equal(terrain.isSolid(cutColumn, 20), false);
+  assert.equal(terrain.isSolid(cutColumn, 10), false);
 });
