@@ -241,7 +241,36 @@
       return P.Vec2(point[0] * this.cellSize, this.originY + point[1] * this.cellSize);
     }
 
+    refreshSurfaceProfile() {
+      const samples = this.surfaceHeights.length;
+      const refreshed = new Array(samples);
+      for (let sample = 0; sample < samples; sample++) {
+        const center = sample / (samples - 1) * (this.columns - 1);
+        const start = Math.max(0, Math.floor(center - 2));
+        const end = Math.min(this.columns - 1, Math.ceil(center + 2));
+        let total = 0, count = 0;
+        for (let x = start; x <= end; x++) {
+          let top = -1;
+          for (let y = this.rows - 1; y >= 0; y--) {
+            if (this.isSolid(x, y)) { top = y; break; }
+          }
+          total += top >= 0 ? this.originY + (top + 1) * this.cellSize : this.originY;
+          count++;
+        }
+        refreshed[sample] = total / Math.max(1, count);
+      }
+      const smoothed = refreshed.slice();
+      for (let pass = 0; pass < 2; pass++) {
+        const previous = smoothed.slice();
+        for (let i = 1; i < samples - 1; i++) {
+          smoothed[i] = previous[i - 1] * 0.16 + previous[i] * 0.68 + previous[i + 1] * 0.16;
+        }
+      }
+      this.surfaceHeights = smoothed;
+    }
+
     rebuildPhysics() {
+      this.refreshSurfaceProfile();
       if (this.body) this.world.destroyBody(this.body);
       this.body = this.world.createBody({ type: "static", userData: { kind: "terrain" } });
       this.loops = this.buildContours();
