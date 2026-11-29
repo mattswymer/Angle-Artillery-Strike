@@ -1160,7 +1160,7 @@
       const lead = Math.min(1.8, speed * 0.075);
       const shotTarget = clampCamera({
         x: p.x + velocity.x / speed * lead,
-        y: p.y + (canvasHeight * 0.18) / (baseCameraScale() * cameraZoom)
+        y: p.y - (canvasHeight * 0.18) / (baseCameraScale() * cameraZoom)
       }, cameraZoom);
       cameraX += (shotTarget.x - cameraX) * 0.14;
       cameraY += (shotTarget.y - cameraY) * 0.14;
