@@ -90,7 +90,7 @@
   let cameraHoldUntil = 0;
   let cameraPanPointer = null;
   let cameraPanLast = null;
-  let spaceHeld = false;
+  let panKeys = { left: false, right: false, up: false, down: false };
   let cameraUserControlled = false;
   const cameraPointers = new Map();
   let touchGesture = null;
@@ -1144,6 +1144,15 @@
   }
 
   function render() {
+    if (panKeys.left || panKeys.right || panKeys.up || panKeys.down) {
+      const panSpeed = 8 / Math.max(0.4, cameraZoom);
+      cameraX += ((panKeys.right ? 1 : 0) - (panKeys.left ? 1 : 0)) * panSpeed / 60;
+      cameraY += ((panKeys.up ? 1 : 0) - (panKeys.down ? 1 : 0)) * panSpeed / 60;
+      cameraUserControlled = true;
+      cameraTransitionPhase = null;
+      cameraTargetX = cameraX;
+      cameraTargetY = cameraY;
+    }
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
     if (projectile) {
       const p = projectile.getPosition();
@@ -1160,7 +1169,7 @@
       const lead = Math.min(1.8, speed * 0.075);
       const shotTarget = clampCamera({
         x: p.x + velocity.x / speed * lead,
-        y: p.y - (canvasHeight * 0.18) / (baseCameraScale() * cameraZoom)
+        y: p.y + (canvasHeight * 0.18) / (baseCameraScale() * cameraZoom)
       }, cameraZoom);
       cameraX += (shotTarget.x - cameraX) * 0.14;
       cameraY += (shotTarget.y - cameraY) * 0.14;
@@ -1439,7 +1448,7 @@
         return;
       }
     }
-    if (spaceHeld || event.button === 1) {
+    if (event.button === 1) {
       cameraPanPointer = event.pointerId;
       cameraPanLast = { x: event.clientX, y: event.clientY };
       canvas.setPointerCapture(event.pointerId);
@@ -1560,30 +1569,52 @@
   }, { passive: false });
 
   window.addEventListener("keydown", event => {
+    if (event.key === "+" || event.key === "=") {
+      cameraZoom = Math.min(2.4, cameraZoom * 1.12);
+      cameraUserControlled = true;
+      cameraTransitionPhase = null;
+      cameraTargetZoom = cameraZoom;
+      event.preventDefault();
+      return;
+    }
+    if (event.key === "-" || event.key === "_") {
+      cameraZoom = Math.max(0.4, cameraZoom / 1.12);
+      cameraUserControlled = true;
+      cameraTransitionPhase = null;
+      cameraTargetZoom = cameraZoom;
+      event.preventDefault();
+      return;
+    }
     if (event.code === "Space") {
-      spaceHeld = true;
+      if (!event.repeat) {
+        jumpQueued = true;
+        jumpBufferTime = 0.16;
+      }
       event.preventDefault();
       return;
     }
     if (["ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) event.preventDefault();
-    if (event.key.toLowerCase() === "a" || event.key === "ArrowLeft") held.left = true;
-    if (event.key.toLowerCase() === "d" || event.key === "ArrowRight") held.right = true;
-    if (!event.repeat && (event.key.toLowerCase() === "w" || event.key === "ArrowUp")) {
-      jumpQueued = true;
-      jumpBufferTime = 0.16;
-    }
+    if (event.key === "ArrowLeft") held.left = true;
+    if (event.key === "ArrowRight") held.right = true;
+    if (event.key.toLowerCase() === "a") panKeys.left = true;
+    if (event.key.toLowerCase() === "d") panKeys.right = true;
+    if (event.key.toLowerCase() === "w") panKeys.up = true;
+    if (event.key.toLowerCase() === "s") panKeys.down = true;
     if (event.key === "Enter") fire();
   });
   window.addEventListener("keyup", event => {
-    if (event.code === "Space") { spaceHeld = false; cameraPanPointer = null; cameraPanLast = null; return; }
-    if (event.key.toLowerCase() === "a" || event.key === "ArrowLeft") held.left = false;
-    if (event.key.toLowerCase() === "d" || event.key === "ArrowRight") held.right = false;
-    if (event.key.toLowerCase() === "w" || event.key === "ArrowUp") jumpQueued = false;
+    if (event.code === "Space") { jumpQueued = false; return; }
+    if (event.key === "ArrowLeft") held.left = false;
+    if (event.key === "ArrowRight") held.right = false;
+    if (event.key.toLowerCase() === "a") panKeys.left = false;
+    if (event.key.toLowerCase() === "d") panKeys.right = false;
+    if (event.key.toLowerCase() === "w") panKeys.up = false;
+    if (event.key.toLowerCase() === "s") panKeys.down = false;
   });
   window.addEventListener("blur", () => {
     held = { left: false, right: false, jump: false };
     jumpQueued = false;
-    spaceHeld = false;
+    panKeys = { left: false, right: false, up: false, down: false };
     cameraPanPointer = null;
     cameraPanLast = null;
     cameraPointers.clear();
