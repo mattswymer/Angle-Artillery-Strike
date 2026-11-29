@@ -1,40 +1,110 @@
 (() => {
   "use strict";
-  const PROFILES = [
-    [4,4.2,6.8,8.2,5.4,3.2,4.4,6.4,4.1],
-    [4.8,7,8.4,5,2.8,3.4,6.8,7.8,4.6],
-    [3.8,3.2,4.6,7.6,9,7.2,4.4,3.4,4.2],
-    [5,5.2,5.6,6,5.8,5.4,5,4.8,4.6],
-    [4.4,7.8,5,3,4,8.2,5.4,3.4,4.6],
-    [4,3,3.4,6.4,8.8,6.2,3.6,3.2,4.2]
-  ];
-  const gaussian=(x,c,w)=>Math.exp(-0.5*((x-c)/w)**2);
-  function generate(random,count=421,min=1.8,max=12.8) {
-    if(typeof random!=="function") throw new TypeError("A seeded random function is required");
-    if(!Number.isInteger(count)||count<9) throw new RangeError("sampleCount must be at least 9");
-    const anchors=PROFILES[Math.floor(random()*PROFILES.length)].map((y,i)=>({x:i/8,y:y+(random()-.5)*.45}));
-    const features=[];
-    const featureCount=5+Math.floor(random()*4);
-    for(let i=0;i<featureCount;i++){
-      const center=.07+random()*.86, kind=random(), width=.018+random()*.055;
-      const amplitude=kind<.43?3.8+random()*3.4:kind<.78?-(2.8+random()*2.8):4.8+random()*3.2;
-      features.push({center,width:kind>.78?width*.48:width,amplitude});
-    }
-    const result=new Array(count); let segment=0;
-    for(let i=0;i<count;i++){
-      const x=i/(count-1);
-      while(segment<anchors.length-2&&anchors[segment+1].x<x)segment++;
-      const a=anchors[segment],b=anchors[segment+1],t=(x-a.x)/(b.x-a.x);
-      let h=a.y+(b.y-a.y)*t;
-      for(const f of features)h+=f.amplitude*gaussian(x,f.center,f.width);
-      h+=(random()-.5)*.7+(random()-.5)*.28;
-      result[i]=Math.max(min,Math.min(max,h));
-    }
-    const smooth=result.slice();
-    for(let pass=0;pass<2;pass++){const src=smooth.slice();for(let i=1;i<count-1;i++)smooth[i]=src[i-1]*.12+src[i]*.76+src[i+1]*.12;}
-    return smooth;
+
+  function hash(ix, iy, seed) {
+    let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295 * 2 - 1;
   }
-  const api={generate};
-  if(typeof module!=="undefined"&&module.exports)module.exports=api;
-  if(typeof window!=="undefined")window.LandscapeGenerator=api;
+  const smooth = t => t * t * (3 - 2 * t);
+  function valueNoise2D(x, y, seed) {
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const tx = smooth(x - x0), ty = smooth(y - y0);
+    const a = hash(x0, y0, seed), b = hash(x0 + 1, y0, seed);
+    const c = hash(x0, y0 + 1, seed), d = hash(x0 + 1, y0 + 1, seed);
+    const top = a + (b - a) * tx, bottom = c + (d - c) * tx;
+    return top + (bottom - top) * ty;
+  }
+  function fractal2D(x, y, seed, octaves = 4) {
+    let total = 0, amplitude = 0.5, frequency = 1, norm = 0;
+    for (let octave = 0; octave < octaves; octave++) {
+      total += valueNoise2D(x * frequency, y * frequency, seed + octave * 1013) * amplitude;
+      norm += amplitude; amplitude *= 0.5; frequency *= 2.07;
+    }
+    return total / norm;
+  }
+  function fractal1D(x, seed, octaves = 4) {
+    let total = 0, amplitude = 0.5, frequency = 1, norm = 0;
+    for (let octave = 0; octave < octaves; octave++) {
+      const x0 = Math.floor(x * frequency), t = smooth(x * frequency - x0);
+      const a = hash(x0, 0, seed + octave * 1013);
+      const b = hash(x0 + 1, 0, seed + octave * 1013);
+      total += (a + (b - a) * t) * amplitude;
+      norm += amplitude; amplitude *= 0.5; frequency *= 2.07;
+    }
+    return total / norm;
+  }
+
+  function generate(random, sampleCount = 421, minHeight = 1.8, maxHeight = 12.8) {
+    if (typeof random !== "function") throw new TypeError("A seeded random function is required");
+    const seed = Math.floor(random() * 0x7fffffff) || 1;
+    const base = [];
+    const macroScale = 2.0 + (random() * 2.0);
+    const detailScale = 8 + random() * 5;
+    const broadAmplitude = 2.0 + random() * 1.8;
+    const detailAmplitude = 0.5 + random() * 0.8;
+    for (let i = 0; i < sampleCount; i++) {
+      const nx = i / (sampleCount - 1);
+      const macro = fractal1D(nx * macroScale, seed, 3) * broadAmplitude;
+      const detail = fractal1D(nx * detailScale, seed + 999, 3) * detailAmplitude;
+      // Broad elevation establishes mountain groups and deep valleys.
+      base.push(Math.max(minHeight, Math.min(maxHeight, 7.0 + macro + detail)));
+    }
+    // Smooth the baseline without erasing the large landforms.
+    for (let pass = 0; pass < 2; pass++) {
+      const previous = base.slice();
+      for (let i = 1; i < sampleCount - 1; i++) {
+        base[i] = previous[i - 1] * 0.18 + previous[i] * 0.64 + previous[i + 1] * 0.18;
+      }
+    }
+    Object.defineProperty(base, "noiseSeed", { value: seed, enumerable: false });
+    return base;
+  }
+
+  function generateMask({ columns, rows, cellSize, originY, surfaceHeights, width, seed, style = "open" }) {
+    const mask = new Uint8Array(columns * rows);
+    const heightAt = x => {
+      const p = Math.max(0, Math.min(surfaceHeights.length - 1, x / width * (surfaceHeights.length - 1)));
+      const left = Math.floor(p), right = Math.min(surfaceHeights.length - 1, left + 1);
+      return surfaceHeights[left] * (1 - (p - left)) + surfaceHeights[right] * (p - left);
+    };
+    for (let x = 0; x < columns; x++) {
+      const wx = (x + 0.5) * cellSize;
+      const surface = heightAt(wx);
+      for (let y = 0; y < rows; y++) {
+        const wy = originY + (y + 0.5) * cellSize;
+        const ny = (wy - originY) / (rows * cellSize);
+        const depth = surface - wy;
+        const large = fractal2D(wx * 0.115, wy * 0.115, seed + 4242, 3);
+        const detail = fractal2D(wx * 0.34, wy * 0.34, seed + 8484, 2);
+        let solid;
+        if (style === "cavern") {
+          const ceiling = ny > 0.78 + large * 0.045;
+          const floor = wy < surface + large * 0.8;
+          const cavernField = fractal2D(wx * 0.19, wy * 0.19, seed + 16180, 4);
+          const chamber = cavernField > 0.12 && ny > 0.2 && ny < 0.78;
+          solid = ceiling || floor;
+          if (chamber) solid = false;
+          // Leave a few noise-defined pillars joining ceiling and floor.
+          const pillarField = fractal2D(wx * 0.31 + 90, wy * 0.12, seed + 27182, 3);
+          if (ny > 0.25 && ny < 0.75 && pillarField > 0.52) solid = true;
+        } else {
+          const irregularSurface = surface + large * 1.45 + detail * 0.48;
+          solid = wy <= irregularSurface;
+          // Noise-thresholded overhangs create ledges and isolated pillars above
+          // the baseline; these are connected to the main landmass where possible.
+          if (!solid && wy < surface + 3.2 && large + detail * 0.55 > 0.48) solid = true;
+          // Hollow out broad underground pockets, but leave the bottom foundation.
+          const pocket = fractal2D(wx * 0.16, wy * 0.16, seed + 31415, 3);
+          if (depth > 1.0 && depth < 5.8 && pocket > 0.48 && detail < 0.28) solid = false;
+        }
+        if (solid) mask[y * columns + x] = 1;
+      }
+    }
+    return mask;
+  }
+
+  const api = { generate, generateMask, valueNoise2D, fractal2D };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  if (typeof window !== "undefined") window.LandscapeGenerator = api;
 })();
