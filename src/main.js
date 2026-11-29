@@ -1273,8 +1273,8 @@
         const anchorX = midpoint.x - rect.left - canvasWidth * 0.5;
         const anchorY = midpoint.y - rect.top - canvasHeight * 0.5;
         const oldScale = baseCameraScale() * touchGesture.zoom;
-        const worldX = touchGesture.x - (touchGesture.midpoint.x - (rect.left + canvasWidth * 0.5)) / oldScale;
-        const worldY = touchGesture.y + (touchGesture.midpoint.y - (rect.top + canvasHeight * 0.5)) / oldScale;
+        const worldX = touchGesture.x + (touchGesture.midpoint.x - (rect.left + canvasWidth * 0.5)) / oldScale;
+        const worldY = touchGesture.y - (touchGesture.midpoint.y - (rect.top + canvasHeight * 0.5)) / oldScale;
         cameraZoom = Math.max(0.4, Math.min(2.4, touchGesture.zoom * distance / touchGesture.distance));
         cameraUserControlled = true;
         const newScale = baseCameraScale() * cameraZoom;
