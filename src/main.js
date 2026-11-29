@@ -373,7 +373,7 @@
     activeNameEl.textContent = gameOver
       ? matchResult
       : active ? (active.team === 0 ? "BLUE" : "RED") + " " + active.number + " — YOUR TURN" : "—";
-    activeNameEl.dataset.team = active ? (active.team === 0 ? "blue" : "red") : "none";
+    activeNameEl.style.color = active ? (active.team === 0 ? "#76baff" : "#ff8982") : "#edf2f5";
     seedLabel.textContent = "Seed " + seed;
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
