@@ -1143,6 +1143,51 @@
     ctx.stroke();
   }
 
+  function predictTerrainImpact(position, velocity) {
+    const gravity = GRAVITY;
+    const cellSize = terrainSystem.cellSize;
+    const radiusCells = Math.ceil(0.12 / cellSize);
+    // Sample the ballistic arc against the same occupancy grid used by
+    // projectile/terrain collision, so caves and carved terrain are respected.
+    for (let time = 0.025; time <= 6; time += 0.025) {
+      const x = position.x + velocity.x * time;
+      const y = position.y + velocity.y * time - 0.5 * gravity * time * time;
+      if (x < 0.12 || x > WORLD_WIDTH - 0.12 || y < -TERRAIN_DEPTH) {
+        return { x: Math.max(0, Math.min(WORLD_WIDTH, x)), y: Math.max(-TERRAIN_DEPTH, y) };
+      }
+      const column = Math.floor(x / cellSize);
+      const row = Math.floor((y - terrainSystem.originY) / cellSize);
+      for (let oy = -radiusCells; oy <= radiusCells; oy++) {
+        for (let ox = -radiusCells; ox <= radiusCells; ox++) {
+          if (ox * ox + oy * oy > radiusCells * radiusCells) continue;
+          if (terrainSystem.isSolid(column + ox, row + oy)) {
+            return { x, y };
+          }
+        }
+      }
+    }
+    return { x: position.x + velocity.x * 2, y: Math.max(-TERRAIN_DEPTH, position.y + velocity.y * 2 - 20) };
+  }
+
+  function shotCameraFrame(position, velocity) {
+    const impact = predictTerrainImpact(position, velocity);
+    const verticalSpan = Math.max(1.2, position.y - impact.y);
+    const horizontalSpan = Math.abs(position.x - impact.x);
+    const verticalScale = canvasHeight * 0.48 / verticalSpan;
+    const horizontalScale = canvasWidth * 0.72 / Math.max(4, horizontalSpan + 2.5);
+    const desiredScale = Math.min(verticalScale, horizontalScale);
+    const zoom = Math.max(0.4, Math.min(1.25, desiredScale / baseCameraScale()));
+    const scale = baseCameraScale() * zoom;
+    // Put the projectile near 28% height and the predicted terrain impact
+    // near 76%, with a small horizontal lead in the direction of travel.
+    const targetY = impact.y + canvasHeight * 0.24 / scale;
+    const lead = Math.sign(velocity.x) * Math.min(1.1, Math.abs(velocity.x) * 0.045);
+    return {
+      ...clampCamera({ x: (position.x + impact.x) * 0.5 + lead, y: targetY }, zoom),
+      zoom
+    };
+  }
+
   function render() {
     if (panKeys.left || panKeys.right || panKeys.up || panKeys.down) {
       const panSpeed = 8 / Math.max(0.4, cameraZoom);
@@ -1157,23 +1202,15 @@
     if (projectile) {
       const p = projectile.getPosition();
       const velocity = projectile.getLinearVelocity();
-      const shotElapsed = Math.max(0, (performance.now() - shotCameraStarted) / 1000);
-      const zoomOutTime = 0.85;
-      const zoomProgress = Math.min(1, shotElapsed / zoomOutTime);
-      const zoomEase = 1 - Math.pow(1 - zoomProgress, 3);
-      // Hold a useful tactical view for the whole flight: the projectile sits
-      // in the upper third so the terrain and likely landing area remain visible.
-      cameraZoom = shotCameraStartZoom +
-        (shotCameraOverviewZoom - shotCameraStartZoom) * zoomEase;
-      const speed = Math.max(0.1, Math.hypot(velocity.x, velocity.y));
-      const lead = Math.min(1.8, speed * 0.075);
-      const shotTarget = clampCamera({
-        x: p.x + velocity.x / speed * lead,
-        y: p.y + (canvasHeight * 0.18) / (baseCameraScale() * cameraZoom)
-      }, cameraZoom);
-      cameraX += (shotTarget.x - cameraX) * 0.14;
-      cameraY += (shotTarget.y - cameraY) * 0.14;
-      cameraTargetX = cameraX; cameraTargetY = cameraY; cameraTargetZoom = cameraZoom;
+      const shotTarget = shotCameraFrame(p, velocity);
+      // Smoothly adapt framing as the predicted landing point changes with
+      // terrain, projectile arc, and any collision-induced velocity change.
+      cameraX += (shotTarget.x - cameraX) * 0.13;
+      cameraY += (shotTarget.y - cameraY) * 0.13;
+      cameraZoom += (shotTarget.zoom - cameraZoom) * 0.10;
+      cameraTargetX = cameraX;
+      cameraTargetY = cameraY;
+      cameraTargetZoom = cameraZoom;
       cameraTransitionPhase = "shot";
     } else if (cameraTransitionPhase === "shot") {
       cameraTransitionPhase = null;
