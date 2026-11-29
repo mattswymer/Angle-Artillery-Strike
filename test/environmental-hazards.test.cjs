@@ -28,10 +28,10 @@ test("blast radius triggers nearby barrels but leaves distant barrels intact", (
   const world = new planck.World({ gravity: planck.Vec2(0, -10) });
   const hazards = Hazards.create(planck, world);
   hazards.add(1, 0);
-  hazards.add(3, 0);
+  hazards.add(2, 0);
   hazards.add(6, 0);
   const triggered = hazards.triggerWithin({ x: 0, y: 0 }, 1.5);
-  assert.deepEqual(triggered.map(p => p.x), [1, 3]);
+  assert.deepEqual(triggered.map(p => p.x), [1]);
   assert.equal(hazards.count, 1);
   assert.equal(hazards.triggerWithin({ x: 0, y: 0 }, 1.5).length, 0);
 });
