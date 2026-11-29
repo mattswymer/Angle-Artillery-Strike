@@ -28,9 +28,10 @@
   const CombatRules = window.CombatRules;
   const TeamTurnOrder = window.TeamTurnOrder;
   const EnvironmentalHazards = window.EnvironmentalHazards;
-  const WORLD_WIDTH = 24;
+  const WORLD_WIDTH = 168;
   const WORLD_HEIGHT = 13.5;
-  const TERRAIN_SAMPLES = 121;
+  const TERRAIN_DEPTH = 27;
+  const TERRAIN_SAMPLES = 841;
   const FIXED_STEP = 1 / 50;
   const GRAVITY = 10;
   const POWER_100_SPEED = Math.sqrt(WORLD_WIDTH * GRAVITY);
