@@ -25,6 +25,8 @@
   const CharacterRig = window.CharacterRig.create(P);
   const ActiveCharacter = window.ActiveCharacter;
   const Combatant = window.Combatant;
+  const CombatRules = window.CombatRules;
+  const TeamTurnOrder = window.TeamTurnOrder;
   const WORLD_WIDTH = 24;
   const WORLD_HEIGHT = 13.5;
   const TERRAIN_SAMPLES = 121;
@@ -39,6 +41,8 @@
   let characters = [];
   let damagePopups = [];
   let activeIndex = 0;
+  let turnOrder = null;
+  let gameOver = false;
   let aimMode = "pullback";
   let pullbackPointer = null;
   let pullbackOrigin = null;
@@ -235,7 +239,7 @@
   // Posture is not a turn requirement: a knocked-down combatant can
   // still aim and fire. Only locomotion requires a recovered, stable rig.
   function canAct(character) {
-    return Boolean(!pendingTurnChange && character && !character.eliminated && !character.gettingUp);
+    return Boolean(!gameOver && !pendingTurnChange && character && !character.eliminated && !character.gettingUp);
   }
 
   function canMove(character) {
@@ -267,6 +271,7 @@
     const firstOrder = shuffle(firstTeam === 0 ? blueTeam : redTeam, random);
     const secondOrder = shuffle(firstTeam === 0 ? redTeam : blueTeam, random);
     characters = firstOrder.map((character, index) => [character, secondOrder[index]]).flat();
+    turnOrder = TeamTurnOrder.create([blueTeam, redTeam], firstTeam);
     // Settle the simple active colliders before the first frame is rendered.
     for (let step = 0; step < 12; step++) {
       characters.forEach(character => character.active.update(FIXED_STEP, 0));
@@ -274,7 +279,8 @@
       updateRigStability();
     }
     damagePopups = [];
-    activeIndex = 0;
+    activeIndex = characters.indexOf(turnOrder.start());
+    gameOver = false;
     activeAction = null;
     pendingTurnChange = false;
     turnTransitionElapsed = 0;
@@ -299,7 +305,9 @@
 
   function updateHud() {
     const active = activeCharacter();
-    activeNameEl.textContent = active ? (active.team === 0 ? "Blue" : "Red") + " " + active.number : "—";
+    activeNameEl.textContent = gameOver
+      ? (characters.some(c => !c.eliminated && c.team === 0) ? "Blue wins" : "Red wins")
+      : active ? (active.team === 0 ? "Blue" : "Red") + " " + active.number : "—";
     seedLabel.textContent = "Seed " + seed;
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
@@ -467,12 +475,11 @@
       const dy = p.y - point.y;
       const distance = Math.hypot(dx, dy);
       const isDirectTarget = directHit?.character === character;
-      let damage = 0;
-      if (isDirectTarget) {
-        damage = { head: 40, chest: 30, legs: 20 }[directHit.location];
-      } else if (distance < blastRadius) {
-        damage = Math.round(18 * (1 - distance / blastRadius));
-      }
+      const damage = CombatRules.damageForHit({
+        direct: isDirectTarget,
+        location: isDirectTarget ? directHit.location : "splash",
+        distance, blastRadius
+      });
 
       if (damage > 0) {
         character.health = Math.max(0, character.health - damage);
@@ -523,6 +530,12 @@
     statusEl.textContent = (damageSummary || "No combatants damaged") +
       (eliminated.length ? " · " + eliminated.join(", ") : "") +
       " · crater " + removedCells + " cells";
+    const blueAlive = characters.some(c => !c.eliminated && c.team === 0);
+    const redAlive = characters.some(c => !c.eliminated && c.team === 1);
+    if (!blueAlive || !redAlive) {
+      gameOver = true;
+      statusEl.textContent = blueAlive ? "Blue team wins" : "Red team wins";
+    }
     updateHud();
   }
 
@@ -589,6 +602,13 @@
         character.destroy();
         statusEl.textContent = (character.team === 0 ? "Blue" : "Red") + " character crossed a lethal boundary";
       }
+    }
+    const blueAlive = characters.some(c => !c.eliminated && c.team === 0);
+    const redAlive = characters.some(c => !c.eliminated && c.team === 1);
+    if (!blueAlive || !redAlive) {
+      gameOver = true;
+      statusEl.textContent = blueAlive ? "Blue team wins" : "Red team wins";
+      updateHud();
     }
   }
 
@@ -885,12 +905,13 @@
   }
 
   function finishTurnChange() {
-    for (let offset = 1; offset <= characters.length; offset++) {
-      const nextIndex = (activeIndex + offset) % characters.length;
-      if (!characters[nextIndex].eliminated) {
-        activeIndex = nextIndex;
-        break;
-      }
+    const next = turnOrder.advance();
+    if (!next) {
+      gameOver = true;
+      const winner = characters.some(c => !c.eliminated && c.team === 0) ? "Blue" : "Red";
+      statusEl.textContent = winner + " team wins";
+    } else {
+      activeIndex = characters.indexOf(next);
     }
     pendingTurnChange = false;
     turnTransitionElapsed = 0;
