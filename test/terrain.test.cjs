@@ -111,3 +111,45 @@ test("disconnected terrain islands remain static after the collision rebuild", (
     "disconnected terrain remains attached to the static terrain body");
   assert.equal(terrain.isSolid(cutColumn, 10), false);
 });
+
+
+test("terrain generates a dirt cap over a blast-resistant rock foundation", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
+  const terrain = new TerrainSystem(
+    Planck, world, 10, 5, 0.1, -1, Array(11).fill(1)
+  );
+  const x = Math.floor(5 / terrain.cellSize);
+  const dirtY = Math.floor((0.5 - terrain.originY) / terrain.cellSize);
+  const rockY = Math.floor((-0.5 - terrain.originY) / terrain.cellSize);
+  assert.equal(terrain.materialAt(x, dirtY), "dirt");
+  assert.equal(terrain.materialAt(x, rockY), "rock");
+  assert.equal(terrain.materialAt(x, 0), null);
+});
+
+test("rock resists blast carving more than dirt", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
+  const terrain = new TerrainSystem(
+    Planck, world, 10, 5, 0.1, -1, Array(11).fill(1)
+  );
+  const x = Math.floor(5 / terrain.cellSize);
+  const dirtY = Math.floor((0.5 - terrain.originY) / terrain.cellSize);
+  const rockY = Math.floor((-0.5 - terrain.originY) / terrain.cellSize);
+  const removed = terrain.carveCircle(5, 0.2, 0.8);
+  assert.ok(removed > 0);
+  assert.equal(terrain.isSolid(x, dirtY), false, "dirt inside the blast should be removed");
+  assert.equal(terrain.isSolid(x, rockY), true, "rock outside its reduced carve radius should remain");
+});
+
+test("terrain collision fixtures preserve material-specific friction", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
+  const terrain = new TerrainSystem(
+    Planck, world, 10, 5, 0.1, -1, Array(11).fill(1)
+  );
+  terrain.rebuildPhysics();
+  const frictions = new Set();
+  for (let fixture = terrain.body.getFixtureList(); fixture; fixture = fixture.getNext()) {
+    frictions.add(fixture.getFriction());
+  }
+  assert.ok(frictions.has(0.95), "dirt should retain higher friction");
+  assert.ok(frictions.has(0.78), "rock should have its own friction");
+});
