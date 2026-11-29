@@ -71,7 +71,15 @@
   let coyoteTime = 0;
   let lastFrame = 0;
   let accumulator = 0;
-  let cameraY = 0;
+  let cameraX = WORLD_WIDTH / 2;
+  let cameraY = 3;
+  let cameraZoom = 1;
+  let cameraTargetX = WORLD_WIDTH / 2;
+  let cameraTargetY = 3;
+  let cameraTargetZoom = 1;
+  let cameraPanPointer = null;
+  let cameraPanLast = null;
+  let spaceHeld = false;
   let canvasWidth = 0;
   let canvasHeight = 0;
   let pixelRatio = 1;
@@ -321,7 +329,10 @@
     impactPoint = null;
     projectileHit = null;
     pendingImpact = false;
-    cameraY = 0;
+    cameraX = WORLD_WIDTH / 2;
+    cameraY = 3;
+    cameraZoom = 1;
+    frameActiveCharacter(false);
     restoreActiveAim();
     updateHud();
     statusEl.textContent = "Physics running";
@@ -709,8 +720,28 @@
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   }
 
+  function baseCameraScale() {
+    return Math.min(canvasWidth / 22, canvasHeight / 12);
+  }
+
+  function frameActiveCharacter(animate = true) {
+    const character = activeCharacter();
+    if (!character) return;
+    const scale = baseCameraScale() * 1;
+    const position = character.body.getPosition();
+    const horizontalBias = character.team === 0 ? 0.30 : -0.30;
+    cameraTargetX = position.x + horizontalBias * canvasWidth / scale;
+    cameraTargetY = position.y + 1.15;
+    cameraTargetZoom = 1;
+    if (!animate) {
+      cameraX = cameraTargetX;
+      cameraY = cameraTargetY;
+      cameraZoom = cameraTargetZoom;
+    }
+  }
+
   function worldToScreen(x, y, scale, offsetX) {
-    return { x: offsetX + x * scale, y: canvasHeight - (y - cameraY) * scale };
+    return { x: offsetX + x * scale, y: canvasHeight * 0.5 - (y - cameraY) * scale };
   }
 
   function drawTerrain(scale, offsetX) {
@@ -889,13 +920,25 @@
 
   function render() {
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-    const scale = Math.min(canvasWidth / WORLD_WIDTH, canvasHeight / WORLD_HEIGHT);
-    const offsetX = (canvasWidth - WORLD_WIDTH * scale) / 2;
-    const livingHighest = characters.filter(c => !c.eliminated).reduce((max, c) => Math.max(max, c.body.getPosition().y), 0);
-    const rigHighest = characters.filter(c => c.rig).reduce((max, c) =>
-      Math.max(max, ...c.rig.pieces.map(piece => piece.body.getPosition().y)), 0);
-    const highest = Math.max(0, livingHighest, rigHighest, projectile ? projectile.getPosition().y : 0);
-    cameraY = Math.max(0, highest - 10.4);
+    if (projectile) {
+      const p = projectile.getPosition();
+      cameraTargetX = p.x;
+      cameraTargetY = p.y + 1.5;
+      cameraTargetZoom = 0.78;
+    } else if (!pendingTurnChange && !gameOver) {
+      const active = activeCharacter();
+      if (active) {
+        const p = active.body.getPosition();
+        const bias = active.team === 0 ? 0.30 : -0.30;
+        cameraTargetX = p.x + bias * canvasWidth / baseCameraScale();
+        cameraTargetY = p.y + 1.15;
+      }
+    }
+    cameraX += (cameraTargetX - cameraX) * 0.10;
+    cameraY += (cameraTargetY - cameraY) * 0.10;
+    cameraZoom += (cameraTargetZoom - cameraZoom) * 0.10;
+    const scale = baseCameraScale() * cameraZoom;
+    const offsetX = canvasWidth * 0.5 - cameraX * scale;
     const sky = ctx.createLinearGradient(0, 0, 0, canvasHeight);
     sky.addColorStop(0, "#9fc7d6");
     sky.addColorStop(1, "#d8e5d9");
@@ -959,8 +1002,6 @@
   function updatePullbackAim(event) {
     if (!pullbackPointer) return;
     const rect = canvas.getBoundingClientRect();
-    const scale = Math.min(canvasWidth / WORLD_WIDTH, canvasHeight / WORLD_HEIGHT);
-    const offsetX = (canvasWidth - WORLD_WIDTH * scale) / 2;
     if (!pullbackOrigin) return;
     const pointerX = event.clientX - rect.left;
     const pointerY = event.clientY - rect.top;
@@ -1008,6 +1049,7 @@
     blockedTurnTime = 0;
     activeCanActLastFrame = canAct(activeCharacter());
     restoreActiveAim();
+    frameActiveCharacter(true);
     updateHud();
   }
 
@@ -1022,6 +1064,7 @@
     jumpQueued = false;
     activeAction = null;
     pendingTurnChange = true;
+    cameraTargetZoom = 0.62;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
     statusEl.textContent = "Turn transition — waiting for the combatants to settle";
