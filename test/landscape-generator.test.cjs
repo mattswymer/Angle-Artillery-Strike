@@ -52,3 +52,20 @@ test("2D noise mask is deterministic and contains open pockets below the surface
   assert.ok(underground.some(value => value === 1),
     "the terrain should retain connected solid ground around its cavities");
 });
+
+test("a broad seed sweep keeps generated battlefields varied and traversable", () => {
+  for (let seed = 1; seed <= 48; seed++) {
+    const heights = LandscapeGenerator.generate(seeded(seed * 7919), 421, 1.8, 10.8);
+    assert.equal(heights.length, 421, "seed " + seed + " should fill the full outline");
+    assert.ok(heights.every(height => Number.isFinite(height) && height >= 1.8 && height <= 10.8),
+      "seed " + seed + " should stay inside battlefield height limits");
+    assert.ok(Math.max(...heights) - Math.min(...heights) > 2.2,
+      "seed " + seed + " should contain meaningful elevation changes");
+    let largestStep = 0;
+    for (let i = 1; i < heights.length; i++) {
+      largestStep = Math.max(largestStep, Math.abs(heights[i] - heights[i - 1]));
+    }
+    assert.ok(largestStep < 1.2,
+      "seed " + seed + " should not create needle-like terrain cliffs");
+  }
+});
