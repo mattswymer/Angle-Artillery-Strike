@@ -23,7 +23,7 @@ The game should prioritize satisfying physics, readable combat, tactical terrain
 
 - Every character has a standard attack and a unique special attack.
 - Special attacks use character-specific cooldowns; no ammunition limits.
-- Weapon damage remains provisional until playtesting. Initial combat tuning after physics validation: direct head 56, chest 42, legs 28; splash up to 25 with distance falloff.
+- Weapon damage remains provisional until playtesting. Current prototype tuning: direct head 50, body 40, legs 30; splash 29 at the blast center, falling to 1 at the outer edge.
 - Team health is adjustable per match and applies equally to all characters. Individual character health adjustments are not planned.
 - Friendly fire is enabled, including self-damage.
 - Damage score tracks damage dealt to opponents, not friendly-fire damage.
