@@ -42,6 +42,29 @@ test("swept head hit detection finds a head crossed between physics frames", () 
   assert.ok(Math.abs(fraction - 0.38) < 1e-9);
 });
 
+test("swept capsule hit detection covers the neck gap above the active collider", () => {
+  const start = { x: 0, y: 1.08 };
+  const end = { x: 2, y: 1.08 };
+  const neckBottom = { x: 1, y: 1.045 };
+  const neckTop = { x: 1, y: 1.39 };
+  const fraction = require("../src/sim/combat-rules.js").segmentCapsuleFraction(
+    start, end, neckBottom, neckTop, 0.14
+  );
+  assert.ok(fraction !== null, "a projectile crossing the neck gap should register");
+  assert.ok(fraction > 0.4 && fraction < 0.5,
+    "impact should be reported near the first edge of the capsule");
+});
+
+test("swept capsule hit detection rejects shots passing beside the neck", () => {
+  assert.equal(
+    require("../src/sim/combat-rules.js").segmentCapsuleFraction(
+      { x: 0, y: 1.5 }, { x: 2, y: 1.5 },
+      { x: 1, y: 1.045 }, { x: 1, y: 1.39 }, 0.14
+    ),
+    null
+  );
+});
+
 test("swept head hit detection ignores shots that miss the head", () => {
   assert.equal(segmentCircleFraction(
     { x: 0, y: 0 }, { x: 2, y: 0 }, { x: 1, y: 1 }, 0.24
