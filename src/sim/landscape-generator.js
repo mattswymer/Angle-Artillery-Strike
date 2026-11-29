@@ -94,10 +94,10 @@
           solid = wy <= surface - 0.25;
           // Noise-thresholded overhangs create ledges and isolated pillars above
           // the baseline; these are connected to the main landmass where possible.
-          if (!solid && wy < surface + 3.2 && large + detail * 0.55 > 0.48) solid = true;
+          if (!solid && wy < surface + 3.2 && large + detail * 0.55 > 0.12) solid = true;
           // Hollow out broad underground pockets, but leave the bottom foundation.
           const pocket = fractal2D(wx * 0.16, wy * 0.16, seed + 31415, 3);
-          if (depth > 1.0 && depth < 5.8 && pocket > 0.48 && detail < 0.28) solid = false;
+          if (depth > 1.0 && depth < 5.8 && pocket > 0.16 && detail < 0.38) solid = false;
         }
         if (solid) mask[y * columns + x] = 1;
       }
