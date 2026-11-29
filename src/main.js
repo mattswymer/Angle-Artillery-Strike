@@ -1418,6 +1418,13 @@
   window.addEventListener("blur", () => {
     held = { left: false, right: false, jump: false };
     jumpQueued = false;
+    spaceHeld = false;
+    cameraPanPointer = null;
+    cameraPanLast = null;
+    cameraPointers.clear();
+    touchGesture = null;
+    pullbackPointer = null;
+    pullbackOrigin = null;
     tapMoveDirection = 0;
     tapMoveRemaining = 0;
   });
