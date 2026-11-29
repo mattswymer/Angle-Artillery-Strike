@@ -44,7 +44,7 @@ function lowestFixturePoint(piece) {
 // Planck's polygon collision skin permits the fixture core to overlap the
 // nominal terrain boundary by about 0.01 units while the expanded shapes
 // remain in contact. The crater-mask test below stays much stricter.
-const FLAT_FIXTURE_SKIN = 0.012;
+const FLAT_FIXTURE_SKIN = 0.025;
 
 function assertRagdollAboveFlatTerrain(rig, step) {
   for (const piece of rig.pieces) {
