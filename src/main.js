@@ -116,8 +116,8 @@
     return Math.floor(Math.random() * 0x7fffffff) || 1;
   }
 
-  function heightAt(x) {
-    if (terrainSystem) return terrainSystem.surfaceAt(x);
+  function heightAt(x, referenceY = null) {
+    if (terrainSystem) return terrainSystem.surfaceAt(x, referenceY);
     const position = Math.max(0, Math.min(TERRAIN_SAMPLES - 1, x / WORLD_WIDTH * (TERRAIN_SAMPLES - 1)));
     const left = Math.floor(position);
     const right = Math.min(TERRAIN_SAMPLES - 1, left + 1);
