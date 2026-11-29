@@ -23,6 +23,7 @@
       this.body = null;
       this.loops = [];
       this.materialRects = [];
+      this.soilTexture = this.createSoilTexture();
       this.createInitialTerrain();
     }
 
@@ -42,6 +43,31 @@
     isSolid(x, y) {
       if (x < 0 || x >= this.columns || y < 0 || y >= this.rows) return false;
       return this.mask[this.index(x, y)] === 1;
+    }
+
+    createSoilTexture() {
+      if (typeof document === "undefined") return null;
+      const tile = document.createElement("canvas");
+      tile.width = 96;
+      tile.height = 96;
+      const texture = tile.getContext("2d");
+      texture.fillStyle = "#76502f";
+      texture.fillRect(0, 0, 96, 96);
+      let state = 0x51f15e;
+      const random = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+      };
+      for (let i = 0; i < 210; i++) {
+        const x = random() * 96;
+        const y = random() * 96;
+        const radius = 0.7 + random() * 2.3;
+        texture.fillStyle = random() > 0.52 ? "rgba(38,24,15,0.24)" : "rgba(211,157,91,0.22)";
+        texture.beginPath();
+        texture.ellipse(x, y, radius * 1.5, radius, random() * Math.PI, 0, Math.PI * 2);
+        texture.fill();
+      }
+      return tile;
     }
 
     createInitialTerrain() {
@@ -303,18 +329,15 @@
         }
         context.closePath();
       }
-      const gradient = context.createLinearGradient(0, 0, 0, context.canvas.clientHeight || context.canvas.height);
-      gradient.addColorStop(0, "#6e986a");
-      gradient.addColorStop(1, "#344e3d");
-      context.fillStyle = gradient;
+      const soilPattern = this.soilTexture && context.createPattern(this.soilTexture, "repeat");
+      context.fillStyle = soilPattern || "#76502f";
       context.fill("evenodd");
-      context.strokeStyle = "#31533e";
-      context.lineWidth = 2;
+      context.strokeStyle = "#382719";
+      context.lineWidth = 2.2;
       context.stroke();
 
-      // Expose the deeper, more blast-resistant rock layer without drawing
-      // individual grid cells. The same merged rectangles drive collision.
-      context.fillStyle = "#68736f";
+      // Expose the denser rock foundation while keeping the dirt cap visible.
+      context.fillStyle = "#69747a";
       for (const rectangle of this.materialRects) {
         if (rectangle.material !== 1) continue;
         const topLeft = worldToScreen(
@@ -330,6 +353,23 @@
           bottomRight.x - topLeft.x, bottomRight.y - topLeft.y
         );
       }
+
+      // A continuous grassy lip separates the playable surface from the soil.
+      context.beginPath();
+      for (let i = 0; i < this.surfaceHeights.length; i++) {
+        const x = i / (this.surfaceHeights.length - 1) * this.width;
+        const point = worldToScreen(x, this.surfaceHeights[i], 1, 0);
+        if (i === 0) context.moveTo(point.x, point.y);
+        else context.lineTo(point.x, point.y);
+      }
+      context.lineJoin = "round";
+      context.lineCap = "round";
+      context.strokeStyle = "#253b26";
+      context.lineWidth = 7;
+      context.stroke();
+      context.strokeStyle = "#77a84f";
+      context.lineWidth = 3.5;
+      context.stroke();
     }
   }
 
