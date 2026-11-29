@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const TeamTurnOrder = require("../src/sim/team-turn-order.js");
 
-const player = (team, number) => ({ team, number, eliminated: false, id: team + number });
+const player = (team, number) => ({ team, number, eliminated: false, id: String(team) + String(number) });
 
 test("team turns alternate even when one team has only one survivor", () => {
   const blue = [player(0, 1), player(0, 2), player(0, 3), player(0, 4)];
