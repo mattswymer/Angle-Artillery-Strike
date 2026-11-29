@@ -15,7 +15,7 @@ A mobile-first, landscape 2D artillery tactics game built around physics-driven 
 
 1. Open `index.html` in a modern browser.
 2. Keep an internet connection available so the pinned Planck.js physics library can load from jsDelivr.
-3. Use A/D or the arrow keys to move, W/Up to jump, adjust angle and power, and fire. Use the **mouse wheel** to zoom and **middle-mouse drag** to pan; **Space + left-drag** also pans. On touch screens, use two fingers to pan and pinch to zoom. The prototype enforces one action per turn; use **End turn** to switch combatants.
+3. Use the **arrow keys** to move and **Space** to jump. Use the **mouse wheel** or **+ / -** to zoom; **middle-mouse drag** or **W/A/S/D** to pan. On touch screens, use two fingers to drag/pan and pinch to zoom. Adjust angle and power, then fire. The prototype enforces one action per turn; use **End turn** to switch combatants.
 
 The current prototype uses eight combatants, randomized starting positions and turn order, destructible dirt and rock terrain, chain-reactive explosive barrels, direct head/chest/leg hit regions, health bars, floating damage numbers, and distance-falloff blast damage. Direct hits deal 50 to the head, 40 to the body, and 30 to the legs; splash damage falls from 29 to 1 across the blast radius. These are provisional prototype values.
 
