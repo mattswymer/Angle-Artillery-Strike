@@ -178,12 +178,17 @@
   function randomTeamPositions(random, minX, maxX, count) {
     const positions = [];
     const hasGroundSupport = x => [-0.32, 0, 0.32].every(offset => {
-      const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
-      const y = terrainSystem.surfaceAt(sampleX) - 0.2;
-      return terrainSystem.isSolid(
-        Math.floor(sampleX / terrainSystem.cellSize),
-        Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize)
+      const sampleX = Math.max(0, Math.min(WORLD_WIDTH - 0.01, x + offset));
+      const column = Math.floor(sampleX / terrainSystem.cellSize);
+      const surfaceRow = Math.floor(
+        (terrainSystem.surfaceAt(sampleX) - terrainSystem.originY) / terrainSystem.cellSize
       );
+      // The rendered profile is smoothed across several mask columns. Check
+      // a small vertical neighborhood rather than demanding one exact voxel.
+      for (let row = surfaceRow - 7; row <= surfaceRow + 3; row++) {
+        if (terrainSystem.isSolid(column, row)) return true;
+      }
+      return false;
     });
     const safeSlope = x =>
       Math.abs(terrainAngleAt(x)) <= 35 * Math.PI / 180 && hasGroundSupport(x);
@@ -306,10 +311,14 @@
       random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3,
       x => [-0.18, 0, 0.18].every(offset => {
         const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
-        return terrainSystem.isSolid(
-          Math.floor(sampleX / terrainSystem.cellSize),
-          Math.floor((terrainSystem.surfaceAt(sampleX) - 0.2 - terrainSystem.originY) / terrainSystem.cellSize)
+        const column = Math.floor(sampleX / terrainSystem.cellSize);
+        const surfaceRow = Math.floor(
+          (terrainSystem.surfaceAt(sampleX) - terrainSystem.originY) / terrainSystem.cellSize
         );
+        for (let row = surfaceRow - 7; row <= surfaceRow + 3; row++) {
+          if (terrainSystem.isSolid(column, row)) return true;
+        }
+        return false;
       })
     );
     for (const position of barrelPositions) hazards.add(position.x, position.y);
