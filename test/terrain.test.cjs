@@ -168,3 +168,22 @@ test("seeded cave systems carve connected chambers and surface entrances", () =>
   assert.ok(solidBefore - solidAfter > 100,
     "a cave should create a chamber and tunnel, not a tiny surface nick");
 });
+
+
+test("local surface lookup finds a cave floor below the upper terrain profile", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
+  const terrain = new TerrainSystem(
+    Planck, world, 20, 12, 0.1, -6, Array(21).fill(6)
+  );
+  const column = Math.floor(10 / terrain.cellSize);
+  // Add a separate solid shelf below the original ground surface.
+  const floorTopRow = Math.floor((2.5 - terrain.originY) / terrain.cellSize) - 1;
+  for (let y = floorTopRow - 5; y <= floorTopRow; y++) {
+    terrain.mask[terrain.index(column, y)] = 1;
+  }
+  const localFloor = terrain.surfaceAt(10, 3.5);
+  assert.ok(localFloor > 2.2 && localFloor < 2.7,
+    "a character inside a cavern should recover on the shelf below it");
+  assert.ok(terrain.surfaceAt(10) > 5.5,
+    "ordinary surface lookup should continue to return the upper landscape");
+});
