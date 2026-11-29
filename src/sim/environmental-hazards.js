@@ -8,9 +8,10 @@
   const BARREL_RADIUS = 0.24;
 
 
-  function selectSpawnPositions(random, surfaceAt, combatants, worldWidth, count = 3) {
+  function selectSpawnPositions(random, surfaceAt, combatants, worldWidth, count = 3, hasGroundSupport = () => true) {
     const candidates = [];
     for (let x = 1.25; x <= worldWidth - 1.25; x += 0.25) {
+      if (!hasGroundSupport(x)) continue;
       const y = surfaceAt(x) + BARREL_RADIUS;
       const clear = combatants.every(character => {
         const p = character.body.getPosition();
