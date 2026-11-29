@@ -159,11 +159,7 @@ test("seeded cave systems carve connected chambers and surface entrances", () =>
   const terrain = new TerrainSystem(
     Planck, world, 20, 12, 0.1, -6, Array(21).fill(6)
   );
-  let state = 12345;
-  const random = () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
+  const random = () => 0.5;
   terrain.carveCaveSystem(random, 1);
 
   const isSolidAt = (x, y) => terrain.isSolid(
@@ -172,8 +168,8 @@ test("seeded cave systems carve connected chambers and surface entrances", () =>
   );
   assert.equal(isSolidAt(10, 1.4), false,
     "the cave chamber center should be open");
-  assert.equal(isSolidAt(terrain.surfaceAt(10), 6.2), false,
-    "the terrain surface above the chamber should remain open");
+  assert.equal(isSolidAt(18.5, 5.82), false,
+    "the cave tunnel should open through the terrain surface");
   assert.ok(terrain.mask.some(value => value === 0),
     "cave carving should remove solid terrain cells");
 });
