@@ -80,7 +80,7 @@ This milestone is a physics test, not a complete match. It does not include draf
 ## Subsequent milestones
 
 ### 2. Combat foundation
-Health, direct/splash damage, hit locations, friendly fire, elimination, kill credit, and weapon cooldowns.
+Health, direct/splash damage, hit locations, friendly fire, elimination, kill credit, and weapon cooldowns. Current provisional damage: direct head 50, body 40, legs 30; splash 29-to-1 across the blast radius. The active character's rendered head uses a swept-circle projectile test because its simplified movement collider has no separate head body.
 
 ### 3. Terrain and environmental systems
 Robust polygon terrain destruction, disconnected terrain persistence, material properties, explosive barrels, mines, and fire.
