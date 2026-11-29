@@ -1301,10 +1301,13 @@
   });
   const finishPullback = event => {
     if (cameraPointers.has(event.pointerId)) {
+      const wasGesture = Boolean(touchGesture);
       cameraPointers.delete(event.pointerId);
       if (cameraPointers.size < 2) touchGesture = null;
-      event.preventDefault();
-      return;
+      if (wasGesture) {
+        event.preventDefault();
+        return;
+      }
     }
     if (cameraPanPointer === event.pointerId) {
       cameraPanPointer = null; cameraPanLast = null;
