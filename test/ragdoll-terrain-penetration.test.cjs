@@ -41,15 +41,11 @@ function lowestFixturePoint(piece) {
   return position.y - verticalRadius;
 }
 
-// Planck's chain/polygon collision skins allow a small difference between
-// fixture core geometry and the actual collision boundary.
-const TERRAIN_SKIN_TOLERANCE = 0.012;
-
 function assertRagdollAboveFlatTerrain(rig, step) {
   for (const piece of rig.pieces) {
     const bottom = lowestFixturePoint(piece);
     assert.ok(
-      bottom >= 1 - TERRAIN_SKIN_TOLERANCE,
+      bottom >= 0.999,
       `${piece.name} penetrated the y=1 terrain at step ${step}: bottom=${bottom.toFixed(4)}`
     );
   }
@@ -196,7 +192,7 @@ function assertPieceOutsideTerrainMask(piece, terrain, step) {
     const topSolid = topSolidYAt(terrain, point.x);
     if (topSolid === null) continue;
     assert.ok(
-      point.y >= topSolid - TERRAIN_SKIN_TOLERANCE,
+      point.y >= topSolid - 0.001,
       `${piece.name} entered solid terrain at step ${step}: point=(${point.x.toFixed(3)}, ${point.y.toFixed(3)}), solidTop=${topSolid.toFixed(3)}`
     );
   }
