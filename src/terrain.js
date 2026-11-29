@@ -363,7 +363,10 @@
       context.lineCap = "round";
       for (let x = 0; x < this.columns; x++) {
         let top = -1;
-        for (let y = this.rows - 1; y >= 0; y--) {
+        const surfaceY = this.surfaceAt((x + 0.5) * this.cellSize);
+        const startRow = Math.min(this.rows - 1,
+          Math.floor((surfaceY - this.originY) / this.cellSize));
+        for (let y = startRow; y >= 0; y--) {
           if (this.isSolid(x, y)) { top = y; break; }
         }
         if (top < 0) continue;
