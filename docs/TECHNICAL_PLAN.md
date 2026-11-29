@@ -20,7 +20,7 @@ Reference: https://piqnt.dev/planck.js/docs/
 
 ### Terrain geometry: destructible occupancy grid and contour chains
 
-The first surface-profile prototype has been replaced with a two-dimensional solid/empty occupancy grid. The current cell size is 0.05 world units. The current battlefield is 168 world units wide, with a 13.5-unit open upper region and a lower terrain boundary 7.5 units below the surface (2.5 times the original depth). Seeded terrain generation combines broad rolling forms, smaller ridges, local noise, mountain peaks, and basins. Seven winding cave systems are carved into each generated map, connecting surface entrances to underground chambers. Explosions remove cells inside a circular blast region; the remaining solid cells are converted into closed boundary contours.
+The first surface-profile prototype has been replaced with a two-dimensional solid/empty occupancy grid. The current cell size is 0.05 world units. The current battlefield is 84 world units wide, with a 13.5-unit open upper region and a lower terrain boundary 7.5 units below the surface (2.5 times the original depth). Seeded terrain generation combines broad rolling forms, smaller ridges, local noise, mountain peaks, and basins. Three broader, irregular cave systems are carved into each generated map, connecting surface entrances to underground chambers. The renderer uses a repeating soil texture, exposed rock foundation, and a grassy surface lip. Explosions remove cells inside a circular blast region; the remaining solid cells are converted into closed boundary contours.
 
 Planck.js chain fixtures represent the resulting terrain boundaries. The outer terrain boundary is intentionally left open along the left, right, and deep bottom edges so those world exits remain lethal rather than becoming invisible walls. Internal contours represent cave walls, holes, and disconnected terrain sections. Detached sections remain static; they do not fall under gravity.
 
@@ -37,7 +37,7 @@ References:
 Use Canvas 2D initially. Keep rendering as a view over simulation state:
 - World coordinates are independent of screen pixels.
 - Camera transform controls pan and zoom.
-- The camera frames the active combatant near the left or right fifth of the screen, smoothly zooms out and pans between turns, follows projectiles, and supports desktop Space+drag/Space+wheel and touch two-finger pan/pinch.
+- The camera frames the active combatant near the left or right fifth of the screen, smoothly zooms out and pans between turns, follows projectiles, and supports desktop middle-mouse drag or Space+left-drag to pan, and mouse-wheel zoom and touch two-finger pan/pinch.
 - World death checks use left, right, and bottom world boundaries only; there is no top boundary.
 - UI overlays remain in screen space.
 
