@@ -112,6 +112,7 @@
   }
 
   function heightAt(x) {
+    if (terrainSystem) return terrainSystem.surfaceAt(x);
     const position = Math.max(0, Math.min(TERRAIN_SAMPLES - 1, x / WORLD_WIDTH * (TERRAIN_SAMPLES - 1)));
     const left = Math.floor(position);
     const right = Math.min(TERRAIN_SAMPLES - 1, left + 1);
