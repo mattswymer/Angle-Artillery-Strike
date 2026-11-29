@@ -123,7 +123,7 @@ test("terrain generates a dirt cap over a blast-resistant rock foundation", () =
   const rockY = Math.floor((-0.5 - terrain.originY) / terrain.cellSize);
   assert.equal(terrain.materialAt(x, dirtY), "dirt");
   assert.equal(terrain.materialAt(x, rockY), "rock");
-  assert.equal(terrain.materialAt(x, 0), null);
+  assert.equal(terrain.materialAt(x, terrain.rows - 1), null);
 });
 
 test("rock resists blast carving more than dirt", () => {
