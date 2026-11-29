@@ -551,41 +551,77 @@
   }
 
   function classifyHitLocation(character, fixture, point) {
-    const fixtureLocation = fixture.getUserData()?.location;
-    if (fixtureLocation) return fixtureLocation;
-    const relativeHeight = point.y - character.body.getPosition().y;
-    if (relativeHeight > 0.34) return "head";
-    if (relativeHeight > -0.25) return "chest";
-    return "legs";
+    const data = fixture.getUserData() || {};
+    if (data.location === "head" || data.location === "legs") return data.location;
+    if (data.part !== "active-body") return "chest";
+    // The active movement collider represents the torso and pelvis. Split its
+    // lower portion into the leg hit region instead of calling every body hit
+    // a chest shot.
+    return point.y - character.body.getPosition().y < 0.48 ? "legs" : "chest";
   }
 
   function detectProjectileImpact() {
     if (!projectile || !projectilePrevious) return;
     const current = projectile.getPosition();
     let hit = false;
+    let fixtureHitFraction = Infinity;
+    let fixtureHitTarget = null;
+    let fixtureHitLocation = null;
+
+    // The active movement collider deliberately has no physical head body.
+    // Test the rendered head position as a swept circle so headshots work
+    // before and after a combatant transitions into the articulated ragdoll.
+    let headHit = null;
+    for (const character of characters) {
+      if (character.eliminated || character === projectileOwner) continue;
+      const head = character.rig
+        ? character.rig.head.getPosition()
+        : character.pose()?.head;
+      if (!head) continue;
+      const fraction = CombatRules.segmentCircleFraction(
+        projectilePrevious, current, head, 0.135 + 0.105
+      );
+      if (fraction !== null && (!headHit || fraction < headHit.fraction)) {
+        headHit = { character, fraction };
+      }
+    }
 
     world.rayCast(projectilePrevious, current, (fixture, point, normal, fraction) => {
       if (fixture.getUserData()?.kind === "projectile") return -1;
-      const bodyKind = fixture.getBody().getUserData()?.kind;
+      const body = fixture.getBody();
+      const bodyKind = body.getUserData()?.kind;
       if (bodyKind === "terrain" || bodyKind === "character") {
+        let target = null;
         if (bodyKind === "character") {
-          const target = characters.find(character =>
-            character.body === fixture.getBody() ||
-            character.rig?.bodies.some(body => body === fixture.getBody()));
+          target = characters.find(character =>
+            character.body === body || character.rig?.bodies.some(part => part === body));
           if (target && target === projectileOwner) return -1;
         }
-        impactPoint = V(point.x, point.y);
-        if (bodyKind === "character") {
-          const target = characters.find(character =>
-            character.body === fixture.getBody() ||
-            character.rig?.bodies.some(body => body === fixture.getBody()));
-          if (target) projectileHit = { character: target, location: classifyHitLocation(target, fixture, point) };
+        if (fraction < fixtureHitFraction) {
+          fixtureHitFraction = fraction;
+          fixtureHitTarget = target;
+          fixtureHitLocation = target ? classifyHitLocation(target, fixture, point) : null;
         }
         hit = true;
         return fraction;
       }
       return -1;
     });
+
+    if (headHit && headHit.fraction < fixtureHitFraction) {
+      const x = projectilePrevious.x + (current.x - projectilePrevious.x) * headHit.fraction;
+      const y = projectilePrevious.y + (current.y - projectilePrevious.y) * headHit.fraction;
+      impactPoint = V(x, y);
+      projectileHit = { character: headHit.character, location: "head" };
+      hit = true;
+    } else if (hit) {
+      const x = projectilePrevious.x + (current.x - projectilePrevious.x) * fixtureHitFraction;
+      const y = projectilePrevious.y + (current.y - projectilePrevious.y) * fixtureHitFraction;
+      impactPoint = V(x, y);
+      projectileHit = fixtureHitTarget
+        ? { character: fixtureHitTarget, location: fixtureHitLocation }
+        : null;
+    }
 
     if (hit) {
       pendingImpact = true;
