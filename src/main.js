@@ -904,11 +904,12 @@
     const character = activeCharacter();
     if (!character) return fullMapCamera();
     const position = character.body.getPosition();
-    const scale = baseCameraScale() * zoom;
-    const horizontalBias = character.team === 0 ? 0.24 : -0.24;
     const target = {
-      x: position.x + horizontalBias * canvasWidth / scale,
-      y: position.y + 1.05
+      // Keep the controlled character centered instead of biasing the view
+      // toward the side they are facing. The smoothed camera update below
+      // provides a little follow-through without letting the player drift off-screen.
+      x: position.x,
+      y: position.y + 0.35
     };
     return { ...clampCamera(target, zoom), zoom };
   }
