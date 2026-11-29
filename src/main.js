@@ -691,17 +691,41 @@
     // Test the rendered head position as a swept circle so headshots work
     // before and after a combatant transitions into the articulated ragdoll.
     let headHit = null;
+    let upperBodyHit = null;
     for (const character of characters) {
       if (character.eliminated || character === projectileOwner) continue;
-      const head = character.rig
-        ? character.rig.head.getPosition()
-        : character.pose()?.head;
-      if (!head) continue;
-      const fraction = CombatRules.segmentCircleFraction(
-        projectilePrevious, current, head, 0.135 + 0.105
-      );
-      if (fraction !== null && (!headHit || fraction < headHit.fraction)) {
-        headHit = { character, fraction };
+      if (character.rig) {
+        const head = character.rig.head.getPosition();
+        const fraction = CombatRules.segmentCircleFraction(
+          projectilePrevious, current, head, 0.135 + 0.105
+        );
+        if (fraction !== null && (!headHit || fraction < headHit.fraction)) {
+          headHit = { character, fraction };
+        }
+      } else {
+        const pose = character.pose();
+        if (!pose?.head) continue;
+        const headFraction = CombatRules.segmentCircleFraction(
+          projectilePrevious, current, pose.head, pose.headRadius + 0.105
+        );
+        if (headFraction !== null && (!headHit || headFraction < headHit.fraction)) {
+          headHit = { character, fraction: headFraction };
+        }
+
+        // The compact active collider stops at y + 1.045, while the rendered
+        // neck starts higher. Sweep a narrow capsule across that visible gap
+        // so shots cannot pass through the stickman's upper chest/neck.
+        const bodyPosition = character.body.getPosition();
+        const neckFraction = CombatRules.segmentCapsuleFraction(
+          projectilePrevious, current,
+          { x: pose.torsoTop.x, y: bodyPosition.y + 1.045 },
+          pose.neckTop,
+          0.14
+        );
+        if (neckFraction !== null &&
+            (!upperBodyHit || neckFraction < upperBodyHit.fraction)) {
+          upperBodyHit = { character, fraction: neckFraction };
+        }
       }
     }
 
@@ -728,11 +752,22 @@
       return -1;
     });
 
-    if (headHit && headHit.fraction < fixtureHitFraction) {
-      const x = projectilePrevious.x + (current.x - projectilePrevious.x) * headHit.fraction;
-      const y = projectilePrevious.y + (current.y - projectilePrevious.y) * headHit.fraction;
+    let characterHit = headHit
+      ? { ...headHit, location: "head" }
+      : null;
+    if (upperBodyHit &&
+        (!characterHit || upperBodyHit.fraction < characterHit.fraction)) {
+      characterHit = { ...upperBodyHit, location: "chest" };
+    }
+
+    if (characterHit && characterHit.fraction < fixtureHitFraction) {
+      const x = projectilePrevious.x + (current.x - projectilePrevious.x) * characterHit.fraction;
+      const y = projectilePrevious.y + (current.y - projectilePrevious.y) * characterHit.fraction;
       impactPoint = V(x, y);
-      projectileHit = { character: headHit.character, location: "head" };
+      projectileHit = {
+        character: characterHit.character,
+        location: characterHit.location
+      };
       hit = true;
     } else if (hit) {
       const x = projectilePrevious.x + (current.x - projectilePrevious.x) * fixtureHitFraction;
