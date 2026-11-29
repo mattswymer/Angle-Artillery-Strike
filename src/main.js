@@ -135,28 +135,43 @@
 
   function generateTerrain(random) {
     terrainHeights = [];
-    let noise = 0;
+    let rolling = 0;
+    let detail = 0;
+    const mountains = Array.from({ length: 10 }, () => ({
+      center: 0.035 + random() * 0.93,
+      width: 0.012 + random() * 0.026,
+      height: 2.2 + random() * 4.2
+    }));
+    const basins = Array.from({ length: 7 }, () => ({
+      center: 0.025 + random() * 0.95,
+      width: 0.012 + random() * 0.035,
+      depth: 1.1 + random() * 2.3
+    }));
+
     for (let i = 0; i < TERRAIN_SAMPLES; i++) {
-      noise = noise * 0.72 + (random() - 0.5) * 0.62;
       const x = i / (TERRAIN_SAMPLES - 1);
-      const broad = Math.sin(x * Math.PI * 2.1 + 0.4) * 0.78;
-      const ridge = Math.sin(x * Math.PI * 4.7 + 1.7) * 0.28;
-      terrainHeights.push(Math.max(2.2, Math.min(5.2, 3.55 + broad + ridge + noise)));
+      rolling = rolling * 0.88 + (random() - 0.5) * 0.52;
+      detail = detail * 0.58 + (random() - 0.5) * 0.34;
+      let height = 3.8
+        + Math.sin(x * Math.PI * 2.4 + 0.4) * 1.35
+        + Math.sin(x * Math.PI * 7.1 + 1.7) * 0.62
+        + Math.sin(x * Math.PI * 17.3 + 0.8) * 0.24
+        + rolling + detail;
+
+      for (const mountain of mountains) {
+        const distance = (x - mountain.center) / mountain.width;
+        height += mountain.height * Math.exp(-distance * distance * 1.8);
+      }
+      for (const basin of basins) {
+        const distance = (x - basin.center) / basin.width;
+        height -= basin.depth * Math.exp(-distance * distance * 1.7);
+      }
+      terrainHeights.push(Math.max(1.1, Math.min(11.5, height)));
     }
 
-    // Smooth the generated height profile without flattening its larger hills and valleys.
     const source = terrainHeights.slice();
-    const weights = [1, 4, 6, 4, 1];
-    for (let i = 0; i < TERRAIN_SAMPLES; i++) {
-      let total = 0;
-      let weightTotal = 0;
-      for (let offset = -2; offset <= 2; offset++) {
-        const sampleIndex = Math.max(0, Math.min(TERRAIN_SAMPLES - 1, i + offset));
-        const weight = weights[offset + 2];
-        total += source[sampleIndex] * weight;
-        weightTotal += weight;
-      }
-      terrainHeights[i] = Math.max(2.2, Math.min(5.2, total / weightTotal));
+    for (let i = 1; i < TERRAIN_SAMPLES - 1; i++) {
+      terrainHeights[i] = source[i - 1] * 0.2 + source[i] * 0.6 + source[i + 1] * 0.2;
     }
   }
 
