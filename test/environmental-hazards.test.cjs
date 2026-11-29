@@ -32,7 +32,7 @@ test("blast radius triggers nearby barrels but leaves distant barrels intact", (
   hazards.add(6, 0);
   const triggered = hazards.triggerWithin({ x: 0, y: 0 }, 1.5);
   assert.deepEqual(triggered.map(p => p.x), [1]);
-  assert.equal(hazards.count, 1);
+  assert.equal(hazards.count, 2, "the two barrels outside the blast should remain");
   assert.equal(hazards.triggerWithin({ x: 0, y: 0 }, 1.5).length, 0);
 });
 
