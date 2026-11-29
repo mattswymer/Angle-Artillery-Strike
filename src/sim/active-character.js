@@ -307,7 +307,9 @@
 
     function muzzlePosition(angle = 0) {
       const currentPose = pose();
-      const hand = Math.cos(angle) >= 0 ? currentPose.rightHand : currentPose.leftHand;
+      const hand = Math.cos(angle) >= 0
+        ? (currentPose.rightHand.x >= currentPose.leftHand.x ? currentPose.rightHand : currentPose.leftHand)
+        : (currentPose.rightHand.x <= currentPose.leftHand.x ? currentPose.rightHand : currentPose.leftHand);
       const dx = Math.cos(angle), dy = Math.sin(angle);
       return {
         x: Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, hand.x + dx * 0.08)),
