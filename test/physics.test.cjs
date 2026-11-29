@@ -486,7 +486,7 @@ test("recovery assist never exceeds 1.3 times body weight and requires foot cont
 });
 
 test("production browser scripts parse without syntax errors", () => {
-  for (const path of ["src/main.js", "src/character-rig.js", "src/sim/active-character.js"]) {
+  for (const path of ["src/main.js", "src/character-rig.js", "src/sim/active-character.js", "src/sim/combat-rules.js", "src/sim/team-turn-order.js"]) {
     const source = fs.readFileSync(path, "utf8");
     assert.doesNotThrow(() => new vm.Script(source, { filename: path }));
   }
@@ -531,6 +531,8 @@ test("browser entry point creates eight articulated combatants before its first 
     CharacterRig: require("../src/character-rig.js"),
     ActiveCharacter: require("../src/sim/active-character.js"),
     Combatant: require("../src/sim/combatant.js"),
+    CombatRules: require("../src/sim/combat-rules.js"),
+    TeamTurnOrder: require("../src/sim/team-turn-order.js"),
     devicePixelRatio: 1,
     addEventListener() {}
   };
