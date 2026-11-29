@@ -78,6 +78,7 @@
   let cameraTargetX = WORLD_WIDTH / 2;
   let cameraTargetY = 3;
   let cameraTargetZoom = 1;
+  let cameraTransitionPhase = null;
   let cameraPanPointer = null;
   let cameraPanLast = null;
   let spaceHeld = false;
@@ -749,6 +750,8 @@
 
   function frameActiveCharacter(animate = true) {
     cameraUserControlled = false;
+    cameraTransitionPhase = animate ? "pan" : null;
+    if (animate) cameraTargetZoom = 0.62;
     const character = activeCharacter();
     if (!character) return;
     const scale = baseCameraScale() * 1;
@@ -1020,6 +1023,12 @@
     cameraX += (cameraTargetX - cameraX) * 0.10;
     cameraY += (cameraTargetY - cameraY) * 0.10;
     cameraZoom += (cameraTargetZoom - cameraZoom) * 0.10;
+    if (cameraTransitionPhase === "pan" && Math.hypot(cameraTargetX - cameraX, cameraTargetY - cameraY) < 0.55) {
+      cameraTransitionPhase = "zoom-in";
+      cameraTargetZoom = 1;
+    } else if (cameraTransitionPhase === "zoom-in" && Math.abs(cameraZoom - 1) < 0.015) {
+      cameraTransitionPhase = null;
+    }
     const scale = baseCameraScale() * cameraZoom;
     const offsetX = canvasWidth * 0.5 - cameraX * scale;
     const sky = ctx.createLinearGradient(0, 0, 0, canvasHeight);
@@ -1148,6 +1157,7 @@
     jumpQueued = false;
     activeAction = null;
     pendingTurnChange = true;
+    cameraTransitionPhase = "zoom-out";
     cameraTargetZoom = 0.62;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
