@@ -1264,7 +1264,11 @@
       cameraY += (cameraTargetY - cameraY) * 0.045;
       cameraZoom += (cameraTargetZoom - cameraZoom) * 0.045;
     }
-    const boundedCamera = clampCamera({ x: cameraX, y: cameraY }, cameraZoom);
+    // During flight, preserve the shot camera's unbounded sky framing.
+    // The ordinary world clamp would otherwise pull it back down every frame.
+    const boundedCamera = projectile
+      ? clampShotCamera({ x: cameraX, y: cameraY }, cameraZoom)
+      : clampCamera({ x: cameraX, y: cameraY }, cameraZoom);
     cameraX = boundedCamera.x;
     cameraY = boundedCamera.y;
     const scale = baseCameraScale() * cameraZoom;
