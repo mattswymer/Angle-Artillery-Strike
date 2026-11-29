@@ -28,10 +28,10 @@
   const CombatRules = window.CombatRules;
   const TeamTurnOrder = window.TeamTurnOrder;
   const EnvironmentalHazards = window.EnvironmentalHazards;
-  const WORLD_WIDTH = 168;
+  const WORLD_WIDTH = 84;
   const WORLD_HEIGHT = 13.5;
   const TERRAIN_DEPTH = 7.5;
-  const TERRAIN_SAMPLES = 841;
+  const TERRAIN_SAMPLES = 421;
   const FIXED_STEP = 1 / 50;
   const GRAVITY = 10;
   const POWER_100_SPEED = Math.sqrt(WORLD_WIDTH * GRAVITY);
@@ -151,15 +151,15 @@
     terrainHeights = [];
     let rolling = 0;
     let detail = 0;
-    const mountains = Array.from({ length: 10 }, () => ({
-      center: 0.035 + random() * 0.93,
-      width: 0.012 + random() * 0.026,
-      height: 2.2 + random() * 4.2
+    const mountains = Array.from({ length: 5 }, () => ({
+      center: 0.06 + random() * 0.88,
+      width: 0.025 + random() * 0.045,
+      height: 1.8 + random() * 3.8
     }));
-    const basins = Array.from({ length: 7 }, () => ({
-      center: 0.025 + random() * 0.95,
-      width: 0.012 + random() * 0.035,
-      depth: 1.1 + random() * 2.3
+    const basins = Array.from({ length: 4 }, () => ({
+      center: 0.04 + random() * 0.92,
+      width: 0.025 + random() * 0.05,
+      depth: 0.9 + random() * 2.0
     }));
 
     for (let i = 0; i < TERRAIN_SAMPLES; i++) {
@@ -167,10 +167,10 @@
       rolling = rolling * 0.88 + (random() - 0.5) * 0.52;
       detail = detail * 0.58 + (random() - 0.5) * 0.34;
       let height = 3.8
-        + Math.sin(x * Math.PI * 2.4 + 0.4) * 1.35
-        + Math.sin(x * Math.PI * 7.1 + 1.7) * 0.62
-        + Math.sin(x * Math.PI * 17.3 + 0.8) * 0.24
-        + rolling + detail;
+        + Math.sin(x * Math.PI * 2.1 + 0.4) * 1.5
+        + Math.sin(x * Math.PI * 5.2 + 1.7) * 0.48
+        + Math.sin(x * Math.PI * 11.3 + 0.8) * 0.14
+        + rolling * 0.72 + detail * 0.55;
 
       for (const mountain of mountains) {
         const distance = (x - mountain.center) / mountain.width;
@@ -304,7 +304,7 @@
     const random = mulberry32(seed);
     generateTerrain(random);
     terrainSystem = new window.TerrainSystem(P, world, WORLD_WIDTH, WORLD_HEIGHT + TERRAIN_DEPTH, 0.05, -TERRAIN_DEPTH, terrainHeights);
-    terrainSystem.carveCaveSystem(random, 7);
+    terrainSystem.carveCaveSystem(random, 3);
     rebuildTerrain();
 
     const bluePositions = randomTeamPositions(random, 1.5, WORLD_WIDTH * 0.47, 4);
@@ -881,9 +881,37 @@
     drawStickmanPose(character, ragdollStickmanPose(character), scale, offsetX);
   }
 
+  function drawActiveMarker(scale, offsetX) {
+    const character = activeCharacter();
+    if (!character || character.eliminated || !canAct(character)) return;
+    const pose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
+    const head = worldToScreen(pose.head.x, pose.head.y + 0.52, scale, offsetX);
+    if (head.x < 10 || head.x > canvasWidth - 10 || head.y < 36 || head.y > canvasHeight - 10) return;
+    const color = character.team === 0 ? "#58a8ff" : "#ff7770";
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "800 11px system-ui";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#14232d";
+    ctx.fillStyle = color;
+    const label = (character.team === 0 ? "BLUE " : "RED ") + character.number + " · YOUR TURN";
+    ctx.strokeText(label, head.x, head.y - 7);
+    ctx.fillText(label, head.x, head.y - 7);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y + 3, Math.max(8, scale * 0.22), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawAim(scale, offsetX) {
     const character = activeCharacter();
     if (!canAct(character) || projectile || activeAction === "attack") return;
+    const actorPosition = character.body.getPosition();
+    const actorScreen = worldToScreen(actorPosition.x, actorPosition.y, scale, offsetX);
+    if (actorScreen.x < -80 || actorScreen.x > canvasWidth + 80 ||
+        actorScreen.y < -80 || actorScreen.y > canvasHeight + 80) return;
 
     const angle = Number(angleInput.value) * Math.PI / 180;
     const power = Number(powerInput.value) / 100;
@@ -1056,8 +1084,9 @@
     drawTerrain(scale, offsetX);
     drawExplosions(scale, offsetX);
     hazards?.draw(ctx, (x, y) => worldToScreen(x, y, scale, offsetX));
-    drawAim(scale, offsetX);
     characters.forEach(character => drawCharacter(character, scale, offsetX));
+    drawActiveMarker(scale, offsetX);
+    drawAim(scale, offsetX);
     drawProjectile(scale, offsetX);
     drawDamagePopups(scale, offsetX);
 
@@ -1273,7 +1302,7 @@
         return;
       }
     }
-    if (spaceHeld) {
+    if (spaceHeld || event.button === 1) {
       cameraPanPointer = event.pointerId;
       cameraPanLast = { x: event.clientX, y: event.clientY };
       canvas.setPointerCapture(event.pointerId);
@@ -1377,7 +1406,6 @@
   bindHoldButton("jump", "jump");
 
   canvas.addEventListener("wheel", event => {
-    if (!spaceHeld) return;
     event.preventDefault();
     const rect = canvas.getBoundingClientRect();
     const pointerX = event.clientX - rect.left - canvasWidth * 0.5;
