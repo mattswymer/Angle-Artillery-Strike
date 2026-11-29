@@ -176,8 +176,12 @@ test("local surface lookup finds a cave floor below the upper terrain profile", 
     Planck, world, 20, 12, 0.1, -6, Array(21).fill(6)
   );
   const column = Math.floor(10 / terrain.cellSize);
-  // Add a separate solid shelf below the original ground surface.
+  // Carve a chamber above a solid shelf, leaving the original upper
+  // surface profile intact to model a character inside a cavern.
   const floorTopRow = Math.floor((2.5 - terrain.originY) / terrain.cellSize) - 1;
+  for (let y = floorTopRow + 1; y < terrain.rows; y++) {
+    terrain.mask[terrain.index(column, y)] = 0;
+  }
   for (let y = floorTopRow - 5; y <= floorTopRow; y++) {
     terrain.mask[terrain.index(column, y)] = 1;
   }
