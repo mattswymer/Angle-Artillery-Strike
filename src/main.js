@@ -1247,20 +1247,29 @@
       const p = projectile.getPosition();
       const velocity = projectile.getLinearVelocity();
       const fullArcFrame = shotCameraFrame(p, velocity, shotPredictedImpact);
-      // Keep the landing anchor fixed while following the projectile. Blend
-      // from the launch zoom toward the full-arc overview as it climbs; this
-      // avoids an abrupt zoom change on the firing frame.
+      // Pull back quickly as the projectile climbs. A cubic ease-out gets
+      // most of the required zoom in early, before a fast shot can leave view.
       const climb = Math.max(0, shotCameraApexY - shotCameraLaunchY);
       const heightProgress = climb > 0.05
         ? Math.max(0, Math.min(1, (p.y - shotCameraLaunchY) / climb))
         : 1;
-      const zoomProgress = heightProgress * heightProgress * (3 - 2 * heightProgress);
+      const zoomProgress = 1 - Math.pow(1 - heightProgress, 3);
       const progressiveZoom = shotCameraStartZoom +
         (fullArcFrame.zoom - shotCameraStartZoom) * zoomProgress;
-      const shotTarget = shotCameraFrame(p, velocity, shotPredictedImpact, progressiveZoom);
-      cameraX += (shotTarget.x - cameraX) * 0.18;
-      cameraY += (shotTarget.y - cameraY) * 0.18;
-      cameraZoom += (progressiveZoom - cameraZoom) * 0.10;
+      cameraZoom += (progressiveZoom - cameraZoom) * 0.28;
+
+      // Zoom around the projectile, not the center of the canvas. Keep it
+      // slightly behind the direction of travel so the landing area remains
+      // visible ahead of it.
+      const scale = baseCameraScale() * cameraZoom;
+      const screenX = canvasWidth * (velocity.x >= 0 ? 0.42 : 0.58);
+      const screenY = canvasHeight * 0.36;
+      const anchoredCamera = clampShotCamera({
+        x: p.x + (canvasWidth * 0.5 - screenX) / scale,
+        y: p.y + (screenY - canvasHeight * 0.5) / scale
+      }, cameraZoom);
+      cameraX = anchoredCamera.x;
+      cameraY = anchoredCamera.y;
       cameraTargetX = cameraX;
       cameraTargetY = cameraY;
       cameraTargetZoom = cameraZoom;
