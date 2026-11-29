@@ -625,7 +625,8 @@ test("production jump crouches, extends, leaves the ground, tucks, and lands sof
     productionRig.updateRigFallState(rig, 1 / 50, rig.jumping);
     if (rig.mode === "active") control();
     phases.add(rig.jumpPhase);
-    world.step(1 / 50, 180, 60);
+    world.step(1 / 100, 180, 60);
+    world.step(1 / 100, 180, 60);
     maxY = Math.max(maxY, rig.hull.getPosition().y);
     if (rig.jumpPhase === "idle" && i > 20) break;
   }
@@ -741,7 +742,10 @@ test("eight production rigs settle on a seeded uneven map without self-collision
         }
       }
     }
-    world.step(1 / 50, 180, 60);
+    // Match the production game loop: two 100 Hz physics substeps
+    // after one controller update per 50 Hz frame.
+    world.step(1 / 100, 180, 60);
+    world.step(1 / 100, 180, 60);
     for (const rig of rigs) {
       if (rig.mode === "active" && productionRig.rigIsStable(rig)) rig.stableTime += 1 / 50;
       else rig.stableTime = 0;
