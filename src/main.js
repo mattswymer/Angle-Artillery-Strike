@@ -1024,6 +1024,7 @@
         const bias = active.team === 0 ? 0.30 : -0.30;
         cameraTargetX = p.x + bias * canvasWidth / baseCameraScale();
         cameraTargetY = p.y + 1.15;
+        cameraTargetZoom = 1;
       }
     }
     cameraX += (cameraTargetX - cameraX) * 0.10;
