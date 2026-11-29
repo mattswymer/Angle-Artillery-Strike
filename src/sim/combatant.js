@@ -346,7 +346,9 @@
         if (state.active) return state.active.muzzlePosition(angle);
         if (state.rig) {
           const pose = poseFromRig(state.rig);
-          const hand = Math.cos(angle) >= 0 ? pose.rightHand : pose.leftHand;
+          const hand = Math.cos(angle) >= 0
+            ? (pose.rightHand.x >= pose.leftHand.x ? pose.rightHand : pose.leftHand)
+            : (pose.rightHand.x <= pose.leftHand.x ? pose.rightHand : pose.leftHand);
           const dx = Math.cos(angle), dy = Math.sin(angle);
           return {
             x: Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, hand.x + dx * 0.08)),
