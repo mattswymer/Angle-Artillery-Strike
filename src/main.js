@@ -43,6 +43,7 @@
   let activeIndex = 0;
   let turnOrder = null;
   let gameOver = false;
+  let matchResult = null;
   let aimMode = "pullback";
   let pullbackPointer = null;
   let pullbackOrigin = null;
@@ -271,7 +272,10 @@
     const firstOrder = shuffle(firstTeam === 0 ? blueTeam : redTeam, random);
     const secondOrder = shuffle(firstTeam === 0 ? redTeam : blueTeam, random);
     characters = firstOrder.map((character, index) => [character, secondOrder[index]]).flat();
-    turnOrder = TeamTurnOrder.create([blueTeam, redTeam], firstTeam);
+    const teamRosters = firstTeam === 0
+      ? [firstOrder, secondOrder]
+      : [secondOrder, firstOrder];
+    turnOrder = TeamTurnOrder.create(teamRosters, firstTeam);
     // Settle the simple active colliders before the first frame is rendered.
     for (let step = 0; step < 12; step++) {
       characters.forEach(character => character.active.update(FIXED_STEP, 0));
@@ -281,6 +285,7 @@
     damagePopups = [];
     activeIndex = characters.indexOf(turnOrder.start());
     gameOver = false;
+    matchResult = null;
     activeAction = null;
     pendingTurnChange = false;
     turnTransitionElapsed = 0;
@@ -306,7 +311,7 @@
   function updateHud() {
     const active = activeCharacter();
     activeNameEl.textContent = gameOver
-      ? (characters.some(c => !c.eliminated && c.team === 0) ? "Blue wins" : "Red wins")
+      ? matchResult
       : active ? (active.team === 0 ? "Blue" : "Red") + " " + active.number : "—";
     seedLabel.textContent = "Seed " + seed;
     fireButton.textContent = "Fire";
@@ -534,7 +539,8 @@
     const redAlive = characters.some(c => !c.eliminated && c.team === 1);
     if (!blueAlive || !redAlive) {
       gameOver = true;
-      statusEl.textContent = blueAlive ? "Blue team wins" : "Red team wins";
+      matchResult = blueAlive ? "Blue wins" : redAlive ? "Red wins" : "Draw";
+      statusEl.textContent = matchResult === "Draw" ? "Match draw" : matchResult + " team wins";
     }
     updateHud();
   }
@@ -908,8 +914,10 @@
     const next = turnOrder.advance();
     if (!next) {
       gameOver = true;
-      const winner = characters.some(c => !c.eliminated && c.team === 0) ? "Blue" : "Red";
-      statusEl.textContent = winner + " team wins";
+      const blueAlive = characters.some(c => !c.eliminated && c.team === 0);
+      const redAlive = characters.some(c => !c.eliminated && c.team === 1);
+      matchResult = blueAlive ? "Blue wins" : redAlive ? "Red wins" : "Draw";
+      statusEl.textContent = matchResult === "Draw" ? "Match draw" : matchResult + " team wins";
     } else {
       activeIndex = characters.indexOf(next);
     }
