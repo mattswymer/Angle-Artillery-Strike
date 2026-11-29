@@ -58,7 +58,7 @@ test("swept capsule hit detection covers the neck gap above the active collider"
 test("swept capsule hit detection rejects shots passing beside the neck", () => {
   assert.equal(
     require("../src/sim/combat-rules.js").segmentCapsuleFraction(
-      { x: 0, y: 1.5 }, { x: 2, y: 1.5 },
+      { x: 0, y: 1.6 }, { x: 2, y: 1.6 },
       { x: 1, y: 1.045 }, { x: 1, y: 1.39 }, 0.14
     ),
     null
