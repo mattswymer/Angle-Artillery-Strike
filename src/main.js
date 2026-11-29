@@ -157,7 +157,7 @@
 
   function generateTerrain(random) {
     terrainHeights = window.LandscapeGenerator.generate(
-      random, TERRAIN_SAMPLES, 1.8, 10.8
+      random, TERRAIN_SAMPLES, 1.8, 12.8
     );
   }
   function rebuildTerrain() {
@@ -413,15 +413,36 @@
     const character = activeCharacter();
     if (!canAct(character) || character !== activeCharacter() || projectile || pendingTurnChange ||
         activeAction === "move" || activeAction === "attack") return;
-    activeAction = "attack";
-    updateHud();
     const angle = Number(angleInput.value) * Math.PI / 180;
     const power = Number(powerInput.value) / 100;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
     const muzzle = character.muzzlePosition(angle);
-    const launchClearance = 0.34;
-    const start = V(muzzle.x + dx * launchClearance, muzzle.y + dy * launchClearance);
+    // Find a genuinely clear launch point along the aim ray. If terrain blocks
+    // the muzzle, refuse the shot instead of spawning a projectile inside soil.
+    let launchDistance = 0.08;
+    const isBlocked = distance => {
+      const x = muzzle.x + dx * distance;
+      const y = muzzle.y + dy * distance;
+      const cellX = Math.floor(x / terrainSystem.cellSize);
+      const cellY = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
+      const radiusCells = Math.ceil(0.13 / terrainSystem.cellSize);
+      for (let oy = -radiusCells; oy <= radiusCells; oy++) {
+        for (let ox = -radiusCells; ox <= radiusCells; ox++) {
+          if (ox * ox + oy * oy <= radiusCells * radiusCells &&
+              terrainSystem.isSolid(cellX + ox, cellY + oy)) return true;
+        }
+      }
+      return false;
+    };
+    while (launchDistance < 1.8 && isBlocked(launchDistance)) launchDistance += 0.1;
+    if (isBlocked(launchDistance)) {
+      statusEl.textContent = "Shot blocked by terrain — adjust your angle or position";
+      return;
+    }
+    activeAction = "attack";
+    updateHud();
+    const start = V(muzzle.x + dx * launchDistance, muzzle.y + dy * launchDistance);
     const body = world.createBody({
       type: "dynamic",
       position: start,
