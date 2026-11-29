@@ -280,16 +280,9 @@
       : [secondOrder, firstOrder];
     turnOrder = TeamTurnOrder.create(teamRosters, firstTeam);
     hazards = EnvironmentalHazards.create(P, world);
-    const barrelPositions = [];
-    for (let attempt = 0; attempt < 120 && barrelPositions.length < 3; attempt++) {
-      const x = 2.2 + random() * (WORLD_WIDTH - 4.4);
-      const y = terrainSystem.surfaceAt(x) + EnvironmentalHazards.BARREL_RADIUS;
-      const clearOfCombatants = characters.every(character =>
-        Math.hypot(character.body.getPosition().x - x, character.body.getPosition().y - y) > 2.6
-      );
-      const clearOfBarrels = barrelPositions.every(position => Math.abs(position.x - x) > 3.4);
-      if (clearOfCombatants && clearOfBarrels) barrelPositions.push({ x, y });
-    }
+    const barrelPositions = EnvironmentalHazards.selectSpawnPositions(
+      random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3
+    );
     for (const position of barrelPositions) hazards.add(position.x, position.y);
     // Settle the simple active colliders before the first frame is rendered.
     for (let step = 0; step < 12; step++) {
