@@ -292,6 +292,7 @@
     const random = mulberry32(seed);
     generateTerrain(random);
     terrainSystem = new window.TerrainSystem(P, world, WORLD_WIDTH, WORLD_HEIGHT + TERRAIN_DEPTH, 0.05, -TERRAIN_DEPTH, terrainHeights);
+    terrainSystem.carveCaveSystem(random, 7);
     rebuildTerrain();
 
     const bluePositions = randomTeamPositions(random, 1.5, WORLD_WIDTH * 0.47, 4);
