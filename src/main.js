@@ -1021,7 +1021,7 @@
       cameraTargetX = p.x;
       cameraTargetY = p.y + 1.5;
       cameraTargetZoom = 0.78;
-    } else if (!pendingTurnChange && !gameOver && !cameraUserControlled && performance.now() > cameraHoldUntil) {
+    } else if (!pendingTurnChange && !gameOver && !cameraUserControlled && !cameraTransitionPhase && performance.now() > cameraHoldUntil) {
       const active = activeCharacter();
       if (active) {
         const p = active.body.getPosition();
