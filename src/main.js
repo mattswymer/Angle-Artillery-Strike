@@ -30,7 +30,7 @@
   const EnvironmentalHazards = window.EnvironmentalHazards;
   const WORLD_WIDTH = 168;
   const WORLD_HEIGHT = 13.5;
-  const TERRAIN_DEPTH = 27;
+  const TERRAIN_DEPTH = 7.5;
   const TERRAIN_SAMPLES = 841;
   const FIXED_STEP = 1 / 50;
   const GRAVITY = 10;
