@@ -39,6 +39,7 @@ The game should prioritize satisfying physics, readable combat, tactical terrain
 - The generator must validate reasonable starting separation, accessible ground, and fair initial conditions.
 - Random maps should use a reproducible seed for debugging and replay.
 - Terrain and environmental objects are destructible. Detached terrain chunks do not automatically fall due to gravity.
+- The current terrain prototype uses a shallow dirt layer over a more blast-resistant rock foundation; materials can vary in friction and blast resistance.
 - Any fall beyond the left, right, or bottom world boundary is fatal. The top is open and has no lethal boundary. A character launched above the camera remains alive; camera visibility is not a death condition.
 - Destroying terrain beneath a character can cause a fatal fall through the bottom boundary.
 - Environmental hazards are an optional match setting. When enabled, hazards appear on every generated map in randomized, validated positions.
