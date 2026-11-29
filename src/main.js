@@ -203,7 +203,15 @@
 
   function randomTeamPositions(random, minX, maxX, count) {
     const positions = [];
-    const safeSlope = x => Math.abs(terrainAngleAt(x)) <= 35 * Math.PI / 180;
+    const hasGroundSupport = x => {
+      const y = terrainSystem.surfaceAt(x) - 0.2;
+      return terrainSystem.isSolid(
+        Math.floor(x / terrainSystem.cellSize),
+        Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize)
+      );
+    };
+    const safeSlope = x =>
+      Math.abs(terrainAngleAt(x)) <= 35 * Math.PI / 180 && hasGroundSupport(x);
     let attempts = 0;
     while (positions.length < count && attempts++ < 700) {
       const candidate = minX + random() * (maxX - minX);
