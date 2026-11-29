@@ -46,7 +46,7 @@
     }
 
     createSoilTexture() {
-      if (typeof document === "undefined") return null;
+      if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
       const tile = document.createElement("canvas");
       tile.width = 96;
       tile.height = 96;
