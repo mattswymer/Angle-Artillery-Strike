@@ -345,25 +345,16 @@
         let shoulder;
         if (state.active) return state.active.muzzlePosition(angle);
         if (state.rig) {
-          const head = state.rig.head.getPosition();
-          const leftHip = state.rig.jointMap.leftHip.getAnchorA();
-          const rightHip = state.rig.jointMap.rightHip.getAnchorA();
-          const hips = Vec2((leftHip.x + rightHip.x) / 2, (leftHip.y + rightHip.y) / 2);
-          const headBottom = Vec2(head.x, head.y - 0.135);
-          shoulder = Vec2(
-            headBottom.x + (hips.x - headBottom.x) * 0.36,
-            headBottom.y + (hips.y - headBottom.y) * 0.36
-          );
-        } else {
-          const position = state.body?.getPosition() || Vec2(0, 0);
-          shoulder = Vec2(position.x, position.y + 0.72);
+          const pose = poseFromRig(state.rig);
+          const hand = Math.cos(angle) >= 0 ? pose.rightHand : pose.leftHand;
+          const dx = Math.cos(angle), dy = Math.sin(angle);
+          return {
+            x: Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, hand.x + dx * 0.08)),
+            y: hand.y + dy * 0.08
+          };
         }
-        const dx = Math.cos(angle);
-        const dy = Math.sin(angle);
-        const x = Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, shoulder.x + dx * 0.42));
-        // Match the visible shoulder; do not lift the aim origin to clear
-        // terrain ahead of the character.
-        return { x, y: shoulder.y + dy * 0.12 };
+        const position = state.body?.getPosition() || Vec2(0, 0);
+        return { x: position.x, y: position.y + 0.72 };
       },
       pose() {
         if (!state.active) return null;
