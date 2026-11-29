@@ -87,6 +87,7 @@
   let shotCameraStarted = 0;
   let shotCameraStartZoom = 1;
   let shotCameraOverviewZoom = 0.62;
+  let shotPredictedImpact = null;
   let cameraHoldUntil = 0;
   let cameraPanPointer = null;
   let cameraPanLast = null;
@@ -342,6 +343,7 @@
     projectile = null;
     projectileOwner = null;
     projectilePrevious = null;
+    shotPredictedImpact = null;
     impactPoint = null;
     projectileHit = null;
     pendingImpact = false;
@@ -485,6 +487,13 @@
     shotCameraStarted = performance.now();
     shotCameraStartZoom = cameraZoom;
     shotCameraOverviewZoom = Math.max(0.76, cameraZoom - 0.22);
+    shotPredictedImpact = predictTerrainImpact(start, { x: dx * speed, y: dy * speed });
+    // Establish a complete projectile-to-landing overview before the shot
+    // moves. This prevents the projectile leaving the screen while zoom catches up.
+    const launchFrame = shotCameraFrame(start, { x: dx * speed, y: dy * speed }, shotPredictedImpact);
+    cameraX = cameraTargetX = launchFrame.x;
+    cameraY = cameraTargetY = launchFrame.y;
+    cameraZoom = cameraTargetZoom = launchFrame.zoom;
     cameraTransitionPhase = "shot";
     projectilePrevious = V(start.x, start.y);
     impactPoint = null;
@@ -1164,7 +1173,7 @@
     const radiusCells = Math.ceil(0.12 / cellSize);
     // Sample the ballistic arc against the same occupancy grid used by
     // projectile/terrain collision, so caves and carved terrain are respected.
-    for (let time = 0.025; time <= 6; time += 0.025) {
+    for (let time = 0.025; time <= 12; time += 0.025) {
       const x = position.x + velocity.x * time;
       const y = position.y + velocity.y * time - 0.5 * gravity * time * time;
       if (x < 0.12 || x > WORLD_WIDTH - 0.12 || y < -TERRAIN_DEPTH) {
@@ -1184,8 +1193,10 @@
     return { x: position.x + velocity.x * 2, y: Math.max(-TERRAIN_DEPTH, position.y + velocity.y * 2 - 20) };
   }
 
-  function shotCameraFrame(position, velocity) {
-    const impact = predictTerrainImpact(position, velocity);
+  function shotCameraFrame(position, velocity, fixedImpact = shotPredictedImpact) {
+    // Keep the landing anchor fixed for the duration of a shot. Re-predicting
+    // it from each frame's physics velocity makes the camera hunt and shake.
+    const impact = fixedImpact || predictTerrainImpact(position, velocity);
     const verticalSpan = Math.max(1.2, position.y - impact.y);
     const horizontalSpan = Math.abs(position.x - impact.x);
     const verticalScale = canvasHeight * 0.48 / verticalSpan;
@@ -1217,12 +1228,12 @@
     if (projectile) {
       const p = projectile.getPosition();
       const velocity = projectile.getLinearVelocity();
-      const shotTarget = shotCameraFrame(p, velocity);
-      // Smoothly adapt framing as the predicted landing point changes with
-      // terrain, projectile arc, and any collision-induced velocity change.
-      cameraX += (shotTarget.x - cameraX) * 0.13;
-      cameraY += (shotTarget.y - cameraY) * 0.13;
-      cameraZoom += (shotTarget.zoom - cameraZoom) * 0.10;
+      const shotTarget = shotCameraFrame(p, velocity, shotPredictedImpact);
+      // The landing anchor stays fixed while the projectile advances. Zoom
+      // responds to the shrinking projectile-to-impact span, then eases in.
+      cameraX += (shotTarget.x - cameraX) * 0.18;
+      cameraY += (shotTarget.y - cameraY) * 0.18;
+      cameraZoom += (shotTarget.zoom - cameraZoom) * 0.16;
       cameraTargetX = cameraX;
       cameraTargetY = cameraY;
       cameraTargetZoom = cameraZoom;
