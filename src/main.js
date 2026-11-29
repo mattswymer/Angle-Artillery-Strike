@@ -65,6 +65,8 @@
   let activeAction = null;
   let pendingTurnChange = false;
   let turnTransitionElapsed = 0;
+  let turnSettleCharacters = null;
+  let shotRagdollFocus = [];
   let blockedTurnTime = 0;
   let activeCanActLastFrame = false;
   let jumpQueued = false;
@@ -340,6 +342,8 @@
     activeAction = null;
     pendingTurnChange = false;
     turnTransitionElapsed = 0;
+    turnSettleCharacters = null;
+    shotRagdollFocus = [];
     blockedTurnTime = 0;
     activeCanActLastFrame = false;
     projectile = null;
@@ -577,6 +581,7 @@
     projectileHit = null;
 
     cameraHoldUntil = performance.now() + 850;
+    const ragdollFocus = new Set();
     const firstBarrel = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
     const blasts = [{
       point: firstBarrel || point,
@@ -641,8 +646,11 @@
             dy / length * deltaV * Math.max(0.2, 1 - distance / blastRadius) + 0.5
           );
           character.enterRagdoll(dv, isDirectTarget ? blast.point : null);
-          if (character.rig) applyBlastToRig(character.rig, blast.point,
-            isDirectTarget ? 11 : 10, blastRadius, null);
+          if (character.rig) {
+            ragdollFocus.add(character);
+            applyBlastToRig(character.rig, blast.point,
+              isDirectTarget ? 11 : 10, blastRadius, null);
+          }
         } else if (knockback > 0) {
           const mass = character.body.getMass();
           character.applyImpulse(V(dx / Math.max(0.1, distance) * knockback * mass,
@@ -673,6 +681,17 @@
       " · crater " + removedCells + " cells";
     evaluateMatchOutcome();
     updateHud();
+
+    shotRagdollFocus = [...ragdollFocus].filter(character => !character.eliminated);
+    if (shotRagdollFocus.length && !gameOver) {
+      turnSettleCharacters = shotRagdollFocus.slice();
+      changeTurn();
+      cameraTransitionPhase = "ragdoll";
+      cameraHoldUntil = Number.POSITIVE_INFINITY;
+    } else {
+      shotRagdollFocus = [];
+      turnSettleCharacters = null;
+    }
   }
 
   function classifyHitLocation(character, fixture, point) {
@@ -1310,6 +1329,34 @@
       cameraTargetY = cameraY;
       cameraTargetZoom = cameraZoom;
       cameraTransitionPhase = "shot";
+    } else if (cameraTransitionPhase === "ragdoll" && shotRagdollFocus.length) {
+      const points = [];
+      for (const character of shotRagdollFocus) {
+        if (character.eliminated || !character.rig) continue;
+        for (const body of character.rig.bodies) points.push(body.getPosition());
+      }
+      if (points.length) {
+        const minX = Math.min(...points.map(point => point.x));
+        const maxX = Math.max(...points.map(point => point.x));
+        const minY = Math.min(...points.map(point => point.y));
+        const maxY = Math.max(...points.map(point => point.y));
+        const padding = 1.15;
+        const spanX = Math.max(2.8, maxX - minX + padding * 2);
+        const spanY = Math.max(2.8, maxY - minY + padding * 2);
+        const fitZoom = Math.max(0.38, Math.min(1.05,
+          Math.min(canvasWidth / (baseCameraScale() * spanX),
+                   canvasHeight / (baseCameraScale() * spanY)) * 0.78));
+        const target = clampShotCamera({
+          x: (minX + maxX) * 0.5,
+          y: (minY + maxY) * 0.5
+        }, fitZoom);
+        cameraZoom += (fitZoom - cameraZoom) * 0.10;
+        cameraX += (target.x - cameraX) * 0.18;
+        cameraY += (target.y - cameraY) * 0.18;
+        cameraTargetX = cameraX;
+        cameraTargetY = cameraY;
+        cameraTargetZoom = cameraZoom;
+      }
     } else if (cameraTransitionPhase === "shot") {
       cameraTransitionPhase = null;
       cameraHoldUntil = performance.now() + 900;
@@ -1483,7 +1530,7 @@
     jumpQueued = false;
     activeAction = null;
     pendingTurnChange = true;
-    cameraTransitionPhase = null;
+    if (!shotRagdollFocus.length) cameraTransitionPhase = null;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
     statusEl.textContent = "Turn transition — waiting for the combatants to settle";
@@ -1493,10 +1540,11 @@
   function updateTurnTransition() {
     if (pendingTurnChange) {
       turnTransitionElapsed += FIXED_STEP;
-      const allSlow = characters.every(character => {
+      const settling = turnSettleCharacters || characters;
+      const allSlow = settling.every(character => {
         if (character.eliminated) return true;
         if (character.mode === "active") {
-          return character.body.getLinearVelocity().length() < 1;
+          return character.body.getLinearVelocity().length() < 0.55;
         }
         const rig = character.rig;
         const averageSpeed = rig.bodies.reduce(
@@ -1505,11 +1553,14 @@
         const averageSpin = rig.bodies.reduce(
           (sum, body) => sum + Math.abs(body.getAngularVelocity()), 0
         ) / rig.bodies.length;
-        return averageSpeed < 1 && averageSpin < 2.8;
+        return averageSpeed < 0.55 && averageSpin < 1.5;
       });
-      // A pile of knocked-down ragdolls should not hold the next player's
-      // turn hostage. Give impacts a brief settling window, then continue.
-      if (allSlow || turnTransitionElapsed >= 1.25) finishTurnChange();
+      // Give the impact a proper viewing window, then advance once the
+      // affected ragdolls have settled. The cap prevents a physics edge case
+      // from locking the match indefinitely.
+      if ((turnTransitionElapsed >= 1.8 && allSlow) || turnTransitionElapsed >= 8) {
+        finishTurnChange();
+      }
       return;
     }
 
