@@ -272,7 +272,8 @@
     const random = mulberry32(seed);
     generateTerrain(random);
     terrainSystem = new window.TerrainSystem(P, world, WORLD_WIDTH, WORLD_HEIGHT + TERRAIN_DEPTH, 0.05, -TERRAIN_DEPTH, terrainHeights);
-    terrainSystem.carveCaveSystem(random, 3);
+    // Default to the Open landscape profile; cavern maps will be a separate generation style.
+    terrainSystem.carveCaveSystem(random, 0);
     rebuildTerrain();
 
     const bluePositions = randomTeamPositions(random, 1.5, WORLD_WIDTH * 0.47, 4);
@@ -755,6 +756,7 @@
     const target = activeCameraTarget();
     if (!animate) {
       cameraTransitionPhase = null;
+      cameraTransitionFrom = cameraTransitionOverview = cameraTransitionTarget = null;
       cameraX = cameraTargetX = target.x;
       cameraY = cameraTargetY = target.y;
       cameraZoom = cameraTargetZoom = target.zoom;
