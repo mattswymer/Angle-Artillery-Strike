@@ -32,3 +32,23 @@ test("different seeds produce different landscape outlines", () => {
   const b = LandscapeGenerator.generate(seeded(11), 421);
   assert.notDeepEqual(a, b);
 });
+
+
+test("2D noise mask is deterministic and contains open pockets below the surface", () => {
+  const surface = Array(121).fill(24);
+  const options = {
+    columns: 120, rows: 80, cellSize: 0.25, originY: 0,
+    surfaceHeights: surface, width: 30, seed: 123456, style: "open"
+  };
+  const a = LandscapeGenerator.generateMask(options);
+  const b = LandscapeGenerator.generateMask(options);
+  assert.deepEqual(a, b);
+  const underground = [];
+  for (let y = 2; y < 18; y++) {
+    for (let x = 0; x < 120; x++) underground.push(a[y * 120 + x]);
+  }
+  assert.ok(underground.some(value => value === 0),
+    "2D threshold noise should carve internal voids rather than only a height line");
+  assert.ok(underground.some(value => value === 1),
+    "the terrain should retain connected solid ground around its cavities");
+});
