@@ -87,6 +87,8 @@
   let shotCameraStarted = 0;
   let shotCameraStartZoom = 1;
   let shotCameraOverviewZoom = 0.62;
+  let shotCameraLaunchY = 0;
+  let shotCameraApexY = 0;
   let shotPredictedImpact = null;
   let cameraHoldUntil = 0;
   let cameraPanPointer = null;
@@ -486,14 +488,16 @@
     projectileOwner = character;
     shotCameraStarted = performance.now();
     shotCameraStartZoom = cameraZoom;
-    shotCameraOverviewZoom = Math.max(0.76, cameraZoom - 0.22);
     shotPredictedImpact = predictTerrainImpact(start, { x: dx * speed, y: dy * speed });
-    // Establish a complete projectile-to-landing overview before the shot
-    // moves. This prevents the projectile leaving the screen while zoom catches up.
-    const launchFrame = shotCameraFrame(start, { x: dx * speed, y: dy * speed }, shotPredictedImpact);
-    cameraX = cameraTargetX = launchFrame.x;
-    cameraY = cameraTargetY = launchFrame.y;
-    cameraZoom = cameraTargetZoom = launchFrame.zoom;
+    shotCameraLaunchY = start.y;
+    shotCameraApexY = start.y + (dy * speed > 0
+      ? (dy * speed) * (dy * speed) / (2 * GRAVITY)
+      : 0);
+    shotCameraOverviewZoom = shotCameraFrame(
+      start, { x: dx * speed, y: dy * speed }, shotPredictedImpact
+    ).zoom;
+    // Keep the current gameplay zoom at launch. The shot camera will pull
+    // back progressively as the projectile climbs toward its ballistic apex.
     cameraTransitionPhase = "shot";
     projectilePrevious = V(start.x, start.y);
     impactPoint = null;
@@ -1242,11 +1246,19 @@
       const p = projectile.getPosition();
       const velocity = projectile.getLinearVelocity();
       const shotTarget = shotCameraFrame(p, velocity, shotPredictedImpact);
-      // The landing anchor stays fixed while the projectile advances. Zoom
-      // responds to the shrinking projectile-to-impact span, then eases in.
+      // Keep the landing anchor fixed while following the projectile. Blend
+      // from the launch zoom toward the full-arc overview as it climbs; this
+      // avoids an abrupt zoom change on the firing frame.
+      const climb = Math.max(0, shotCameraApexY - shotCameraLaunchY);
+      const heightProgress = climb > 0.05
+        ? Math.max(0, Math.min(1, (p.y - shotCameraLaunchY) / climb))
+        : 1;
+      const zoomProgress = heightProgress * heightProgress * (3 - 2 * heightProgress);
+      const progressiveZoom = shotCameraStartZoom +
+        (shotTarget.zoom - shotCameraStartZoom) * zoomProgress;
       cameraX += (shotTarget.x - cameraX) * 0.18;
       cameraY += (shotTarget.y - cameraY) * 0.18;
-      cameraZoom += (shotTarget.zoom - cameraZoom) * 0.16;
+      cameraZoom += (progressiveZoom - cameraZoom) * 0.10;
       cameraTargetX = cameraX;
       cameraTargetY = cameraY;
       cameraTargetZoom = cameraZoom;
