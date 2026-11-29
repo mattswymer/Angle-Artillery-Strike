@@ -1202,7 +1202,7 @@
     const verticalScale = canvasHeight * 0.48 / verticalSpan;
     const horizontalScale = canvasWidth * 0.72 / Math.max(4, horizontalSpan + 2.5);
     const desiredScale = Math.min(verticalScale, horizontalScale);
-    const zoom = Math.max(0.4, Math.min(1.25, desiredScale / baseCameraScale()));
+    const zoom = Math.max(0.1, Math.min(1.25, desiredScale / baseCameraScale()));
     const scale = baseCameraScale() * zoom;
     // Put the projectile near 28% height and the predicted terrain impact
     // near 76%, with a small horizontal lead in the direction of travel.
