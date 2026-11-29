@@ -14,10 +14,10 @@ const TerrainSystem = (() => {
   return browser.window.TerrainSystem;
 })();
 
-function createFlatArena() {
+function createFlatArena(width = 10) {
   const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
   const terrain = new TerrainSystem(
-    Planck, world, 10, 5, 0.1, -1, Array(101).fill(1)
+    Planck, world, width, 5, 0.1, -1, Array(101).fill(1)
   );
   terrain.rebuildPhysics();
   return { world, terrain };
@@ -41,16 +41,11 @@ function lowestFixturePoint(piece) {
   return position.y - verticalRadius;
 }
 
-// Planck's polygon collision skin permits the fixture core to overlap the
-// nominal terrain boundary by about 0.01 units while the expanded shapes
-// remain in contact. The crater-mask test below stays much stricter.
-const FLAT_FIXTURE_SKIN = 0.025;
-
 function assertRagdollAboveFlatTerrain(rig, step) {
   for (const piece of rig.pieces) {
     const bottom = lowestFixturePoint(piece);
     assert.ok(
-      bottom >= 1 - FLAT_FIXTURE_SKIN,
+      bottom >= 0.999,
       `${piece.name} penetrated the y=1 terrain at step ${step}: bottom=${bottom.toFixed(4)}`
     );
   }
@@ -80,7 +75,7 @@ test("every solid ragdoll fixture stays above flat terrain during a hard downwar
 });
 
 test("every solid ragdoll fixture stays above flat terrain after a lateral blast", () => {
-  const { world } = createFlatArena();
+  const { world } = createFlatArena(30);
   const rig = createRagdoll(world);
   rig.hit(Planck.Vec2(13, 5), rig.hull);
 
