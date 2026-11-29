@@ -374,6 +374,19 @@
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
   }
 
+  function evaluateMatchOutcome() {
+    const blueAlive = characters.some(character => !character.eliminated && character.team === 0);
+    const redAlive = characters.some(character => !character.eliminated && character.team === 1);
+    const result = CombatRules.resolveMatchOutcome(blueAlive, redAlive);
+    if (result === null) return false;
+
+    gameOver = true;
+    matchResult = result;
+    statusEl.textContent = result === "Draw" ? "Match draw" : result + " team wins";
+    updateHud();
+    return true;
+  }
+
   function setAimLabels() {
     angleValue.value = angleInput.value + "°";
     powerValue.value = powerInput.value;
@@ -658,13 +671,7 @@
     statusEl.textContent = (damageSummary || "No combatants damaged") +
       (eliminated.length ? " · " + eliminated.join(", ") : "") +
       " · crater " + removedCells + " cells";
-    const blueAlive = characters.some(c => !c.eliminated && c.team === 0);
-    const redAlive = characters.some(c => !c.eliminated && c.team === 1);
-    if (!blueAlive || !redAlive) {
-      gameOver = true;
-      matchResult = blueAlive ? "Blue wins" : redAlive ? "Red wins" : "Draw";
-      statusEl.textContent = matchResult === "Draw" ? "Match draw" : matchResult + " team wins";
-    }
+    evaluateMatchOutcome();
     updateHud();
   }
 
@@ -805,13 +812,7 @@
         statusEl.textContent = (character.team === 0 ? "Blue" : "Red") + " character crossed a lethal boundary";
       }
     }
-    const blueAlive = characters.some(c => !c.eliminated && c.team === 0);
-    const redAlive = characters.some(c => !c.eliminated && c.team === 1);
-    if (!blueAlive || !redAlive) {
-      gameOver = true;
-      statusEl.textContent = blueAlive ? "Blue team wins" : "Red team wins";
-      updateHud();
-    }
+    evaluateMatchOutcome();
   }
 
   function resize() {
