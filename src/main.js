@@ -320,7 +320,11 @@
     turnOrder = TeamTurnOrder.create(teamRosters, firstTeam);
     hazards = EnvironmentalHazards.create(P, world);
     const barrelPositions = EnvironmentalHazards.selectSpawnPositions(
-      random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3
+      random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3,
+      x => terrainSystem.isSolid(
+        Math.floor(x / terrainSystem.cellSize),
+        Math.floor((terrainSystem.surfaceAt(x) - 0.2 - terrainSystem.originY) / terrainSystem.cellSize)
+      )
     );
     for (const position of barrelPositions) hazards.add(position.x, position.y);
     // Settle the simple active colliders before the first frame is rendered.
