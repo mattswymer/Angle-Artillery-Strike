@@ -964,7 +964,7 @@ function driveJoint(joint, target, kp, wMax, tauMax, stiffness) {
     if (name.includes("Shoulder") || name.includes("Elbow")) {
       const side = name.startsWith("left") ? -1 : 1;
       if (walker.jumpPhase === "crouch") {
-        target = name.includes("Shoulder") ? side * -0.28 : side * 0.12;
+        target = name.includes("Shoulder") ? side * 0.28 : side * -0.12;
       } else if (walker.jumpPhase === "extend") {
         target = name.includes("Shoulder") ? side * 0.58 : side * 0.2;
       } else if (walker.jumpPhase === "air") {
