@@ -751,7 +751,6 @@
   function frameActiveCharacter(animate = true) {
     cameraUserControlled = false;
     cameraTransitionPhase = animate ? "pan" : null;
-    if (animate) cameraTargetZoom = 0.62;
     const character = activeCharacter();
     if (!character) return;
     const scale = baseCameraScale() * 1;
@@ -759,7 +758,7 @@
     const horizontalBias = character.team === 0 ? 0.30 : -0.30;
     cameraTargetX = position.x + horizontalBias * canvasWidth / scale;
     cameraTargetY = position.y + 1.15;
-    cameraTargetZoom = 1;
+    cameraTargetZoom = animate ? 0.62 : 1;
     if (!animate) {
       cameraX = cameraTargetX;
       cameraY = cameraTargetY;
