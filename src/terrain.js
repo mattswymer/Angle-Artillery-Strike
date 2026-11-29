@@ -143,45 +143,54 @@
       this.body = this.world.createBody({ type: "static", userData: { kind: "terrain" } });
       this.loops = this.buildContours();
 
-      // Keep the smooth contour collision surface. All articulated segments
-      // are solid terrain colliders; their shared negative collision group
-      // prevents self-collision without disabling contact with terrain.
-      for (const loop of this.loops) {
-        const hasOpenBoundary = loop.some((point, index) =>
-          this.isWorldExitEdge(point, loop[(index + 1) % loop.length]));
-
-        if (!hasOpenBoundary) {
-          if (loop.length >= 3) {
-            this.body.createFixture({
-              shape: new this.Planck.Chain(loop.slice().reverse().map(point => this.toWorld(point)), true),
-              friction: 0.95,
-              restitution: 0
-            });
-          }
-          continue;
-        }
-
-        let segment = [];
-        const flush = () => {
-          if (segment.length >= 2) {
-            this.body.createFixture({
-              shape: new this.Planck.Chain(segment.slice().reverse().map(point => this.toWorld(point))),
-              friction: 0.95,
-              restitution: 0
-            });
-          }
-          segment = [];
-        };
-        for (let i = 0; i < loop.length; i++) {
-          const start = loop[i];
-          const end = loop[(i + 1) % loop.length];
-          if (this.isWorldExitEdge(start, end)) flush();
-          else {
-            if (!segment.length) segment.push(start);
-            segment.push(end);
+      // Build solid, two-sided rectangles from the voxel mask. One-sided
+      // contour chains can let fast articulated bodies slip through concave
+      // crater walls or graze a chain's back face after a lateral impact.
+      // Merge identical horizontal runs vertically to keep fixture counts low.
+      let active = new Map();
+      const completed = [];
+      for (let y = 0; y < this.rows; y++) {
+        const runs = [];
+        let runStart = -1;
+        for (let x = 0; x <= this.columns; x++) {
+          const solid = x < this.columns && this.isSolid(x, y);
+          if (solid && runStart < 0) runStart = x;
+          if (!solid && runStart >= 0) {
+            runs.push([runStart, x]);
+            runStart = -1;
           }
         }
-        flush();
+
+        const next = new Map();
+        for (const [x0, x1] of runs) {
+          const runKey = x0 + ":" + x1;
+          const existing = active.get(runKey);
+          if (existing) {
+            existing.y1 = y + 1;
+            next.set(runKey, existing);
+          } else {
+            next.set(runKey, { x0, x1, y0: y, y1: y + 1 });
+          }
+        }
+        for (const [runKey, rectangle] of active) {
+          if (!next.has(runKey)) completed.push(rectangle);
+        }
+        active = next;
+      }
+      completed.push(...active.values());
+
+      for (const rectangle of completed) {
+        const width = (rectangle.x1 - rectangle.x0) * this.cellSize;
+        const height = (rectangle.y1 - rectangle.y0) * this.cellSize;
+        const center = this.Planck.Vec2(
+          (rectangle.x0 + rectangle.x1) * 0.5 * this.cellSize,
+          this.originY + (rectangle.y0 + rectangle.y1) * 0.5 * this.cellSize
+        );
+        this.body.createFixture({
+          shape: new this.Planck.Box(width * 0.5, height * 0.5, center),
+          friction: 0.95,
+          restitution: 0
+        });
       }
     }
 
