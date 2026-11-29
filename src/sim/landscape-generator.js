@@ -89,8 +89,9 @@
           const pillarField = fractal2D(wx * 0.31 + 90, wy * 0.12, seed + 27182, 3);
           if (ny > 0.25 && ny < 0.75 && pillarField > 0.52) solid = true;
         } else {
-          const irregularSurface = surface + large * 1.45 + detail * 0.48;
-          solid = wy <= irregularSurface;
+          // Preserve a continuous, walkable core just below the nominal
+          // surface; the thresholded noise adds shelves and peaks above it.
+          solid = wy <= surface - 0.25;
           // Noise-thresholded overhangs create ledges and isolated pillars above
           // the baseline; these are connected to the main landmass where possible.
           if (!solid && wy < surface + 3.2 && large + detail * 0.55 > 0.48) solid = true;
