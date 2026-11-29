@@ -358,22 +358,22 @@
         );
       }
 
-      // A continuous grassy lip separates the playable surface from the soil.
-      context.beginPath();
-      for (let i = 0; i < this.surfaceHeights.length; i++) {
-        const x = i / (this.surfaceHeights.length - 1) * this.width;
-        const point = worldToScreen(x, this.surfaceHeights[i]);
-        if (i === 0) context.moveTo(point.x, point.y);
-        else context.lineTo(point.x, point.y);
-      }
+      // Grass follows the current voxel surface, so craters erase the lip.
       context.lineJoin = "round";
       context.lineCap = "round";
-      context.strokeStyle = "#253b26";
-      context.lineWidth = 7;
-      context.stroke();
-      context.strokeStyle = "#77a84f";
-      context.lineWidth = 3.5;
-      context.stroke();
+      for (let x = 0; x < this.columns; x++) {
+        let top = -1;
+        for (let y = this.rows - 1; y >= 0; y--) {
+          if (this.isSolid(x, y)) { top = y; break; }
+        }
+        if (top < 0) continue;
+        const left = worldToScreen(x * this.cellSize, this.originY + (top + 1) * this.cellSize);
+        const right = worldToScreen((x + 1) * this.cellSize, this.originY + (top + 1) * this.cellSize);
+        context.strokeStyle = "#253b26"; context.lineWidth = 5.5;
+        context.beginPath(); context.moveTo(left.x, left.y); context.lineTo(right.x, right.y); context.stroke();
+        context.strokeStyle = "#77a84f"; context.lineWidth = 2.7;
+        context.beginPath(); context.moveTo(left.x, left.y - 0.8); context.lineTo(right.x, right.y - 0.8); context.stroke();
+      }
     }
   }
 
