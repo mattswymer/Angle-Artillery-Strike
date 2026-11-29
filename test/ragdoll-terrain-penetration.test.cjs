@@ -57,10 +57,10 @@ function assertRagdollAboveFlatTerrain(rig, step) {
 
 function stepAndCheck(world, rig, count, offset = 0) {
   for (let i = 0; i < count; i++) {
-    world.step(1 / 100, 180, 60);
-    assertRagdollAboveFlatTerrain(rig, offset + i);
-    world.step(1 / 100, 180, 60);
-    assertRagdollAboveFlatTerrain(rig, offset + i);
+    for (let substep = 0; substep < 4; substep++) {
+      world.step(1 / 200, 180, 60);
+      assertRagdollAboveFlatTerrain(rig, offset + i);
+    }
   }
 }
 
@@ -150,10 +150,10 @@ test("ragdoll segments remain outside the sloped terrain mask during a downward 
   // Check against the actual voxelized terrain mask used to generate the
   // collision contour, not an ideal continuous line between height samples.
   for (let step = 0; step < 320; step++) {
-    world.step(1 / 100, 180, 60);
-    for (const piece of rig.pieces) assertPieceOutsideTerrainMask(piece, terrain, step);
-    world.step(1 / 100, 180, 60);
-    for (const piece of rig.pieces) assertPieceOutsideTerrainMask(piece, terrain, step);
+    for (let substep = 0; substep < 4; substep++) {
+      world.step(1 / 200, 180, 60);
+      for (const piece of rig.pieces) assertPieceOutsideTerrainMask(piece, terrain, step);
+    }
   }
 });
 
@@ -213,13 +213,11 @@ test("ragdoll cannot pass through the solid walls or floor around a freshly carv
   rig.hit(Planck.Vec2(12, -8), rig.hull);
 
   for (let step = 0; step < 360; step++) {
-    world.step(1 / 100, 180, 60);
-    for (const piece of rig.pieces) {
-      assertPieceOutsideTerrainMask(piece, terrain, step);
-    }
-    world.step(1 / 100, 180, 60);
-    for (const piece of rig.pieces) {
-      assertPieceOutsideTerrainMask(piece, terrain, step);
+    for (let substep = 0; substep < 4; substep++) {
+      world.step(1 / 200, 180, 60);
+      for (const piece of rig.pieces) {
+        assertPieceOutsideTerrainMask(piece, terrain, step);
+      }
     }
   }
 });
