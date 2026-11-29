@@ -996,14 +996,13 @@
     const character = activeCharacter();
     if (!character || !canAct(character) || projectile || pendingTurnChange ||
         activeAction === "attack" || activeAction === "move" || character.eliminated) return;
-    const pose = character.pose();
+    const pose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
     if (!pose || !pose.torsoTop) return;
     const angle = Number(angleInput.value) * Math.PI / 180;
     const power = Number(powerInput.value) / 100;
     // The arrow starts at the same shoulder landmark used by the stickman
     // renderer; it cannot drift away from the active character's visual pose.
-    const shoulder = pose.torsoTop;
-    const muzzle = { x: shoulder.x + Math.cos(angle) * 0.34, y: shoulder.y + Math.sin(angle) * 0.12 };
+    const muzzle = character.muzzlePosition(angle);
     const actorScreen = worldToScreen(pose.head.x, pose.head.y, scale, offsetX);
     if (actorScreen.x < -80 || actorScreen.x > canvasWidth + 80 ||
         actorScreen.y < -80 || actorScreen.y > canvasHeight + 80) return;
