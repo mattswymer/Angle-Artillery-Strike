@@ -827,7 +827,7 @@
       // Four physics substeps per 50 Hz game update improve terrain contact
       // reliability during fast articulated impacts and crater-wall collisions.
       for (let substep = 0; substep < 4; substep++) {
-        world.step(FIXED_STEP / 4, 180, 60);
+        world.step(FIXED_STEP / 4, 90, 30);
       }
       detectProjectileImpact();
       if (pendingImpact) {
