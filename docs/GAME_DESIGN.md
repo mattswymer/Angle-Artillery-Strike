@@ -43,7 +43,7 @@ The game should prioritize satisfying physics, readable combat, tactical terrain
 - Any fall beyond the left, right, or bottom world boundary is fatal. The top is open and has no lethal boundary. A character launched above the camera remains alive; camera visibility is not a death condition.
 - Destroying terrain beneath a character can cause a fatal fall through the bottom boundary.
 - Environmental hazards are an optional match setting. When enabled, hazards appear on every generated map in randomized, validated positions.
-- Initial hazard candidates: explosive barrels, land mines, and flammable objects. Start with the simplest reliable implementations.
+- Initial hazard candidates: explosive barrels, land mines, and flammable objects. The prototype currently spawns three explosive barrels away from starting combatants; direct hits and nearby blasts trigger chain reactions.
 - Hazard placement must not unfairly decide the match before the first turn.
 
 ## Movement
