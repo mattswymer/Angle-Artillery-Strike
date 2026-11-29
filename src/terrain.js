@@ -108,16 +108,20 @@
         const surfaceY = this.surfaceAt(centerX);
         const depth = 2.0 + random() * 5.2;
         const chamberY = Math.max(this.originY + 5, surfaceY - depth);
-        const chamberRadiusX = 2.1 + random() * 3.8;
-        const chamberRadiusY = 1.25 + random() * 1.65;
+        const chamberRadiusX = 3.0 + random() * 3.2;
+        const chamberRadiusY = 1.6 + random() * 1.5;
         clearEllipse(centerX, chamberY, chamberRadiusX, chamberRadiusY);
+        clearEllipse(centerX - chamberRadiusX * 0.42, chamberY + chamberRadiusY * 0.28,
+          chamberRadiusX * 0.56, chamberRadiusY * 0.72);
+        clearEllipse(centerX + chamberRadiusX * 0.38, chamberY - chamberRadiusY * 0.22,
+          chamberRadiusX * 0.62, chamberRadiusY * 0.78);
 
         const direction = random() < 0.5 ? -1 : 1;
         const entranceX = centerX + direction * (chamberRadiusX + 3.5 + random() * 5);
         const startX = Math.max(1.5, Math.min(this.width - 1.5, entranceX));
         const startY = this.surfaceAt(startX) - 0.18;
         const steps = Math.max(12, Math.ceil(Math.abs(centerX - startX) / 0.12));
-        const tunnelRadius = 0.62 + random() * 0.25;
+        const tunnelRadius = 0.92 + random() * 0.34;
 
         for (let step = 0; step <= steps; step++) {
           const t = step / steps;
@@ -358,7 +362,7 @@
       context.beginPath();
       for (let i = 0; i < this.surfaceHeights.length; i++) {
         const x = i / (this.surfaceHeights.length - 1) * this.width;
-        const point = worldToScreen(x, this.surfaceHeights[i], 1, 0);
+        const point = worldToScreen(x, this.surfaceHeights[i]);
         if (i === 0) context.moveTo(point.x, point.y);
         else context.lineTo(point.x, point.y);
       }
