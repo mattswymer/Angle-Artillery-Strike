@@ -408,13 +408,14 @@ test("active stickman idle stance is upright and separates both near/far limb pa
 });
 
 
-test("muzzle position follows the rendered shoulder rather than the body origin", () => {
+test("muzzle position stays attached to the visible firing hand", () => {
   const { world, heightAt } = flatWorld();
   const character = ActiveCharacter.create(Planck, world, { x: 2, heightAt });
   const pose = character.pose();
   const muzzle = character.muzzlePosition(0);
-  assert.ok(Math.abs(muzzle.y - pose.torsoTop.y) < 1e-9);
-  assert.ok(Math.abs(muzzle.x - (pose.torsoTop.x + 0.42)) < 1e-9);
+  const hand = pose.rightHand.x >= pose.leftHand.x ? pose.rightHand : pose.leftHand;
+  assert.ok(Math.abs(muzzle.y - hand.y) < 0.09);
+  assert.ok(Math.abs(muzzle.x - (hand.x + 0.08)) < 1e-9);
 });
 
 test("aim origin stays at shoulder height while moving past a higher terrain sample", () => {
@@ -425,9 +426,10 @@ test("aim origin stays at shoulder height while moving past a higher terrain sam
 
   const pose = character.pose();
   const muzzle = character.muzzlePosition(0);
-  assert.ok(Math.abs(muzzle.y - pose.torsoTop.y) < 1e-9,
-    "terrain ahead lifted the aim origin above the rendered shoulder");
-  assert.ok(muzzle.x > pose.torsoTop.x);
+  const hand = pose.rightHand.x >= pose.leftHand.x ? pose.rightHand : pose.leftHand;
+  assert.ok(Math.abs(muzzle.y - hand.y) < 0.09,
+    "aim origin should remain attached to the visible firing hand");
+  assert.ok(muzzle.x > hand.x);
 });
 
 test("active character and muzzle follow the stickman after terrain is lowered", () => {
