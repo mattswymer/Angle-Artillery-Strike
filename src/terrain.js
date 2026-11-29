@@ -27,7 +27,21 @@
       this.createInitialTerrain(initialMask);
     }
 
-    surfaceAt(x) {
+    surfaceAt(x, referenceY = null) {
+      if (Number.isFinite(referenceY)) {
+        const column = Math.max(0, Math.min(this.columns - 1,
+          Math.floor(x / this.cellSize)));
+        const startRow = Math.max(0, Math.min(this.rows - 1,
+          Math.floor((referenceY - this.originY) / this.cellSize)));
+        // Find the nearest exposed solid surface at or below the supplied
+        // height. This lets a character recover on a crater floor or cave
+        // floor instead of being placed on the roof/upper landscape profile.
+        for (let row = startRow; row >= 0; row--) {
+          if (this.isSolid(column, row) && !this.isSolid(column, row + 1)) {
+            return this.originY + (row + 1) * this.cellSize;
+          }
+        }
+      }
       const position = Math.max(0, Math.min(this.surfaceHeights.length - 1,
         x / this.width * (this.surfaceHeights.length - 1)));
       const left = Math.floor(position);
