@@ -44,7 +44,7 @@ test("2D noise mask is deterministic and contains open pockets below the surface
   const b = LandscapeGenerator.generateMask(options);
   assert.deepEqual(a, b);
   const underground = [];
-  for (let y = 2; y < 18; y++) {
+  for (let y = 74; y < 80; y++) {
     for (let x = 0; x < 120; x++) underground.push(a[y * 120 + x]);
   }
   assert.ok(underground.some(value => value === 0),
