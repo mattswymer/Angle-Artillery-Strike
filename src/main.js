@@ -43,6 +43,7 @@
   let terrainHeights = [];
   let characters = [];
   let damagePopups = [];
+  let explosionEffects = [];
   let activeIndex = 0;
   let turnOrder = null;
   let gameOver = false;
@@ -319,6 +320,7 @@
       updateRigStability();
     }
     damagePopups = [];
+    explosionEffects = [];
     activeIndex = characters.indexOf(turnOrder.start());
     gameOver = false;
     matchResult = null;
@@ -521,6 +523,15 @@
     // from the hazard system the first time it is triggered.
     for (let index = 0; index < blasts.length; index++) {
       const blast = blasts[index];
+      explosionEffects.push({
+        x: blast.point.x, y: blast.point.y, started: performance.now(),
+        duration: 820, radius: blast.source === "barrel" ? 4.4 : 3.2,
+        particles: Array.from({ length: blast.source === "barrel" ? 22 : 15 }, () => ({
+          angle: Math.random() * Math.PI * 2,
+          speed: 2.2 + Math.random() * (blast.source === "barrel" ? 6.5 : 4.5),
+          size: 0.045 + Math.random() * 0.095
+        }))
+      });
       const craterRadius = blast.source === "barrel" ? 1.95 : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : 2.6;
       removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
@@ -890,6 +901,65 @@
     ctx.restore();
   }
 
+  function drawExplosions(scale, offsetX) {
+    const now = performance.now();
+    explosionEffects = explosionEffects.filter(effect => now - effect.started < effect.duration);
+    for (const effect of explosionEffects) {
+      const progress = Math.max(0, (now - effect.started) / effect.duration);
+      const fade = 1 - progress;
+      const center = worldToScreen(effect.x, effect.y, scale, offsetX);
+      const radius = effect.radius * scale;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const fireRadius = radius * (0.12 + progress * 0.88);
+      const fire = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, fireRadius);
+      fire.addColorStop(0, "rgba(255,255,225," + (0.95 * fade) + ")");
+      fire.addColorStop(0.22, "rgba(255,214,112," + (0.88 * fade) + ")");
+      fire.addColorStop(0.58, "rgba(255,104,30," + (0.36 * fade) + ")");
+      fire.addColorStop(1, "rgba(255,62,24,0)");
+      ctx.fillStyle = fire;
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, fireRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = fade * 0.7;
+      ctx.strokeStyle = "#fff0bd";
+      ctx.lineWidth = Math.max(1.5, scale * 0.055);
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, radius * (0.16 + progress * 0.84), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = Math.max(0, (progress - 0.12) * 0.42);
+      for (let puff = 0; puff < 5; puff++) {
+        const angle = puff / 5 * Math.PI * 2;
+        const drift = radius * progress * 0.34;
+        const px = center.x + Math.cos(angle) * drift;
+        const py = center.y + Math.sin(angle) * drift - progress * radius * 0.12;
+        ctx.fillStyle = "#59615f";
+        ctx.beginPath();
+        ctx.arc(px, py, radius * (0.08 + progress * 0.12), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const particle of effect.particles) {
+        const time = progress * effect.duration / 1000;
+        const distance = particle.speed * time;
+        const point = worldToScreen(
+          effect.x + Math.cos(particle.angle) * distance,
+          effect.y + Math.sin(particle.angle) * distance - 2.2 * time * time,
+          scale, offsetX
+        );
+        ctx.globalAlpha = Math.max(0, fade * 1.25);
+        ctx.fillStyle = progress < 0.48 ? "#ffcf75" : "#6d6255";
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, Math.max(1.2, particle.size * scale * fade), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   function drawDamagePopups(scale, offsetX) {
     const now = performance.now();
     damagePopups = damagePopups.filter(popup => popup.expires > now);
@@ -956,6 +1026,7 @@
     ctx.fill();
 
     drawTerrain(scale, offsetX);
+    drawExplosions(scale, offsetX);
     hazards?.draw(ctx, (x, y) => worldToScreen(x, y, scale, offsetX));
     drawAim(scale, offsetX);
     characters.forEach(character => drawCharacter(character, scale, offsetX));
