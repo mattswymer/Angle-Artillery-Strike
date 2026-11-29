@@ -37,28 +37,51 @@
 
   function generate(random, sampleCount = 421, minHeight = 1.8, maxHeight = 12.8) {
     if (typeof random !== "function") throw new TypeError("A seeded random function is required");
+    if (!Number.isInteger(sampleCount) || sampleCount < 9) throw new RangeError("sampleCount must be at least 9");
     const seed = Math.floor(random() * 0x7fffffff) || 1;
-    const base = [];
-    const macroScale = 2.0 + (random() * 2.0);
-    const detailScale = 8 + random() * 5;
-    const broadAmplitude = 6.5 + random() * 2.5;
-    const detailAmplitude = 0.8 + random() * 1.1;
-    for (let i = 0; i < sampleCount; i++) {
-      const nx = i / (sampleCount - 1);
-      const macro = fractal1D(nx * macroScale, seed, 3) * broadAmplitude;
-      const detail = fractal1D(nx * detailScale, seed + 999, 3) * detailAmplitude;
-      // Broad elevation establishes mountain groups and deep valleys.
-      base.push(Math.max(minHeight, Math.min(maxHeight, 7.0 + macro + detail)));
+    // Worms 2-style outline construction: choose a broad starting silhouette,
+    // repeatedly split every segment, and displace each new midpoint by a
+    // smaller random amount. The exact arhn.eu source is not published.
+    const profiles = [
+      [4.2, 7.6, 5.0, 9.0, 4.4, 3.0, 7.8, 4.8],
+      [5.0, 8.8, 3.4, 4.6, 8.4, 5.2, 3.2, 6.8],
+      [3.4, 4.2, 9.2, 7.0, 3.0, 5.4, 8.8, 4.0],
+      [4.0, 8.0, 8.6, 4.2, 3.4, 8.8, 7.2, 4.6],
+      [5.2, 3.0, 6.4, 9.4, 6.8, 3.2, 4.0, 8.0],
+      [3.2, 6.8, 4.2, 8.2, 9.0, 4.8, 3.0, 5.6]
+    ];
+    let outline = profiles[Math.floor(random() * profiles.length)].slice();
+    let displacement = 2.2 + random() * 1.6;
+    while (outline.length < 512) {
+      const refined = [];
+      for (let i = 0; i < outline.length - 1; i++) {
+        const left = outline[i], right = outline[i + 1];
+        refined.push(left);
+        refined.push((left + right) * 0.5 + (random() * 2 - 1) * displacement);
+      }
+      refined.push(outline[outline.length - 1]);
+      outline = refined;
+      displacement *= 0.52;
     }
-    // Smooth the baseline without erasing the large landforms.
+    const result = new Array(sampleCount);
+    for (let i = 0; i < sampleCount; i++) {
+      const position = i / (sampleCount - 1) * (outline.length - 1);
+      const left = Math.floor(position), right = Math.min(outline.length - 1, left + 1);
+      const blend = position - left;
+      const value = outline[left] * (1 - blend) + outline[right] * blend;
+      result[i] = Math.max(minHeight, Math.min(maxHeight, value));
+    }
+    // A light smoothing pass rounds raster-scale noise without flattening
+    // the intentionally broad hills, ridges, and deep valleys.
+    const smoothed = result.slice();
     for (let pass = 0; pass < 2; pass++) {
-      const previous = base.slice();
+      const previous = smoothed.slice();
       for (let i = 1; i < sampleCount - 1; i++) {
-        base[i] = previous[i - 1] * 0.18 + previous[i] * 0.64 + previous[i + 1] * 0.18;
+        smoothed[i] = previous[i - 1] * 0.16 + previous[i] * 0.68 + previous[i + 1] * 0.16;
       }
     }
-    Object.defineProperty(base, "noiseSeed", { value: seed, enumerable: false });
-    return base;
+    Object.defineProperty(smoothed, "noiseSeed", { value: seed, enumerable: false });
+    return smoothed;
   }
 
   function generateMask({ columns, rows, cellSize, originY, surfaceHeights, width, seed, style = "open" }) {
