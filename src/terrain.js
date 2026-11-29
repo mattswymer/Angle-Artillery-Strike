@@ -2,6 +2,10 @@
   "use strict";
 
   const key = (x, y) => x + "," + y;
+  const MATERIALS = Object.freeze([
+    Object.freeze({ name: "dirt", friction: 0.95, blastResistance: 1 }),
+    Object.freeze({ name: "rock", friction: 0.78, blastResistance: 1.8 })
+  ]);
 
   class TerrainSystem {
     constructor(Planck, world, width, height, cellSize, originY, surfaceHeights) {
@@ -15,8 +19,10 @@
       this.rows = Math.ceil(height / cellSize);
       this.surfaceHeights = surfaceHeights.slice();
       this.mask = new Uint8Array(this.columns * this.rows);
+      this.materialMask = new Uint8Array(this.columns * this.rows);
       this.body = null;
       this.loops = [];
+      this.materialRects = [];
       this.createInitialTerrain();
     }
 
@@ -43,9 +49,20 @@
         const worldY = this.originY + (y + 0.5) * this.cellSize;
         for (let x = 0; x < this.columns; x++) {
           const worldX = (x + 0.5) * this.cellSize;
-          if (worldY <= this.surfaceAt(worldX)) this.mask[this.index(x, y)] = 1;
+          const surfaceY = this.surfaceAt(worldX);
+          if (worldY <= surfaceY) {
+            const index = this.index(x, y);
+            this.mask[index] = 1;
+            // A shallow dirt cap sits above the denser rock foundation.
+            this.materialMask[index] = surfaceY - worldY > 0.85 ? 1 : 0;
+          }
         }
       }
+    }
+
+    materialAt(x, y) {
+      if (!this.isSolid(x, y)) return null;
+      return MATERIALS[this.materialMask[this.index(x, y)]]?.name || "dirt";
     }
 
     addEdge(outgoing, edges, sx, sy, ex, ey, direction) {
@@ -152,24 +169,31 @@
       for (let y = 0; y < this.rows; y++) {
         const runs = [];
         let runStart = -1;
+        let runMaterial = -1;
         for (let x = 0; x <= this.columns; x++) {
           const solid = x < this.columns && this.isSolid(x, y);
-          if (solid && runStart < 0) runStart = x;
+          const material = solid ? this.materialMask[this.index(x, y)] : -1;
+          if (solid && (runStart < 0 || material !== runMaterial)) {
+            if (runStart >= 0) runs.push([runStart, x, runMaterial]);
+            runStart = x;
+            runMaterial = material;
+          }
           if (!solid && runStart >= 0) {
-            runs.push([runStart, x]);
+            runs.push([runStart, x, runMaterial]);
             runStart = -1;
+            runMaterial = -1;
           }
         }
 
         const next = new Map();
-        for (const [x0, x1] of runs) {
-          const runKey = x0 + ":" + x1;
+        for (const [x0, x1, material] of runs) {
+          const runKey = x0 + ":" + x1 + ":" + material;
           const existing = active.get(runKey);
           if (existing) {
             existing.y1 = y + 1;
             next.set(runKey, existing);
           } else {
-            next.set(runKey, { x0, x1, y0: y, y1: y + 1 });
+            next.set(runKey, { x0, x1, y0: y, y1: y + 1, material });
           }
         }
         for (const [runKey, rectangle] of active) {
@@ -178,6 +202,7 @@
         active = next;
       }
       completed.push(...active.values());
+      this.materialRects = completed;
 
       for (const rectangle of completed) {
         const width = (rectangle.x1 - rectangle.x0) * this.cellSize;
@@ -188,7 +213,7 @@
         );
         this.body.createFixture({
           shape: new this.Planck.Box(width * 0.5, height * 0.5, center),
-          friction: 0.95,
+          friction: MATERIALS[rectangle.material]?.friction ?? MATERIALS[0].friction,
           restitution: 0
         });
       }
@@ -210,7 +235,9 @@
           const worldX = (x + 0.5) * this.cellSize;
           const dx = worldX - centerX;
           const dy = worldY - centerY;
-          if (dx * dx + dy * dy <= radiusSquared) {
+          const material = MATERIALS[this.materialMask[index]] || MATERIALS[0];
+          const effectiveRadius = radius / material.blastResistance;
+          if (dx * dx + dy * dy <= effectiveRadius * effectiveRadius) {
             this.mask[index] = 0;
             removed++;
           }
@@ -241,6 +268,25 @@
       context.strokeStyle = "#31533e";
       context.lineWidth = 2;
       context.stroke();
+
+      // Expose the deeper, more blast-resistant rock layer without drawing
+      // individual grid cells. The same merged rectangles drive collision.
+      context.fillStyle = "#68736f";
+      for (const rectangle of this.materialRects) {
+        if (rectangle.material !== 1) continue;
+        const topLeft = worldToScreen(
+          rectangle.x0 * this.cellSize,
+          this.originY + rectangle.y1 * this.cellSize
+        );
+        const bottomRight = worldToScreen(
+          rectangle.x1 * this.cellSize,
+          this.originY + rectangle.y0 * this.cellSize
+        );
+        context.fillRect(
+          topLeft.x, topLeft.y,
+          bottomRight.x - topLeft.x, bottomRight.y - topLeft.y
+        );
+      }
     }
   }
 
