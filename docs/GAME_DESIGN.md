@@ -14,7 +14,7 @@ The game should prioritize satisfying physics, readable combat, tactical terrain
 - Teams draft in snake order.
 - During a human-controlled draft pick, the player can choose a character, ask the CPU to choose, choose randomly, or delegate all remaining picks to random selection.
 - The CPU should consider team composition rather than blindly choosing the same character archetypes.
-- Turn order is randomized at match start, alternates teams, and remains fixed for the match. Eliminated characters are skipped.
+- Turn order is randomized at match start and alternates teams for the entire match. Each team has its own randomized player order; after each team turn, that team advances to its next living character and wraps around when needed. A team with one survivor therefore takes every other turn. Eliminated characters are skipped. The match ends when one team has no living characters.
 - On a character's turn, the active player chooses exactly one action: move or attack.
 - The turn timer, if enabled, applies to the entire turn.
 - No respawns. A team wins when all opposing characters are eliminated.
@@ -23,7 +23,7 @@ The game should prioritize satisfying physics, readable combat, tactical terrain
 
 - Every character has a standard attack and a unique special attack.
 - Special attacks use character-specific cooldowns; no ammunition limits.
-- Do not tune or finalize weapon damage until the physics/combat prototype can be tested.
+- Weapon damage remains provisional until playtesting. Initial combat tuning after physics validation: direct head 56, chest 42, legs 28; splash up to 25 with distance falloff.
 - Team health is adjustable per match and applies equally to all characters. Individual character health adjustments are not planned.
 - Friendly fire is enabled, including self-damage.
 - Damage score tracks damage dealt to opponents, not friendly-fire damage.
