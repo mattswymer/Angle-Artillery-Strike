@@ -688,6 +688,7 @@
       changeTurn();
       cameraTransitionPhase = "ragdoll";
       cameraHoldUntil = Number.POSITIVE_INFINITY;
+      statusEl.textContent = "Impact — following the ragdoll until it settles";
     } else {
       shotRagdollFocus = [];
       turnSettleCharacters = null;
