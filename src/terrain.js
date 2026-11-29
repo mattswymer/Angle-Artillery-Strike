@@ -60,6 +60,49 @@
       }
     }
 
+    carveCaveSystem(random, count = 7) {
+      const clearEllipse = (centerX, centerY, radiusX, radiusY) => {
+        const minX = Math.max(0, Math.floor((centerX - radiusX) / this.cellSize));
+        const maxX = Math.min(this.columns - 1, Math.ceil((centerX + radiusX) / this.cellSize));
+        const minY = Math.max(0, Math.floor((centerY - radiusY - this.originY) / this.cellSize));
+        const maxY = Math.min(this.rows - 1, Math.ceil((centerY + radiusY - this.originY) / this.cellSize));
+        for (let y = minY; y <= maxY; y++) {
+          const worldY = this.originY + (y + 0.5) * this.cellSize;
+          for (let x = minX; x <= maxX; x++) {
+            const worldX = (x + 0.5) * this.cellSize;
+            const dx = (worldX - centerX) / radiusX;
+            const dy = (worldY - centerY) / radiusY;
+            if (dx * dx + dy * dy <= 1) this.mask[this.index(x, y)] = 0;
+          }
+        }
+      };
+
+      for (let cave = 0; cave < count; cave++) {
+        const centerX = 7 + random() * (this.width - 14);
+        const surfaceY = this.surfaceAt(centerX);
+        const depth = 2.0 + random() * 5.2;
+        const chamberY = Math.max(this.originY + 5, surfaceY - depth);
+        const chamberRadiusX = 2.1 + random() * 3.8;
+        const chamberRadiusY = 1.25 + random() * 1.65;
+        clearEllipse(centerX, chamberY, chamberRadiusX, chamberRadiusY);
+
+        const direction = random() < 0.5 ? -1 : 1;
+        const entranceX = centerX + direction * (chamberRadiusX + 3.5 + random() * 5);
+        const startX = Math.max(1.5, Math.min(this.width - 1.5, entranceX));
+        const startY = this.surfaceAt(startX) - 0.18;
+        const steps = Math.max(12, Math.ceil(Math.abs(centerX - startX) / 0.12));
+        const tunnelRadius = 0.62 + random() * 0.25;
+
+        for (let step = 0; step <= steps; step++) {
+          const t = step / steps;
+          const x = startX + (centerX - startX) * t;
+          const eased = t * t * (3 - 2 * t);
+          const y = startY + (chamberY - startY) * eased;
+          clearEllipse(x, y, tunnelRadius, tunnelRadius * (0.82 + 0.18 * Math.sin(t * Math.PI)));
+        }
+      }
+    }
+
     materialAt(x, y) {
       if (!this.isSolid(x, y)) return null;
       return MATERIALS[this.materialMask[this.index(x, y)]]?.name || "dirt";
