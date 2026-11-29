@@ -80,6 +80,7 @@
   let cameraPanPointer = null;
   let cameraPanLast = null;
   let spaceHeld = false;
+  let cameraUserControlled = false;
   const cameraPointers = new Map();
   let touchGesture = null;
   let canvasWidth = 0;
@@ -727,6 +728,7 @@
   }
 
   function frameActiveCharacter(animate = true) {
+    cameraUserControlled = false;
     const character = activeCharacter();
     if (!character) return;
     const scale = baseCameraScale() * 1;
@@ -927,7 +929,7 @@
       cameraTargetX = p.x;
       cameraTargetY = p.y + 1.5;
       cameraTargetZoom = 0.78;
-    } else if (!pendingTurnChange && !gameOver) {
+    } else if (!pendingTurnChange && !gameOver && !cameraUserControlled) {
       const active = activeCharacter();
       if (active) {
         const p = active.body.getPosition();
@@ -1202,6 +1204,7 @@
         const worldX = touchGesture.x - (touchGesture.midpoint.x - (rect.left + canvasWidth * 0.5)) / oldScale;
         const worldY = touchGesture.y + (touchGesture.midpoint.y - (rect.top + canvasHeight * 0.5)) / oldScale;
         cameraZoom = Math.max(0.4, Math.min(2.4, touchGesture.zoom * distance / touchGesture.distance));
+        cameraUserControlled = true;
         const newScale = baseCameraScale() * cameraZoom;
         cameraX = worldX - anchorX / newScale;
         cameraY = worldY + anchorY / newScale;
@@ -1212,6 +1215,7 @@
     }
     if (cameraPanPointer === event.pointerId && cameraPanLast) {
       const scale = baseCameraScale() * cameraZoom;
+      cameraUserControlled = true;
       cameraX -= (event.clientX - cameraPanLast.x) / scale;
       cameraY += (event.clientY - cameraPanLast.y) / scale;
       cameraTargetX = cameraX; cameraTargetY = cameraY;
@@ -1276,6 +1280,7 @@
     const worldX = cameraX + pointerX / oldScale;
     const worldY = cameraY - pointerY / oldScale;
     cameraZoom = Math.max(0.4, Math.min(2.4, cameraZoom * Math.exp(-event.deltaY * 0.0015)));
+    cameraUserControlled = true;
     const newScale = baseCameraScale() * cameraZoom;
     cameraX = worldX - pointerX / newScale;
     cameraY = worldY + pointerY / newScale;
