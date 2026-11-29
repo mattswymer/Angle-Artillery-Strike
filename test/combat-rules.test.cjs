@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { DIRECT_DAMAGE, MAX_SPLASH_DAMAGE, damageForHit, segmentCircleFraction, recordDamage, recordElimination } = require("../src/sim/combat-rules.js");
+const { DIRECT_DAMAGE, MAX_SPLASH_DAMAGE, damageForHit, segmentCircleFraction, segmentCapsuleFraction, recordDamage, recordElimination } = require("../src/sim/combat-rules.js");
 
 test("direct hits use the requested head, body, and leg damage", () => {
   assert.deepEqual(DIRECT_DAMAGE, { head: 50, chest: 40, legs: 30 });
@@ -47,7 +47,7 @@ test("swept capsule hit detection covers the neck gap above the active collider"
   const end = { x: 2, y: 1.08 };
   const neckBottom = { x: 1, y: 1.045 };
   const neckTop = { x: 1, y: 1.39 };
-  const fraction = require("../src/sim/combat-rules.js").segmentCapsuleFraction(
+  const fraction = segmentCapsuleFraction(
     start, end, neckBottom, neckTop, 0.14
   );
   assert.ok(fraction !== null, "a projectile crossing the neck gap should register");
