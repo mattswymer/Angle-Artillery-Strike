@@ -37,9 +37,12 @@
       rig.settings = settingsForX(rig.hull.getPosition().x);
     }
 
-    function createActive(x) {
+    function createActive(x, surfaceReferenceY = null) {
+      const localHeightAt = Number.isFinite(surfaceReferenceY)
+        ? sampleX => heightAt(sampleX, surfaceReferenceY)
+        : heightAt;
       state.active = options.ActiveCharacter.create(Planck, world, {
-        x, heightAt, collisionGroup, team, number
+        x, heightAt: localHeightAt, collisionGroup, team, number
       });
       state.body = state.active.body;
       state.active.snapToGround(0);
@@ -206,9 +209,21 @@
       const currentX = rig.hull.getPosition().x;
       const stable = CharacterRig.rigIsStable(rig);
       const fromPose = poseFromRig(rig);
+      let lowestY = Infinity;
+      for (const piece of rig.pieces) {
+        const body = piece.body;
+        const position = body.getPosition();
+        const extentY = piece.circle
+          ? piece.halfWidth
+          : Math.abs(Math.sin(body.getAngle())) * piece.halfWidth +
+            Math.abs(Math.cos(body.getAngle())) * piece.halfHeight;
+        lowestY = Math.min(lowestY, position.y - extentY);
+      }
       const x = forceRelocate || !stable ? findStandableX(currentX) : currentX;
       for (const body of rig.bodies) world.destroyBody(body);
-      createActive(x);
+      // For ordinary get-ups, look for the floor below the fallen character.
+      // Forced recovery remains a deliberate relocation to the upper surface.
+      createActive(x, forceRelocate ? null : lowestY + 0.35);
       state.getUpAnimation = {
         from: fromPose,
         to: { ...state.active.pose(), healthBarY: state.active.pose().head.y + 0.23 },
