@@ -280,11 +280,11 @@
     });
     const random = mulberry32(seed);
     generateTerrain(random);
-    terrainSystem = new window.TerrainSystem(P, world, WORLD_WIDTH, WORLD_HEIGHT + 3, 0.05, -3, terrainHeights);
+    terrainSystem = new window.TerrainSystem(P, world, WORLD_WIDTH, WORLD_HEIGHT + TERRAIN_DEPTH, 0.05, -TERRAIN_DEPTH, terrainHeights);
     rebuildTerrain();
 
-    const bluePositions = randomTeamPositions(random, 0.9, 11.1, 4);
-    const redPositions = randomTeamPositions(random, 12.9, 22.0, 4);
+    const bluePositions = randomTeamPositions(random, 1.5, WORLD_WIDTH * 0.47, 4);
+    const redPositions = randomTeamPositions(random, WORLD_WIDTH * 0.53, WORLD_WIDTH - 1.5, 4);
     const blueTeam = bluePositions.map((x, index) => makeCharacter(0, index + 1, x));
     const redTeam = redPositions.map((x, index) => makeCharacter(1, index + 1, x));
     const firstTeam = random() < 0.5 ? 0 : 1;
@@ -668,10 +668,10 @@
       return;
     }
 
-    if (current.x < 0 || current.x > WORLD_WIDTH || current.y < -0.5) {
+    if (current.x < 0 || current.x > WORLD_WIDTH || current.y < -TERRAIN_DEPTH) {
       impactPoint = V(
         Math.max(0, Math.min(WORLD_WIDTH, current.x)),
-        Math.max(-0.5, current.y)
+        Math.max(-TERRAIN_DEPTH, current.y)
       );
       pendingImpact = true;
       return;
@@ -684,7 +684,7 @@
     for (const character of characters) {
       if (character.eliminated) continue;
       const p = character.body.getPosition();
-      if (p.x < 0 || p.x > WORLD_WIDTH || p.y < 0) {
+      if (p.x < 0 || p.x > WORLD_WIDTH || p.y < -TERRAIN_DEPTH) {
         character.eliminated = true;
         character.destroy();
         statusEl.textContent = (character.team === 0 ? "Blue" : "Red") + " character crossed a lethal boundary";
