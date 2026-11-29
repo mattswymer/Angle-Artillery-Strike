@@ -13,7 +13,7 @@ vm.runInNewContext(
 );
 const TerrainSystem = browser.window.TerrainSystem;
 
-test("generated terrain exposes its top surface to one-sided Planck collisions", () => {
+test("generated terrain supports dynamic bodies on its solid top surface", () => {
   const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
   const terrain = new TerrainSystem(
     Planck, world, 10, 5, 0.1, -1, Array(11).fill(1)
@@ -79,4 +79,35 @@ test("terrain collision fixtures are two-sided solid rectangles", () => {
   assert.ok(fixtureCount > 0);
   assert.ok(fixtureCount < terrain.rows,
     "identical solid row runs should merge vertically");
+});
+
+
+test("disconnected terrain islands remain static after the collision rebuild", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
+  const terrain = new TerrainSystem(
+    Planck, world, 10, 5, 0.1, -1, Array(11).fill(1)
+  );
+  const cutColumn = Math.floor(5 / terrain.cellSize);
+  for (let y = 0; y < terrain.rows; y++) {
+    terrain.mask[terrain.index(cutColumn, y)] = 0;
+  }
+  terrain.rebuildPhysics();
+
+  const left = terrain.body.getFixtureList();
+  assert.ok(left, "left terrain island should retain collision fixtures");
+  let fixtures = 0;
+  let hasLeft = false;
+  let hasRight = false;
+  for (let fixture = terrain.body.getFixtureList(); fixture; fixture = fixture.getNext()) {
+    fixtures++;
+    const center = fixture.getShape().m_p;
+    if (center.x < 5) hasLeft = true;
+    if (center.x > 5) hasRight = true;
+  }
+  assert.ok(fixtures >= 2);
+  assert.equal(hasLeft, true);
+  assert.equal(hasRight, true);
+  assert.equal(terrain.body.isStatic(), true,
+    "disconnected terrain remains attached to the static terrain body");
+  assert.equal(terrain.isSolid(cutColumn, 20), false);
 });
