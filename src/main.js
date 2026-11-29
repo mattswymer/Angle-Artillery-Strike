@@ -436,7 +436,9 @@
     const power = Number(powerInput.value) / 100;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
-    const muzzle = character.muzzlePosition(angle);
+    const firingPose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
+    if (!firingPose) return;
+    const muzzle = muzzleFromPose(firingPose, angle);
     // Find a genuinely clear launch point along the aim ray. If terrain blocks
     // the muzzle, refuse the shot instead of spawning a projectile inside soil.
     let launchDistance = 0.08;
@@ -482,7 +484,7 @@
     projectileOwner = character;
     shotCameraStarted = performance.now();
     shotCameraStartZoom = cameraZoom;
-    shotCameraOverviewZoom = Math.max(0.84, cameraZoom - 0.12);
+    shotCameraOverviewZoom = Math.max(0.76, cameraZoom - 0.22);
     cameraTransitionPhase = "shot";
     projectilePrevious = V(start.x, start.y);
     impactPoint = null;
@@ -1002,6 +1004,18 @@
     ctx.restore();
   }
 
+  function muzzleFromPose(pose, angle) {
+    const right = pose.rightHand;
+    const left = pose.leftHand;
+    const hand = Math.cos(angle) >= 0
+      ? (right.x >= left.x ? right : left)
+      : (right.x <= left.x ? right : left);
+    return {
+      x: hand.x + Math.cos(angle) * 0.08,
+      y: hand.y + Math.sin(angle) * 0.08
+    };
+  }
+
   function drawAim(scale, offsetX) {
     const character = activeCharacter();
     if (!character || !canAct(character) || projectile || pendingTurnChange ||
@@ -1010,9 +1024,8 @@
     if (!pose || !pose.torsoTop) return;
     const angle = Number(angleInput.value) * Math.PI / 180;
     const power = Number(powerInput.value) / 100;
-    // The arrow starts at the same shoulder landmark used by the stickman
-    // renderer; it cannot drift away from the active character's visual pose.
-    const muzzle = character.muzzlePosition(angle);
+    // Derive the arrow origin from the exact pose drawn on this frame.
+    const muzzle = muzzleFromPose(pose, angle);
     const actorScreen = worldToScreen(pose.head.x, pose.head.y, scale, offsetX);
     if (actorScreen.x < -80 || actorScreen.x > canvasWidth + 80 ||
         actorScreen.y < -80 || actorScreen.y > canvasHeight + 80) return;
@@ -1136,21 +1149,18 @@
       const p = projectile.getPosition();
       const velocity = projectile.getLinearVelocity();
       const shotElapsed = Math.max(0, (performance.now() - shotCameraStarted) / 1000);
-      const zoomOutTime = 0.72;
-      if (shotElapsed < zoomOutTime) {
-        const t = Math.min(1, shotElapsed / zoomOutTime);
-        const eased = 1 - Math.pow(1 - t, 3);
-        cameraZoom = shotCameraStartZoom + (shotCameraOverviewZoom - shotCameraStartZoom) * eased;
-      } else {
-        const approach = 1 - Math.exp(-(shotElapsed - zoomOutTime) / 2.2);
-        const desiredZoom = shotCameraOverviewZoom + (shotCameraStartZoom - shotCameraOverviewZoom) * approach;
-        cameraZoom += (desiredZoom - cameraZoom) * 0.025;
-      }
+      const zoomOutTime = 0.85;
+      const zoomProgress = Math.min(1, shotElapsed / zoomOutTime);
+      const zoomEase = 1 - Math.pow(1 - zoomProgress, 3);
+      // Hold a useful tactical view for the whole flight: the projectile sits
+      // in the upper third so the terrain and likely landing area remain visible.
+      cameraZoom = shotCameraStartZoom +
+        (shotCameraOverviewZoom - shotCameraStartZoom) * zoomEase;
       const speed = Math.max(0.1, Math.hypot(velocity.x, velocity.y));
       const lead = Math.min(1.8, speed * 0.075);
       const shotTarget = clampCamera({
         x: p.x + velocity.x / speed * lead,
-        y: p.y + 0.65
+        y: p.y + (canvasHeight * 0.18) / (baseCameraScale() * cameraZoom)
       }, cameraZoom);
       cameraX += (shotTarget.x - cameraX) * 0.14;
       cameraY += (shotTarget.y - cameraY) * 0.14;
