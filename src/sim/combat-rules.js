@@ -26,6 +26,13 @@
     return 1 + Math.round((MAX_SPLASH_DAMAGE - 1) * (1 - distance / blastRadius));
   }
 
+  function resolveMatchOutcome(blueAlive, redAlive) {
+    if (blueAlive && redAlive) return null;
+    if (blueAlive) return "Blue wins";
+    if (redAlive) return "Red wins";
+    return "Draw";
+  }
+
   function segmentCircleFraction(start, end, center, radius) {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
@@ -90,7 +97,7 @@
   }
 
   return {
-    DIRECT_DAMAGE, MAX_SPLASH_DAMAGE, damageForHit,
+    DIRECT_DAMAGE, MAX_SPLASH_DAMAGE, damageForHit, resolveMatchOutcome,
     segmentCircleFraction, segmentCapsuleFraction,
     recordDamage, recordElimination
   };
