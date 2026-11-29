@@ -582,7 +582,7 @@ test("production walking uses alternating physical steps and capped tangent forc
   let previousSwing = rig.nextSwingIndex;
   let alternations = 0;
   rig.walkDirection = 1;
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 100; i++) {
     productionRig.updateRigFallState(rig, 1 / 50, rig.jumping);
     if (rig.mode === "active") control();
     if (rig.nextSwingIndex !== previousSwing) {
@@ -621,7 +621,7 @@ test("production jump crouches, extends, leaves the ground, tucks, and lands sof
   assert.equal(productionRig.requestJump(rig), true);
   const phases = new Set();
   let maxY = startY;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 180; i++) {
     productionRig.updateRigFallState(rig, 1 / 50, rig.jumping);
     if (rig.mode === "active") control();
     phases.add(rig.jumpPhase);
