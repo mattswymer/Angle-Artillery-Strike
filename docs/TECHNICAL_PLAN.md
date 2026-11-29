@@ -45,7 +45,7 @@ Use Canvas 2D initially. Keep rendering as a view over simulation state:
 
 Start with browser-native HTML, CSS, and JavaScript modules. Pin CDN dependency versions while the prototype is dependency-light. Do not add a bundler, TypeScript, npm, or a framework until there is a concrete benefit. If browser module loading or dependency management becomes awkward, revisit the decision deliberately.
 
-## Prototype milestone 1: physics sandbox
+## Prototype milestone 1: physics sandbox — validated prototype
 
 Build a small playable sandbox with:
 - Landscape canvas and responsive scaling.
