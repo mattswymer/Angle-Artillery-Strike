@@ -206,6 +206,7 @@
     Object.assign(actor, {
       color: COLORS[team], eliminated: false,
       health: 100, maxHealth: 100,
+      damageDealt: 0, eliminations: 0,
       aimAngle: team === 0 ? 0 : 180, aimPower: 100
     });
     return actor;
@@ -460,6 +461,7 @@
     if (!projectile) return;
     const currentPosition = projectile.getPosition();
     const point = impactPoint || currentPosition;
+    const attackOwner = projectileOwner;
     world.destroyBody(projectile);
     projectile = null;
     projectileOwner = null;
@@ -487,13 +489,15 @@
       });
 
       if (damage > 0) {
+        const appliedDamage = Math.min(character.health, damage);
         character.health = Math.max(0, character.health - damage);
+        CombatRules.recordDamage(attackOwner, character, appliedDamage);
         damageEvents.push({
-          character, damage, direct: isDirectTarget,
+          character, damage: appliedDamage, direct: isDirectTarget,
           location: isDirectTarget ? directHit.location : "splash"
         });
         damagePopups.push({
-          x: p.x, y: p.y + 0.9, damage, direct: isDirectTarget,
+          x: p.x, y: p.y + 0.9, damage: appliedDamage, direct: isDirectTarget,
           expires: performance.now() + 1100
         });
       }
@@ -522,6 +526,7 @@
 
       if (character.health <= 0) {
         character.eliminated = true;
+        CombatRules.recordElimination(attackOwner, character);
         character.destroy();
       }
     }
