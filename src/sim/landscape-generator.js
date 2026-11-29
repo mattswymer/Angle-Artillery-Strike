@@ -41,8 +41,8 @@
     const base = [];
     const macroScale = 2.0 + (random() * 2.0);
     const detailScale = 8 + random() * 5;
-    const broadAmplitude = 2.0 + random() * 1.8;
-    const detailAmplitude = 0.5 + random() * 0.8;
+    const broadAmplitude = 6.5 + random() * 2.5;
+    const detailAmplitude = 0.8 + random() * 1.1;
     for (let i = 0; i < sampleCount; i++) {
       const nx = i / (sampleCount - 1);
       const macro = fractal1D(nx * macroScale, seed, 3) * broadAmplitude;
