@@ -189,7 +189,7 @@
       }
       const delta = Vec2(
         targetX - centerX,
-        heightAt(targetX) + 0.35 - lowestY
+        heightAt(targetX, lowestY) + 0.35 - lowestY
       );
       // Translate every connected segment by the same amount. Joints and
       // relative limb positions remain intact while the rig drops onto terrain.
