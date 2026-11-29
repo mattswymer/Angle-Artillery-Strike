@@ -79,6 +79,7 @@
   let cameraTargetY = 3;
   let cameraTargetZoom = 1;
   let cameraTransitionPhase = null;
+  let cameraHoldUntil = 0;
   let cameraPanPointer = null;
   let cameraPanLast = null;
   let spaceHeld = false;
@@ -330,6 +331,7 @@
     }
     damagePopups = [];
     explosionEffects = [];
+    cameraHoldUntil = 0;
     activeIndex = characters.indexOf(turnOrder.start());
     gameOver = false;
     matchResult = null;
@@ -519,6 +521,7 @@
     const directHit = projectileHit;
     projectileHit = null;
 
+    cameraHoldUntil = performance.now() + 850;
     const firstBarrel = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
     const blasts = [{
       point: firstBarrel || point,
@@ -1010,7 +1013,7 @@
       cameraTargetX = p.x;
       cameraTargetY = p.y + 1.5;
       cameraTargetZoom = 0.78;
-    } else if (!pendingTurnChange && !gameOver && !cameraUserControlled) {
+    } else if (!pendingTurnChange && !gameOver && !cameraUserControlled && performance.now() > cameraHoldUntil) {
       const active = activeCharacter();
       if (active) {
         const p = active.body.getPosition();
@@ -1294,6 +1297,7 @@
         const worldY = touchGesture.y - (touchGesture.midpoint.y - (rect.top + canvasHeight * 0.5)) / oldScale;
         cameraZoom = Math.max(0.4, Math.min(2.4, touchGesture.zoom * distance / touchGesture.distance));
         cameraUserControlled = true;
+        cameraTransitionPhase = null;
         const newScale = baseCameraScale() * cameraZoom;
         cameraX = worldX - anchorX / newScale;
         cameraY = worldY + anchorY / newScale;
@@ -1305,6 +1309,7 @@
     if (cameraPanPointer === event.pointerId && cameraPanLast) {
       const scale = baseCameraScale() * cameraZoom;
       cameraUserControlled = true;
+      cameraTransitionPhase = null;
       cameraX -= (event.clientX - cameraPanLast.x) / scale;
       cameraY += (event.clientY - cameraPanLast.y) / scale;
       cameraTargetX = cameraX; cameraTargetY = cameraY;
@@ -1373,6 +1378,7 @@
     const worldY = cameraY - pointerY / oldScale;
     cameraZoom = Math.max(0.4, Math.min(2.4, cameraZoom * Math.exp(-event.deltaY * 0.0015)));
     cameraUserControlled = true;
+    cameraTransitionPhase = null;
     const newScale = baseCameraScale() * cameraZoom;
     cameraX = worldX - pointerX / newScale;
     cameraY = worldY + pointerY / newScale;
