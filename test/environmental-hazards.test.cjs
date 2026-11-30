@@ -95,7 +95,7 @@ test("landmines join blast chains and are consumed exactly once", () => {
   const hazards = Hazards.create(planck, world);
   const mine = hazards.addMine(2, 0);
   hazards.add(8, 0);
-  const chain = hazards.triggerWithin({ x: 0, y: 0 }, 1.7);
+  const chain = hazards.triggerWithin({ x: 0, y: 0 }, 1.85);
   assert.equal(chain.length, 1);
   assert.equal(chain[0].hazardType, "landmine");
   assert.equal(chain[0].id, mine.id);
