@@ -12,6 +12,7 @@
   const powerValue = document.getElementById("power-value");
   const fireButton = document.getElementById("fire");
   const endTurnButton = document.getElementById("end-turn");
+  const hazardsButton = document.getElementById("hazards-toggle");
   const aimModeButton = document.getElementById("aim-mode");
 
   if (!window.planck) {
@@ -40,6 +41,7 @@
   let terrainBody;
   let terrainSystem;
   let hazards;
+  let hazardsEnabled = true;
   let terrainHeights = [];
   let characters = [];
   let damagePopups = [];
@@ -315,6 +317,7 @@
       : [secondOrder, firstOrder];
     turnOrder = TeamTurnOrder.create(teamRosters, firstTeam);
     hazards = EnvironmentalHazards.create(P, world);
+    if (hazardsEnabled) {
     const barrelPositions = EnvironmentalHazards.selectSpawnPositions(
       random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3,
       x => [-0.18, 0, 0.18].every(offset => {
@@ -373,6 +376,7 @@
     for (const position of firePositions) {
       hazards.addFire(position.x, terrainSystem.surfaceAt(position.x));
     }
+    }
     // Settle the simple active colliders before the first frame is rendered.
     for (let step = 0; step < 12; step++) {
       characters.forEach(character => character.active.update(FIXED_STEP, 0));
@@ -421,6 +425,8 @@
       : active ? (active.team === 0 ? "BLUE" : "RED") + " " + active.number + " — YOUR TURN" : "—";
     activeNameEl.style.color = active ? (active.team === 0 ? "#76baff" : "#ff8982") : "#edf2f5";
     seedLabel.textContent = "Seed " + seed;
+    hazardsButton.textContent = "Hazards: " + (hazardsEnabled ? "On" : "Off");
+    hazardsButton.setAttribute("aria-pressed", String(hazardsEnabled));
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
   }
@@ -1683,6 +1689,11 @@
     button.addEventListener("lostpointercapture", stop);
   }
 
+  hazardsButton.addEventListener("click", () => {
+    hazardsEnabled = !hazardsEnabled;
+    updateHud();
+    statusEl.textContent = "Hazards " + (hazardsEnabled ? "enabled" : "disabled") + " for the next game";
+  });
   document.getElementById("new-map").addEventListener("click", () => {
     seed = randomSeed();
     createWorld();
