@@ -72,11 +72,6 @@
       const events = [];
       for (const [id, fire] of fires) {
         fire.age += dt;
-        if (fire.age >= 14) {
-          fires.delete(id);
-          world.destroyBody(fire.body);
-          continue;
-        }
         const p = fire.body.getPosition();
         for (const character of combatants) {
           if (character.eliminated) continue;
@@ -144,7 +139,7 @@
         const radius = Math.max(9, Math.abs(worldToScreen(p.x + fire.radius, p.y).x - screen.x) * 1.45);
         context.save();
         context.translate(screen.x, screen.y);
-        context.globalAlpha = Math.max(0.35, 1 - fire.age / 14);
+        context.globalAlpha = 1;
         context.shadowColor = "#ff6a24";
         context.shadowBlur = radius * 0.9;
         context.fillStyle = "#c9431f";
