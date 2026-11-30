@@ -1081,11 +1081,6 @@
     const label = (character.team === 0 ? "BLUE " : "RED ") + character.number + " · YOUR TURN";
     ctx.strokeText(label, head.x, head.y - 7);
     ctx.fillText(label, head.x, head.y - 7);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(head.x, head.y + 3, Math.max(8, scale * 0.22), 0, Math.PI * 2);
-    ctx.stroke();
     ctx.restore();
   }
 
