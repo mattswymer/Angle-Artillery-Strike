@@ -45,6 +45,7 @@
   let damagePopups = [];
   let explosionEffects = [];
   let activeIndex = 0;
+  let turnNumber = 0;
   let turnOrder = null;
   let gameOver = false;
   let matchResult = null;
@@ -1503,7 +1504,8 @@
         pendingImpact = false;
         explode();
       }
-      for (const event of hazards?.tickFire(FIXED_STEP, characters) || []) {
+      for (const event of (!pendingTurnChange && !gameOver
+        ? hazards?.tickFire(activeCharacter(), turnNumber) : []) || []) {
         const character = event.character;
         if (character.eliminated) continue;
         const damage = Math.min(character.health, event.damage);
@@ -1570,6 +1572,7 @@
 
   function finishTurnChange() {
     const next = turnOrder.advance();
+    turnNumber++;
     if (!next) {
       gameOver = true;
       const blueAlive = characters.some(c => !c.eliminated && c.team === 0);
