@@ -45,6 +45,7 @@ test("explosive barrels create solid, identifiable world fixtures", () => {
   const hazards = Hazards.create(planck, world);
   const barrel = hazards.add(4, 2);
   assert.equal(hazards.count, 1);
+  assert.equal(hazards.barrelCount, 1);
   assert.equal(barrel.body.getType(), "static");
   assert.equal(barrel.body.getUserData().hazardType, "explosive-barrel");
   assert.equal(barrel.body.getFixtureList().getUserData().hazardId, barrel.id);
@@ -54,7 +55,7 @@ test("a direct hit consumes a barrel exactly once", () => {
   const world = new planck.World({ gravity: planck.Vec2(0, -10) });
   const hazards = Hazards.create(planck, world);
   const barrel = hazards.add(4, 2);
-  assert.deepEqual(hazards.trigger(barrel.id), { id: barrel.id, x: 4, y: 2 });
+  assert.deepEqual(hazards.trigger(barrel.id), { id: barrel.id, x: 4, y: 2, hazardType: "explosive-barrel" });
   assert.equal(hazards.trigger(barrel.id), null);
   assert.equal(hazards.count, 0);
 });
@@ -69,6 +70,45 @@ test("blast radius triggers nearby barrels but leaves distant barrels intact", (
   assert.deepEqual(triggered.map(p => p.x), [1]);
   assert.equal(hazards.count, 2, "the two barrels outside the blast should remain");
   assert.equal(hazards.triggerWithin({ x: 0, y: 0 }, 1.5).length, 0);
+});
+
+test("landmines are identifiable sensor fixtures and trigger near living combatants", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  const hazards = Hazards.create(planck, world);
+  const mine = hazards.addMine(4, 2);
+  assert.equal(mine.body.getUserData().hazardType, "landmine");
+  assert.equal(mine.body.getFixtureList().isSensor(), true);
+  assert.equal(hazards.mineCount, 1);
+  const distant = { eliminated: false, body: { getPosition: () => ({ x: 6, y: 2 }) } };
+  assert.equal(hazards.triggerNearby([distant]), null);
+  const nearby = { eliminated: false, body: { getPosition: () => ({ x: 4.5, y: 2 }) } };
+  const triggered = hazards.triggerNearby([distant, nearby]);
+  assert.equal(triggered.id, mine.id);
+  assert.equal(triggered.hazardType, "landmine");
+  assert.equal(triggered.triggeredBy, nearby);
+  assert.equal(hazards.mineCount, 0);
+  assert.equal(hazards.triggerNearby([nearby]), null);
+});
+
+test("landmines join blast chains and are consumed exactly once", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, 0) });
+  const hazards = Hazards.create(planck, world);
+  const mine = hazards.addMine(2, 0);
+  hazards.add(8, 0);
+  const chain = hazards.triggerWithin({ x: 0, y: 0 }, 1.7);
+  assert.equal(chain.length, 1);
+  assert.equal(chain[0].hazardType, "landmine");
+  assert.equal(chain[0].id, mine.id);
+  assert.equal(hazards.count, 1);
+});
+
+test("mine spawn selection avoids combatants and existing barrel positions", () => {
+  const occupied = [{ x: 5, y: 3.8 }];
+  const positions = Hazards.selectSpawnPositions(
+    () => 0.5, () => 3.8, [], 24, 3, () => true, occupied
+  );
+  assert.equal(positions.length, 3);
+  assert.ok(positions.every(position => Math.abs(position.x - 5) >= 1.25));
 });
 
 test("hazard script parses as a browser script", () => {
