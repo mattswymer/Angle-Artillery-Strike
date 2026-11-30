@@ -58,6 +58,7 @@
   let impactPoint = null;
   let projectileHit = null;
   let pendingImpact = false;
+  let pendingMineBlast = null;
   let seed = 1;
   let held = { left: false, right: false, jump: false };
   let tapMoveDirection = 0;
@@ -327,6 +328,23 @@
       })
     );
     for (const position of barrelPositions) hazards.add(position.x, position.y);
+    const minePositions = EnvironmentalHazards.selectSpawnPositions(
+      random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 4,
+      x => [-0.18, 0, 0.18].every(offset => {
+        const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
+        const column = Math.floor(sampleX / terrainSystem.cellSize);
+        const surfaceRow = Math.floor(
+          (terrainSystem.surfaceAt(sampleX) - terrainSystem.originY) / terrainSystem.cellSize
+        );
+        for (let row = surfaceRow - 7; row <= surfaceRow + 3; row++) {
+          if (terrainSystem.isSolid(column, row)) return true;
+        }
+        return false;
+      }), barrelPositions
+    );
+    for (const position of minePositions) {
+      hazards.addMine(position.x, terrainSystem.surfaceAt(position.x) + EnvironmentalHazards.MINE_RADIUS * 0.45);
+    }
     // Settle the simple active colliders before the first frame is rendered.
     for (let step = 0; step < 12; step++) {
       characters.forEach(character => character.active.update(FIXED_STEP, 0));
@@ -353,6 +371,7 @@
     impactPoint = null;
     projectileHit = null;
     pendingImpact = false;
+    pendingMineBlast = null;
     cameraX = WORLD_WIDTH / 2;
     cameraY = 3;
     cameraZoom = 1;
@@ -568,25 +587,29 @@
   }
 
   function explode() {
-    if (!projectile) return;
-    const currentPosition = projectile.getPosition();
-    const point = impactPoint || currentPosition;
-    const attackOwner = projectileOwner;
-    world.destroyBody(projectile);
+    if (!projectile && !pendingMineBlast) return;
+    const mineBlast = pendingMineBlast;
+    pendingMineBlast = null;
+    const currentPosition = projectile?.getPosition();
+    const point = mineBlast ? V(mineBlast.x, mineBlast.y) : (impactPoint || currentPosition);
+    const attackOwner = mineBlast ? null : projectileOwner;
+    if (projectile) world.destroyBody(projectile);
     projectile = null;
     projectileOwner = null;
     projectilePrevious = null;
     impactPoint = null;
-    const directHit = projectileHit;
+    const directHit = mineBlast ? null : projectileHit;
     projectileHit = null;
 
     cameraHoldUntil = performance.now() + 850;
     const ragdollFocus = new Set();
-    const firstBarrel = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
+    const firstHazard = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
+    const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
+      : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
     const blasts = [{
-      point: firstBarrel || point,
-      directHit: firstBarrel ? null : directHit,
-      source: firstBarrel ? "barrel" : "projectile"
+      point: firstHazard || point,
+      directHit: firstHazard ? null : directHit,
+      source: firstSource
     }];
     const damageEvents = [];
     let removedCells = 0;
@@ -597,15 +620,15 @@
       const blast = blasts[index];
       explosionEffects.push({
         x: blast.point.x, y: blast.point.y, started: performance.now(),
-        duration: 820, radius: blast.source === "barrel" ? 4.4 : 3.2,
+        duration: 820, radius: blast.source === "barrel" ? 4.4 : blast.source === "landmine" ? 2.9 : 3.2,
         particles: Array.from({ length: blast.source === "barrel" ? 22 : 15 }, () => ({
           angle: Math.random() * Math.PI * 2,
           speed: 2.2 + Math.random() * (blast.source === "barrel" ? 6.5 : 4.5),
           size: 0.045 + Math.random() * 0.095
         }))
       });
-      const craterRadius = blast.source === "barrel" ? 1.95 : 1.7;
-      const blastRadius = blast.source === "barrel" ? 3.15 : 2.6;
+      const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35 : 1.7;
+      const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25 : 2.6;
       removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
 
       for (const character of characters) {
@@ -664,8 +687,11 @@
         }
       }
 
-      for (const barrel of hazards?.triggerWithin(blast.point, blastRadius) || []) {
-        blasts.push({ point: V(barrel.x, barrel.y), directHit: null, source: "barrel" });
+      for (const hazard of hazards?.triggerWithin(blast.point, blastRadius) || []) {
+        blasts.push({
+          point: V(hazard.x, hazard.y), directHit: null,
+          source: hazard.hazardType === "landmine" ? "landmine" : "barrel"
+        });
       }
     }
 
@@ -1444,7 +1470,8 @@
         world.step(FIXED_STEP / 4, 90, 30);
       }
       detectProjectileImpact();
-      if (pendingImpact) {
+      if (!pendingMineBlast) pendingMineBlast = hazards?.triggerNearby(characters) || null;
+      if (pendingImpact || pendingMineBlast) {
         pendingImpact = false;
         explode();
       }
