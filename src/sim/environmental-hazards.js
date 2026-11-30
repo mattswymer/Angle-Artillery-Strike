@@ -141,23 +141,31 @@
       for (const fire of fires.values()) {
         const p = fire.body.getPosition();
         const screen = worldToScreen(p.x, p.y);
-        const radius = Math.max(5, Math.abs(worldToScreen(p.x + fire.radius, p.y).x - screen.x));
+        const radius = Math.max(9, Math.abs(worldToScreen(p.x + fire.radius, p.y).x - screen.x) * 1.45);
         context.save();
         context.translate(screen.x, screen.y);
-        context.globalAlpha = Math.max(0.25, 1 - fire.age / 18);
-        context.fillStyle = "#ef5b27";
+        context.globalAlpha = Math.max(0.35, 1 - fire.age / 14);
+        context.shadowColor = "#ff6a24";
+        context.shadowBlur = radius * 0.9;
+        context.fillStyle = "#c9431f";
         context.beginPath();
-        context.ellipse(0, radius * 0.12, radius * 0.88, radius * 0.28, 0, 0, Math.PI * 2);
+        context.ellipse(0, radius * 0.12, radius * 1.15, radius * 0.34, 0, 0, Math.PI * 2);
         context.fill();
-        for (let flame = 0; flame < 3; flame++) {
-          const x = (flame - 1) * radius * 0.42;
-          const height = radius * (0.72 + 0.2 * Math.sin(time * 0.018 + flame + fire.id));
-          context.fillStyle = flame === 1 ? "#ffe08a" : "#ff7a32";
+        context.shadowBlur = radius * 0.25;
+        for (let flame = 0; flame < 5; flame++) {
+          const x = (flame - 2) * radius * 0.38;
+          const flicker = Math.sin(time * 0.018 + flame * 1.7 + fire.id);
+          const height = radius * (0.85 + 0.22 * flicker);
+          context.fillStyle = flame % 2 === 0 ? "#ff7130" : "#ffad43";
           context.beginPath();
-          context.moveTo(x - radius * 0.2, radius * 0.16);
-          context.quadraticCurveTo(x - radius * 0.28, -height * 0.35, x, -height);
-          context.quadraticCurveTo(x + radius * 0.28, -height * 0.35, x + radius * 0.2, radius * 0.16);
+          context.moveTo(x - radius * 0.19, radius * 0.18);
+          context.quadraticCurveTo(x - radius * 0.32, -height * 0.38, x, -height);
+          context.quadraticCurveTo(x + radius * 0.3, -height * 0.38, x + radius * 0.19, radius * 0.18);
           context.closePath();
+          context.fill();
+          context.fillStyle = "#fff0a8";
+          context.beginPath();
+          context.ellipse(x, radius * 0.03, radius * 0.075, radius * 0.18, 0, 0, Math.PI * 2);
           context.fill();
         }
         context.restore();
