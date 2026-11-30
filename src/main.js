@@ -426,7 +426,7 @@
     activeNameEl.style.color = active ? (active.team === 0 ? "#76baff" : "#ff8982") : "#edf2f5";
     seedLabel.textContent = "Seed " + seed;
     hazardsButton.textContent = "Hazards: " + (hazardsEnabled ? "On" : "Off");
-    hazardsButton.setAttribute("aria-pressed", String(hazardsEnabled));
+    hazardsButton?.setAttribute?.("aria-pressed", String(hazardsEnabled));
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
   }
