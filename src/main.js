@@ -1470,7 +1470,9 @@
         world.step(FIXED_STEP / 4, 90, 30);
       }
       detectProjectileImpact();
-      if (!pendingMineBlast) pendingMineBlast = hazards?.triggerNearby(characters) || null;
+      if (!projectile && !pendingImpact && !pendingMineBlast) {
+        pendingMineBlast = hazards?.triggerNearby(characters) || null;
+      }
       if (pendingImpact || pendingMineBlast) {
         pendingImpact = false;
         explode();
