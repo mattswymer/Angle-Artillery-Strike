@@ -255,7 +255,8 @@ test("reference-height surface lookup finds cave floors across varied cave seeds
     const referenceY = chamberY - chamberRadiusY + 0.3;
     const floorY = terrain.surfaceAt(centerX, referenceY);
     const column = Math.floor(centerX / terrain.cellSize);
-    const floorRow = Math.floor((floorY - terrain.originY) / terrain.cellSize) - 1;
+    const surfaceRow = Math.round((floorY - terrain.originY) / terrain.cellSize);
+    const floorRow = surfaceRow - 1;
 
     assert.ok(floorY <= referenceY + 0.05,
       "seed " + seed + " should find a floor below the cave reference point");
@@ -263,7 +264,7 @@ test("reference-height surface lookup finds cave floors across varied cave seeds
       "seed " + seed + " should find an interior cave floor, not the world bottom");
     assert.equal(terrain.isSolid(column, floorRow), true,
       "seed " + seed + " should resolve onto solid ground");
-    assert.equal(terrain.isSolid(column, floorRow + 1), false,
+    assert.equal(terrain.isSolid(column, surfaceRow), false,
       "seed " + seed + " should resolve to an exposed floor surface");
   }
 });
