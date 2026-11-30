@@ -8,6 +8,9 @@
   const BARREL_RADIUS = 0.24;
   const MINE_RADIUS = 0.19;
   const MINE_TRIGGER_RADIUS = 1.05;
+  const FIRE_RADIUS = 0.72;
+  const FIRE_DAMAGE_INTERVAL = 0.9;
+  const FIRE_DAMAGE = 5;
 
   function selectSpawnPositions(random, surfaceAt, combatants, worldWidth, count = 3, hasGroundSupport = () => true, occupied = []) {
     const candidates = [];
@@ -38,6 +41,7 @@
   function create(Planck, world) {
     let nextId = 1;
     const hazards = new Map();
+    const fires = new Map();
 
     function addType(type, x, y) {
       const id = nextId++;
@@ -55,6 +59,40 @@
       const hazard = { id, type, body, radius };
       hazards.set(id, hazard);
       return hazard;
+    }
+
+    function addFire(x, y) {
+      const id = nextId++;
+      const body = world.createBody({ type: "static", position: Planck.Vec2(x, y), userData: { kind: "fire", fireId: id } });
+      fires.set(id, { id, body, radius: FIRE_RADIUS, age: 0, cooldowns: new Map() });
+      return fires.get(id);
+    }
+
+    function tickFire(dt, combatants) {
+      const events = [];
+      for (const [id, fire] of fires) {
+        fire.age += dt;
+        if (fire.age >= 14) {
+          fires.delete(id);
+          world.destroyBody(fire.body);
+          continue;
+        }
+        const p = fire.body.getPosition();
+        for (const character of combatants) {
+          if (character.eliminated) continue;
+          const actor = character.body.getPosition();
+          if (Math.hypot(actor.x - p.x, actor.y - p.y) > fire.radius + 0.28) continue;
+          const remaining = (fire.cooldowns.get(character) || 0) - dt;
+          if (remaining <= 0) {
+            events.push({ character, damage: FIRE_DAMAGE, x: p.x, y: p.y, fireId: id });
+            fire.cooldowns.set(character, FIRE_DAMAGE_INTERVAL);
+          } else fire.cooldowns.set(character, remaining);
+        }
+        for (const character of fire.cooldowns.keys()) {
+          if (character.eliminated || !combatants.includes(character)) fire.cooldowns.delete(character);
+        }
+      }
+      return events;
     }
 
     function get(id) {
@@ -99,7 +137,31 @@
       return null;
     }
 
-    function draw(context, worldToScreen) {
+    function draw(context, worldToScreen, time = 0) {
+      for (const fire of fires.values()) {
+        const p = fire.body.getPosition();
+        const screen = worldToScreen(p.x, p.y);
+        const radius = Math.max(5, Math.abs(worldToScreen(p.x + fire.radius, p.y).x - screen.x));
+        context.save();
+        context.translate(screen.x, screen.y);
+        context.globalAlpha = Math.max(0.25, 1 - fire.age / 18);
+        context.fillStyle = "#ef5b27";
+        context.beginPath();
+        context.ellipse(0, radius * 0.12, radius * 0.88, radius * 0.28, 0, 0, Math.PI * 2);
+        context.fill();
+        for (let flame = 0; flame < 3; flame++) {
+          const x = (flame - 1) * radius * 0.42;
+          const height = radius * (0.72 + 0.2 * Math.sin(time * 0.018 + flame + fire.id));
+          context.fillStyle = flame === 1 ? "#ffe08a" : "#ff7a32";
+          context.beginPath();
+          context.moveTo(x - radius * 0.2, radius * 0.16);
+          context.quadraticCurveTo(x - radius * 0.28, -height * 0.35, x, -height);
+          context.quadraticCurveTo(x + radius * 0.28, -height * 0.35, x + radius * 0.2, radius * 0.16);
+          context.closePath();
+          context.fill();
+        }
+        context.restore();
+      }
       for (const hazard of hazards.values()) {
         const p = hazard.body.getPosition();
         const screen = worldToScreen(p.x, p.y);
@@ -156,14 +218,16 @@
     return {
       add: (x, y) => addType("explosive-barrel", x, y),
       addMine: (x, y) => addType("landmine", x, y),
+      addFire, tickFire,
       get, trigger, triggerWithin, triggerNearby, draw,
       get count() { return hazards.size; },
       get barrelCount() { return [...hazards.values()].filter(h => h.type === "explosive-barrel").length; },
       get mineCount() { return [...hazards.values()].filter(h => h.type === "landmine").length; },
+      get fireCount() { return fires.size; },
       get radius() { return BARREL_RADIUS; },
       get mineTriggerRadius() { return MINE_TRIGGER_RADIUS; }
     };
   }
 
-  return { create, BARREL_RADIUS, MINE_RADIUS, MINE_TRIGGER_RADIUS, selectSpawnPositions };
+  return { create, BARREL_RADIUS, MINE_RADIUS, MINE_TRIGGER_RADIUS, FIRE_RADIUS, FIRE_DAMAGE, FIRE_DAMAGE_INTERVAL, selectSpawnPositions };
 });
