@@ -359,6 +359,15 @@
         return false;
       }), [...barrelPositions, ...minePositions]
     );
+    // Guarantee one fire patch near the opening camera target. The other
+    // patches remain distributed across the battlefield.
+    if (firePositions.length) {
+      const openingCharacter = characters[0];
+      const openingX = openingCharacter.body.getPosition().x;
+      const direction = openingX < WORLD_WIDTH / 2 ? 1 : -1;
+      const visibleFireX = Math.max(1.25, Math.min(WORLD_WIDTH - 1.25, openingX + direction * 3.1));
+      firePositions[0] = { x: visibleFireX, y: terrainSystem.surfaceAt(visibleFireX) };
+    }
     for (const position of firePositions) {
       hazards.addFire(position.x, terrainSystem.surfaceAt(position.x));
     }
