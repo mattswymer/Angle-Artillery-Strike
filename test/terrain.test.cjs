@@ -227,3 +227,42 @@ test("seeded cave carving preserves a continuous lower foundation across varied 
     }
   }
 });
+
+test("reference-height surface lookup finds cave floors across varied cave seeds", () => {
+  function seeded(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+  }
+
+  for (let seed = 1; seed <= 24; seed++) {
+    const random = seeded(seed * 65537);
+    const surface = Array(211).fill(7);
+    const centerX = 7 + random() * (42 - 14);
+    const depth = 2 + random() * 5.2;
+    const chamberY = Math.max(-7.5 + 5, 7 - depth);
+    const chamberRadiusX = 3 + random() * 3.2;
+    const chamberRadiusY = 1.6 + random() * 1.5;
+    const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
+    const terrain = new TerrainSystem(
+      Planck, world, 42, 15, 0.1, -7.5, surface
+    );
+
+    terrain.carveCaveSystem(random, 3);
+    const referenceY = chamberY - chamberRadiusY + 0.3;
+    const floorY = terrain.surfaceAt(centerX, referenceY);
+    const column = Math.floor(centerX / terrain.cellSize);
+    const floorRow = Math.floor((floorY - terrain.originY) / terrain.cellSize) - 1;
+
+    assert.ok(floorY <= referenceY + 0.05,
+      "seed " + seed + " should find a floor below the cave reference point");
+    assert.ok(floorY > terrain.originY + 0.5,
+      "seed " + seed + " should find an interior cave floor, not the world bottom");
+    assert.equal(terrain.isSolid(column, floorRow), true,
+      "seed " + seed + " should resolve onto solid ground");
+    assert.equal(terrain.isSolid(column, floorRow + 1), false,
+      "seed " + seed + " should resolve to an exposed floor surface");
+  }
+});
