@@ -111,7 +111,7 @@ test("mine spawn selection avoids combatants and existing barrel positions", () 
   assert.ok(positions.every(position => Math.abs(position.x - 5) >= 1.25));
 });
 
-test("fire patches damage nearby combatants at intervals and expire", () => {
+test("fire patches damage nearby combatants at intervals and persist for the match", () => {
   const world = new planck.World({ gravity: planck.Vec2(0, -10) });
   const hazards = Hazards.create(planck, world);
   hazards.addFire(4, 2);
@@ -121,8 +121,8 @@ test("fire patches damage nearby combatants at intervals and expire", () => {
   assert.deepEqual(hazards.tickFire(0.05, [nearby, distant]).map(e => e.character), [nearby]);
   assert.equal(hazards.tickFire(0.2, [nearby]).length, 0);
   assert.equal(hazards.tickFire(0.7, [nearby]).length, 1);
-  hazards.tickFire(14, []);
-  assert.equal(hazards.fireCount, 0);
+  hazards.tickFire(60, []);
+  assert.equal(hazards.fireCount, 1, "fire remains active after extended match time");
 });
 
 test("fire patches do not count as explosive hazards", () => {
