@@ -345,6 +345,23 @@
     for (const position of minePositions) {
       hazards.addMine(position.x, terrainSystem.surfaceAt(position.x) + EnvironmentalHazards.MINE_RADIUS * 0.45);
     }
+    const firePositions = EnvironmentalHazards.selectSpawnPositions(
+      random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3,
+      x => [-0.18, 0, 0.18].every(offset => {
+        const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
+        const column = Math.floor(sampleX / terrainSystem.cellSize);
+        const surfaceRow = Math.floor(
+          (terrainSystem.surfaceAt(sampleX) - terrainSystem.originY) / terrainSystem.cellSize
+        );
+        for (let row = surfaceRow - 7; row <= surfaceRow + 3; row++) {
+          if (terrainSystem.isSolid(column, row)) return true;
+        }
+        return false;
+      }), [...barrelPositions, ...minePositions]
+    );
+    for (const position of firePositions) {
+      hazards.addFire(position.x, terrainSystem.surfaceAt(position.x));
+    }
     // Settle the simple active colliders before the first frame is rendered.
     for (let step = 0; step < 12; step++) {
       characters.forEach(character => character.active.update(FIXED_STEP, 0));
@@ -1439,7 +1456,7 @@
 
     drawTerrain(scale, offsetX);
     drawExplosions(scale, offsetX);
-    hazards?.draw(ctx, (x, y) => worldToScreen(x, y, scale, offsetX));
+    hazards?.draw(ctx, (x, y) => worldToScreen(x, y, scale, offsetX), performance.now());
     characters.forEach(character => drawCharacter(character, scale, offsetX));
     drawActiveMarker(scale, offsetX);
     drawAim(scale, offsetX);
@@ -1476,6 +1493,23 @@
       if (pendingImpact || pendingMineBlast) {
         pendingImpact = false;
         explode();
+      }
+      for (const event of hazards?.tickFire(FIXED_STEP, characters) || []) {
+        const character = event.character;
+        if (character.eliminated) continue;
+        const damage = Math.min(character.health, event.damage);
+        character.health = Math.max(0, character.health - damage);
+        CombatRules.recordDamage(null, character, damage);
+        damagePopups.push({
+          x: character.body.getPosition().x,
+          y: character.body.getPosition().y + 0.9,
+          damage, direct: false, expires: performance.now() + 1100
+        });
+        if (character.health <= 0) {
+          character.eliminated = true;
+          CombatRules.recordElimination(null, character);
+          character.destroy();
+        }
       }
       checkBoundaries();
       updateRigStability();
