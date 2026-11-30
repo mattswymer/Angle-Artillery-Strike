@@ -239,12 +239,13 @@ test("reference-height surface lookup finds cave floors across varied cave seeds
 
   for (let seed = 1; seed <= 24; seed++) {
     const random = seeded(seed * 65537);
+    const geometryRandom = seeded(seed * 65537);
     const surface = Array(211).fill(7);
-    const centerX = 7 + random() * (42 - 14);
-    const depth = 2 + random() * 5.2;
+    const centerX = 7 + geometryRandom() * (42 - 14);
+    const depth = 2 + geometryRandom() * 5.2;
     const chamberY = Math.max(-7.5 + 5, 7 - depth);
-    const chamberRadiusX = 3 + random() * 3.2;
-    const chamberRadiusY = 1.6 + random() * 1.5;
+    const chamberRadiusX = 3 + geometryRandom() * 3.2;
+    const chamberRadiusY = 1.6 + geometryRandom() * 1.5;
     const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
     const terrain = new TerrainSystem(
       Planck, world, 42, 15, 0.1, -7.5, surface
