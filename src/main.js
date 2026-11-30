@@ -276,6 +276,7 @@
   }
 
   function createWorld() {
+    turnNumber = 0;
     world = new P.World({ gravity: V(0, -GRAVITY) });
     world.setAllowSleeping(true);
     world.on("begin-contact", contact => {
