@@ -7,7 +7,7 @@
 
   const BARREL_RADIUS = 0.24;
   const MINE_RADIUS = 0.19;
-  const MINE_TRIGGER_RADIUS = 0.72;
+  const MINE_TRIGGER_RADIUS = 1.05;
 
   function selectSpawnPositions(random, surfaceAt, combatants, worldWidth, count = 3, hasGroundSupport = () => true, occupied = []) {
     const candidates = [];
@@ -18,7 +18,7 @@
         const p = character.body.getPosition();
         return Math.hypot(p.x - x, p.y - y) >= 1.15;
       }) && occupied.every(position => Math.abs(position.x - x) >= 1.25);
-      if (clear) candidates.push({ x, y: surfaceAt(x) + MINE_RADIUS * 0.45 });
+      if (clear) candidates.push({ x, y });
     }
     for (let i = candidates.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
