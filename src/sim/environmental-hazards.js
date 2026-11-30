@@ -64,28 +64,20 @@
     function addFire(x, y) {
       const id = nextId++;
       const body = world.createBody({ type: "static", position: Planck.Vec2(x, y), userData: { kind: "fire", fireId: id } });
-      fires.set(id, { id, body, radius: FIRE_RADIUS, age: 0, cooldowns: new Map() });
+      fires.set(id, { id, body, radius: FIRE_RADIUS, damagedTurn: new Map() });
       return fires.get(id);
     }
 
-    function tickFire(dt, combatants) {
+    function tickFire(activeCharacter, turnNumber) {
+      if (!activeCharacter || activeCharacter.eliminated) return [];
       const events = [];
+      const actor = activeCharacter.body.getPosition();
       for (const [id, fire] of fires) {
-        fire.age += dt;
         const p = fire.body.getPosition();
-        for (const character of combatants) {
-          if (character.eliminated) continue;
-          const actor = character.body.getPosition();
-          if (Math.hypot(actor.x - p.x, actor.y - p.y) > fire.radius + 0.28) continue;
-          const remaining = (fire.cooldowns.get(character) || 0) - dt;
-          if (remaining <= 0) {
-            events.push({ character, damage: FIRE_DAMAGE, x: p.x, y: p.y, fireId: id });
-            fire.cooldowns.set(character, FIRE_DAMAGE_INTERVAL);
-          } else fire.cooldowns.set(character, remaining);
-        }
-        for (const character of fire.cooldowns.keys()) {
-          if (character.eliminated || !combatants.includes(character)) fire.cooldowns.delete(character);
-        }
+        if (Math.hypot(actor.x - p.x, actor.y - p.y) > fire.radius + 0.28) continue;
+        if (fire.damagedTurn.get(activeCharacter) === turnNumber) continue;
+        events.push({ character: activeCharacter, damage: FIRE_DAMAGE, x: p.x, y: p.y, fireId: id });
+        fire.damagedTurn.set(activeCharacter, turnNumber);
       }
       return events;
     }
