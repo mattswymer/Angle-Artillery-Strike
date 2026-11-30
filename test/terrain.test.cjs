@@ -191,3 +191,39 @@ test("local surface lookup finds a cave floor below the upper terrain profile", 
   assert.ok(terrain.surfaceAt(10) > 5.5,
     "ordinary surface lookup should continue to return the upper landscape");
 });
+
+test("seeded cave carving preserves a continuous lower foundation across varied maps", () => {
+  const LandscapeGenerator = require("../src/sim/landscape-generator.js");
+  function seeded(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+  }
+
+  for (let seed = 1; seed <= 32; seed++) {
+    const random = seeded(seed * 104729);
+    const surface = LandscapeGenerator.generate(random, 211, 1.8, 12.8);
+    const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
+    const terrain = new TerrainSystem(
+      Planck, world, 42, 15, 0.1, -7.5, surface
+    );
+    const before = terrain.mask.reduce((sum, value) => sum + value, 0);
+    terrain.carveCaveSystem(random, 3);
+    const after = terrain.mask.reduce((sum, value) => sum + value, 0);
+
+    assert.ok(after < before,
+      "seed " + seed + " should carve actual cave space");
+    assert.ok(after > before * 0.65,
+      "seed " + seed + " should retain most of the terrain mass");
+
+    const foundationRows = Math.ceil(1.25 / terrain.cellSize);
+    for (let x = 0; x < terrain.columns; x++) {
+      for (let y = 0; y < foundationRows; y++) {
+        assert.equal(terrain.isSolid(x, y), true,
+          "seed " + seed + " should preserve the lower foundation at column " + x);
+      }
+    }
+  }
+});
