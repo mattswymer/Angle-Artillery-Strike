@@ -20,6 +20,8 @@ h1 { margin: 0; font-size: clamp(20px, 3vw, 28px); letter-spacing: -.035em; }
 canvas { display: block; width: 100%; height: 100%; }
 .orientation-lock { display: none; }
 .hud { position: absolute; inset: 12px 12px auto; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.hud-actions { display: flex; gap: 8px; pointer-events: auto; }
+.hud-actions .button { min-height: 38px; padding: 0 12px; }
 .turn-card { display: grid; gap: 3px; min-width: 120px; padding: 10px 12px; border: 1px solid #ffffff26; border-radius: 9px; background: #101820d9; box-shadow: 0 4px 16px #0002; }
 .turn-card strong { font-size: 17px; letter-spacing: .015em; }
 .turn-card strong[data-team="blue"] { color: #76baff; text-shadow: 0 0 14px #287bd166; }
@@ -62,6 +64,8 @@ input[type="range"] { width: 100%; accent-color: #f2b84b; cursor: pointer; }
   .status { font-size: 10px; }
   .game-frame { min-height: 220px; border-radius: 9px; }
   .hud { inset: 7px; }
+  .hud-actions { gap: 5px; }
+  .hud-actions .button { min-height: 34px; padding: 0 9px; font-size: 10px; }
   .turn-card { min-width: 0; padding: 7px 9px; }
   .hud-help { max-width: 52%; font-size: 9px; text-align: right; }
   .control-panel { grid-template-columns: 1fr 1fr; gap: 12px; padding: 11px; }
