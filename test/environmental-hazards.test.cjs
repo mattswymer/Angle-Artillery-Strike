@@ -111,6 +111,29 @@ test("mine spawn selection avoids combatants and existing barrel positions", () 
   assert.ok(positions.every(position => Math.abs(position.x - 5) >= 1.25));
 });
 
+test("fire patches damage nearby combatants at intervals and expire", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  const hazards = Hazards.create(planck, world);
+  hazards.addFire(4, 2);
+  const nearby = { eliminated: false, body: { getPosition: () => ({ x: 4.5, y: 2 }) } };
+  const distant = { eliminated: false, body: { getPosition: () => ({ x: 8, y: 2 }) } };
+  assert.equal(hazards.fireCount, 1);
+  assert.deepEqual(hazards.tickFire(0.05, [nearby, distant]).map(e => e.character), [nearby]);
+  assert.equal(hazards.tickFire(0.2, [nearby]).length, 0);
+  assert.equal(hazards.tickFire(0.7, [nearby]).length, 1);
+  hazards.tickFire(14, []);
+  assert.equal(hazards.fireCount, 0);
+});
+
+test("fire patches do not count as explosive hazards", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, 0) });
+  const hazards = Hazards.create(planck, world);
+  hazards.add(2, 0);
+  hazards.addFire(4, 0);
+  assert.equal(hazards.count, 1);
+  assert.equal(hazards.fireCount, 1);
+});
+
 test("hazard script parses as a browser script", () => {
   const fs = require("node:fs");
   const vm = require("node:vm");
