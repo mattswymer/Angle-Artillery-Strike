@@ -12,6 +12,7 @@
   const powerValue = document.getElementById("power-value");
   const fireButton = document.getElementById("fire");
   const endTurnButton = document.getElementById("end-turn");
+  const hazardsButton = document.getElementById("hazards-toggle");
   const aimModeButton = document.getElementById("aim-mode");
 
   if (!window.planck) {
@@ -25,9 +26,13 @@
   const CharacterRig = window.CharacterRig.create(P);
   const ActiveCharacter = window.ActiveCharacter;
   const Combatant = window.Combatant;
-  const WORLD_WIDTH = 24;
+  const CombatRules = window.CombatRules;
+  const TeamTurnOrder = window.TeamTurnOrder;
+  const EnvironmentalHazards = window.EnvironmentalHazards;
+  const WORLD_WIDTH = 84;
   const WORLD_HEIGHT = 13.5;
-  const TERRAIN_SAMPLES = 121;
+  const TERRAIN_DEPTH = 7.5;
+  const TERRAIN_SAMPLES = 421;
   const FIXED_STEP = 1 / 50;
   const GRAVITY = 10;
   const POWER_100_SPEED = Math.sqrt(WORLD_WIDTH * GRAVITY);
@@ -35,10 +40,17 @@
   let world;
   let terrainBody;
   let terrainSystem;
+  let hazards;
+  let hazardsEnabled = true;
   let terrainHeights = [];
   let characters = [];
   let damagePopups = [];
+  let explosionEffects = [];
   let activeIndex = 0;
+  let turnNumber = 0;
+  let turnOrder = null;
+  let gameOver = false;
+  let matchResult = null;
   let aimMode = "pullback";
   let pullbackPointer = null;
   let pullbackOrigin = null;
@@ -49,6 +61,7 @@
   let impactPoint = null;
   let projectileHit = null;
   let pendingImpact = false;
+  let pendingMineBlast = null;
   let seed = 1;
   let held = { left: false, right: false, jump: false };
   let tapMoveDirection = 0;
@@ -56,6 +69,8 @@
   let activeAction = null;
   let pendingTurnChange = false;
   let turnTransitionElapsed = 0;
+  let turnSettleCharacters = null;
+  let shotRagdollFocus = [];
   let blockedTurnTime = 0;
   let activeCanActLastFrame = false;
   let jumpQueued = false;
@@ -63,7 +78,31 @@
   let coyoteTime = 0;
   let lastFrame = 0;
   let accumulator = 0;
-  let cameraY = 0;
+  let cameraX = WORLD_WIDTH / 2;
+  let cameraY = 3;
+  let cameraZoom = 1;
+  let cameraTargetX = WORLD_WIDTH / 2;
+  let cameraTargetY = 3;
+  let cameraTargetZoom = 1;
+  let cameraTransitionPhase = null;
+  let cameraTransitionStarted = 0;
+  let cameraTransitionDuration = 2350;
+  let cameraTransitionFrom = null;
+  let cameraTransitionOverview = null;
+  let cameraTransitionTarget = null;
+  let shotCameraStarted = 0;
+  let shotCameraStartZoom = 1;
+  let shotCameraOverviewZoom = 0.62;
+  let shotCameraLaunchY = 0;
+  let shotCameraApexY = 0;
+  let shotPredictedImpact = null;
+  let cameraHoldUntil = 0;
+  let cameraPanPointer = null;
+  let cameraPanLast = null;
+  let panKeys = { left: false, right: false, up: false, down: false };
+  let cameraUserControlled = false;
+  const cameraPointers = new Map();
+  let touchGesture = null;
   let canvasWidth = 0;
   let canvasHeight = 0;
   let pixelRatio = 1;
@@ -81,7 +120,8 @@
     return Math.floor(Math.random() * 0x7fffffff) || 1;
   }
 
-  function heightAt(x) {
+  function heightAt(x, referenceY = null) {
+    if (terrainSystem) return terrainSystem.surfaceAt(x, referenceY);
     const position = Math.max(0, Math.min(TERRAIN_SAMPLES - 1, x / WORLD_WIDTH * (TERRAIN_SAMPLES - 1)));
     const left = Math.floor(position);
     const right = Math.min(TERRAIN_SAMPLES - 1, left + 1);
@@ -126,32 +166,10 @@
   }
 
   function generateTerrain(random) {
-    terrainHeights = [];
-    let noise = 0;
-    for (let i = 0; i < TERRAIN_SAMPLES; i++) {
-      noise = noise * 0.72 + (random() - 0.5) * 0.62;
-      const x = i / (TERRAIN_SAMPLES - 1);
-      const broad = Math.sin(x * Math.PI * 2.1 + 0.4) * 0.78;
-      const ridge = Math.sin(x * Math.PI * 4.7 + 1.7) * 0.28;
-      terrainHeights.push(Math.max(2.2, Math.min(5.2, 3.55 + broad + ridge + noise)));
-    }
-
-    // Smooth the generated height profile without flattening its larger hills and valleys.
-    const source = terrainHeights.slice();
-    const weights = [1, 4, 6, 4, 1];
-    for (let i = 0; i < TERRAIN_SAMPLES; i++) {
-      let total = 0;
-      let weightTotal = 0;
-      for (let offset = -2; offset <= 2; offset++) {
-        const sampleIndex = Math.max(0, Math.min(TERRAIN_SAMPLES - 1, i + offset));
-        const weight = weights[offset + 2];
-        total += source[sampleIndex] * weight;
-        weightTotal += weight;
-      }
-      terrainHeights[i] = Math.max(2.2, Math.min(5.2, total / weightTotal));
-    }
+    terrainHeights = window.LandscapeGenerator.generate(
+      random, TERRAIN_SAMPLES, 1.8, 12.8
+    );
   }
-
   function rebuildTerrain() {
     terrainSystem.rebuildPhysics();
     terrainBody = terrainSystem.body;
@@ -168,7 +186,21 @@
 
   function randomTeamPositions(random, minX, maxX, count) {
     const positions = [];
-    const safeSlope = x => Math.abs(terrainAngleAt(x)) <= 35 * Math.PI / 180;
+    const hasGroundSupport = x => [-0.32, 0, 0.32].every(offset => {
+      const sampleX = Math.max(0, Math.min(WORLD_WIDTH - 0.01, x + offset));
+      const column = Math.floor(sampleX / terrainSystem.cellSize);
+      const surfaceRow = Math.floor(
+        (terrainSystem.surfaceAt(sampleX) - terrainSystem.originY) / terrainSystem.cellSize
+      );
+      // The rendered profile is smoothed across several mask columns. Check
+      // a small vertical neighborhood rather than demanding one exact voxel.
+      for (let row = surfaceRow - 7; row <= surfaceRow + 3; row++) {
+        if (terrainSystem.isSolid(column, row)) return true;
+      }
+      return false;
+    });
+    const safeSlope = x =>
+      Math.abs(terrainAngleAt(x)) <= 35 * Math.PI / 180 && hasGroundSupport(x);
     let attempts = 0;
     while (positions.length < count && attempts++ < 700) {
       const candidate = minX + random() * (maxX - minX);
@@ -201,6 +233,7 @@
     Object.assign(actor, {
       color: COLORS[team], eliminated: false,
       health: 100, maxHealth: 100,
+      damageDealt: 0, eliminations: 0,
       aimAngle: team === 0 ? 0 : 180, aimPower: 100
     });
     return actor;
@@ -235,17 +268,19 @@
   // Posture is not a turn requirement: a knocked-down combatant can
   // still aim and fire. Only locomotion requires a recovered, stable rig.
   function canAct(character) {
-    return Boolean(!pendingTurnChange && character && !character.eliminated);
+    return Boolean(!gameOver && !pendingTurnChange && character && !character.eliminated && !character.gettingUp);
   }
 
   function canMove(character) {
     return Boolean(canAct(character) && !projectile &&
-      character.mode === "active" && character.stableTime >= 0.08);
+      character.mode === "active" && !character.gettingUp &&
+      (activeAction === "move" || character.stableTime >= 0.08));
   }
 
   function createWorld() {
+    turnNumber = 0;
     world = new P.World({ gravity: V(0, -GRAVITY) });
-    world.setAllowSleeping(false);
+    world.setAllowSleeping(true);
     world.on("begin-contact", contact => {
       const bodyA = contact.getFixtureA().getBody();
       const bodyB = contact.getFixtureB().getBody();
@@ -255,17 +290,93 @@
     });
     const random = mulberry32(seed);
     generateTerrain(random);
-    terrainSystem = new window.TerrainSystem(P, world, WORLD_WIDTH, WORLD_HEIGHT + 3, 0.05, -3, terrainHeights);
+    const terrainSeed = terrainHeights.noiseSeed || seed;
+    const terrainMask = window.LandscapeGenerator.generateMask({
+      columns: Math.ceil(WORLD_WIDTH / 0.05),
+      rows: Math.ceil((WORLD_HEIGHT + TERRAIN_DEPTH) / 0.05),
+      cellSize: 0.05, originY: -TERRAIN_DEPTH,
+      surfaceHeights: terrainHeights, width: WORLD_WIDTH,
+      seed: terrainSeed, style: "open"
+    });
+    terrainSystem = new window.TerrainSystem(P, world, WORLD_WIDTH, WORLD_HEIGHT + TERRAIN_DEPTH, 0.05, -TERRAIN_DEPTH, terrainHeights, terrainMask);
+    // A small number of connected chambers/tunnels adds unmistakable cavern pockets
+    // without turning the entire Open landscape into a cave map.
+    terrainSystem.carveCaveSystem(random, 3);
     rebuildTerrain();
 
-    const bluePositions = randomTeamPositions(random, 0.9, 11.1, 4);
-    const redPositions = randomTeamPositions(random, 12.9, 22.0, 4);
+    const bluePositions = randomTeamPositions(random, 1.5, WORLD_WIDTH * 0.47, 4);
+    const redPositions = randomTeamPositions(random, WORLD_WIDTH * 0.53, WORLD_WIDTH - 1.5, 4);
     const blueTeam = bluePositions.map((x, index) => makeCharacter(0, index + 1, x));
     const redTeam = redPositions.map((x, index) => makeCharacter(1, index + 1, x));
     const firstTeam = random() < 0.5 ? 0 : 1;
     const firstOrder = shuffle(firstTeam === 0 ? blueTeam : redTeam, random);
     const secondOrder = shuffle(firstTeam === 0 ? redTeam : blueTeam, random);
     characters = firstOrder.map((character, index) => [character, secondOrder[index]]).flat();
+    const teamRosters = firstTeam === 0
+      ? [firstOrder, secondOrder]
+      : [secondOrder, firstOrder];
+    turnOrder = TeamTurnOrder.create(teamRosters, firstTeam);
+    hazards = EnvironmentalHazards.create(P, world);
+    if (hazardsEnabled) {
+    const barrelPositions = EnvironmentalHazards.selectSpawnPositions(
+      random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3,
+      x => [-0.18, 0, 0.18].every(offset => {
+        const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
+        const column = Math.floor(sampleX / terrainSystem.cellSize);
+        const surfaceRow = Math.floor(
+          (terrainSystem.surfaceAt(sampleX) - terrainSystem.originY) / terrainSystem.cellSize
+        );
+        for (let row = surfaceRow - 7; row <= surfaceRow + 3; row++) {
+          if (terrainSystem.isSolid(column, row)) return true;
+        }
+        return false;
+      })
+    );
+    for (const position of barrelPositions) hazards.add(position.x, position.y);
+    const minePositions = EnvironmentalHazards.selectSpawnPositions(
+      random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 4,
+      x => [-0.18, 0, 0.18].every(offset => {
+        const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
+        const column = Math.floor(sampleX / terrainSystem.cellSize);
+        const surfaceRow = Math.floor(
+          (terrainSystem.surfaceAt(sampleX) - terrainSystem.originY) / terrainSystem.cellSize
+        );
+        for (let row = surfaceRow - 7; row <= surfaceRow + 3; row++) {
+          if (terrainSystem.isSolid(column, row)) return true;
+        }
+        return false;
+      }), barrelPositions
+    );
+    for (const position of minePositions) {
+      hazards.addMine(position.x, terrainSystem.surfaceAt(position.x) + EnvironmentalHazards.MINE_RADIUS * 0.45);
+    }
+    const firePositions = EnvironmentalHazards.selectSpawnPositions(
+      random, x => terrainSystem.surfaceAt(x), characters, WORLD_WIDTH, 3,
+      x => [-0.18, 0, 0.18].every(offset => {
+        const sampleX = Math.max(0, Math.min(WORLD_WIDTH, x + offset));
+        const column = Math.floor(sampleX / terrainSystem.cellSize);
+        const surfaceRow = Math.floor(
+          (terrainSystem.surfaceAt(sampleX) - terrainSystem.originY) / terrainSystem.cellSize
+        );
+        for (let row = surfaceRow - 7; row <= surfaceRow + 3; row++) {
+          if (terrainSystem.isSolid(column, row)) return true;
+        }
+        return false;
+      }), [...barrelPositions, ...minePositions]
+    );
+    // Guarantee one fire patch near the opening camera target. The other
+    // patches remain distributed across the battlefield.
+    if (firePositions.length) {
+      const openingCharacter = characters[0];
+      const openingX = openingCharacter.body.getPosition().x;
+      const direction = openingX < WORLD_WIDTH / 2 ? 1 : -1;
+      const visibleFireX = Math.max(1.25, Math.min(WORLD_WIDTH - 1.25, openingX + direction * 3.1));
+      firePositions[0] = { x: visibleFireX, y: terrainSystem.surfaceAt(visibleFireX) };
+    }
+    for (const position of firePositions) {
+      hazards.addFire(position.x, terrainSystem.surfaceAt(position.x));
+    }
+    }
     // Settle the simple active colliders before the first frame is rendered.
     for (let step = 0; step < 12; step++) {
       characters.forEach(character => character.active.update(FIXED_STEP, 0));
@@ -273,19 +384,30 @@
       updateRigStability();
     }
     damagePopups = [];
-    activeIndex = 0;
+    explosionEffects = [];
+    cameraHoldUntil = 0;
+    activeIndex = characters.indexOf(turnOrder.start());
+    gameOver = false;
+    matchResult = null;
     activeAction = null;
     pendingTurnChange = false;
     turnTransitionElapsed = 0;
+    turnSettleCharacters = null;
+    shotRagdollFocus = [];
     blockedTurnTime = 0;
     activeCanActLastFrame = false;
     projectile = null;
     projectileOwner = null;
     projectilePrevious = null;
+    shotPredictedImpact = null;
     impactPoint = null;
     projectileHit = null;
     pendingImpact = false;
-    cameraY = 0;
+    pendingMineBlast = null;
+    cameraX = WORLD_WIDTH / 2;
+    cameraY = 3;
+    cameraZoom = 1;
+    frameActiveCharacter(false);
     restoreActiveAim();
     updateHud();
     statusEl.textContent = "Physics running";
@@ -298,10 +420,28 @@
 
   function updateHud() {
     const active = activeCharacter();
-    activeNameEl.textContent = active ? (active.team === 0 ? "Blue" : "Red") + " " + active.number : "—";
+    activeNameEl.textContent = gameOver
+      ? matchResult
+      : active ? (active.team === 0 ? "BLUE" : "RED") + " " + active.number + " — YOUR TURN" : "—";
+    activeNameEl.style.color = active ? (active.team === 0 ? "#76baff" : "#ff8982") : "#edf2f5";
     seedLabel.textContent = "Seed " + seed;
+    hazardsButton.textContent = "Hazards: " + (hazardsEnabled ? "On" : "Off");
+    hazardsButton?.setAttribute?.("aria-pressed", String(hazardsEnabled));
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
+  }
+
+  function evaluateMatchOutcome() {
+    const blueAlive = characters.some(character => !character.eliminated && character.team === 0);
+    const redAlive = characters.some(character => !character.eliminated && character.team === 1);
+    const result = CombatRules.resolveMatchOutcome(blueAlive, redAlive);
+    if (result === null) return false;
+
+    gameOver = true;
+    matchResult = result;
+    statusEl.textContent = result === "Draw" ? "Match draw" : result + " team wins";
+    updateHud();
+    return true;
   }
 
   function setAimLabels() {
@@ -364,19 +504,40 @@
 
   function fire() {
     const character = activeCharacter();
-    if (!canAct(character) || projectile || activeAction === "move" || activeAction === "attack") return;
-    activeAction = "attack";
-    updateHud();
+    if (!canAct(character) || character !== activeCharacter() || projectile || pendingTurnChange ||
+        activeAction === "move" || activeAction === "attack") return;
     const angle = Number(angleInput.value) * Math.PI / 180;
     const power = Number(powerInput.value) / 100;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
-    const p = character.body.getPosition();
-    const startX = Math.max(0.05, Math.min(WORLD_WIDTH - 0.05, p.x + dx * 0.62));
-    // A prone torso may be partly inside the ground. Lift the muzzle clear
-    // before launching so the first collision is not the shooter's own crater.
-    const startY = Math.max(p.y + dy * 0.62 + 0.05, heightAt(startX) + 0.18);
-    const start = V(startX, startY);
+    const firingPose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
+    if (!firingPose) return;
+    const muzzle = muzzleFromPose(firingPose, angle);
+    // Find a genuinely clear launch point along the aim ray. If terrain blocks
+    // the muzzle, refuse the shot instead of spawning a projectile inside soil.
+    let launchDistance = 0.08;
+    const isBlocked = distance => {
+      const x = muzzle.x + dx * distance;
+      const y = muzzle.y + dy * distance;
+      const cellX = Math.floor(x / terrainSystem.cellSize);
+      const cellY = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
+      const radiusCells = Math.ceil(0.13 / terrainSystem.cellSize);
+      for (let oy = -radiusCells; oy <= radiusCells; oy++) {
+        for (let ox = -radiusCells; ox <= radiusCells; ox++) {
+          if (ox * ox + oy * oy <= radiusCells * radiusCells &&
+              terrainSystem.isSolid(cellX + ox, cellY + oy)) return true;
+        }
+      }
+      return false;
+    };
+    while (launchDistance < 1.8 && isBlocked(launchDistance)) launchDistance += 0.1;
+    if (isBlocked(launchDistance)) {
+      statusEl.textContent = "Shot blocked by terrain — adjust your angle or position";
+      return;
+    }
+    activeAction = "attack";
+    updateHud();
+    const start = V(muzzle.x + dx * launchDistance, muzzle.y + dy * launchDistance);
     const body = world.createBody({
       type: "dynamic",
       position: start,
@@ -395,6 +556,19 @@
     body.setLinearVelocity(V(dx * speed, dy * speed));
     projectile = body;
     projectileOwner = character;
+    shotCameraStarted = performance.now();
+    shotCameraStartZoom = cameraZoom;
+    shotPredictedImpact = predictTerrainImpact(start, { x: dx * speed, y: dy * speed });
+    shotCameraLaunchY = start.y;
+    shotCameraApexY = start.y + (dy * speed > 0
+      ? (dy * speed) * (dy * speed) / (2 * GRAVITY)
+      : 0);
+    shotCameraOverviewZoom = shotCameraFrame(
+      start, { x: dx * speed, y: dy * speed }, shotPredictedImpact
+    ).zoom;
+    // Keep the current gameplay zoom at launch. The shot camera will pull
+    // back progressively as the projectile climbs toward its ballistic apex.
+    cameraTransitionPhase = "shot";
     projectilePrevious = V(start.x, start.y);
     impactPoint = null;
     projectileHit = null;
@@ -447,118 +621,217 @@
   }
 
   function explode() {
-    if (!projectile) return;
-    const currentPosition = projectile.getPosition();
-    const point = impactPoint || currentPosition;
-    world.destroyBody(projectile);
+    if (!projectile && !pendingMineBlast) return;
+    const mineBlast = pendingMineBlast;
+    pendingMineBlast = null;
+    const currentPosition = projectile?.getPosition();
+    const point = mineBlast ? V(mineBlast.x, mineBlast.y) : (impactPoint || currentPosition);
+    const attackOwner = mineBlast ? null : projectileOwner;
+    if (projectile) world.destroyBody(projectile);
     projectile = null;
     projectileOwner = null;
     projectilePrevious = null;
     impactPoint = null;
-    const directHit = projectileHit;
+    const directHit = mineBlast ? null : projectileHit;
     projectileHit = null;
-    const radius = 1.7;
-    const blastRadius = 2.6;
-    const removedCells = terrainSystem.carveCircle(point.x, point.y, radius);
-    rebuildTerrain();
+
+    cameraHoldUntil = performance.now() + 850;
+    const ragdollFocus = new Set();
+    const firstHazard = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
+    const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
+      : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
+    const blasts = [{
+      point: firstHazard || point,
+      directHit: firstHazard ? null : directHit,
+      source: firstSource
+    }];
     const damageEvents = [];
+    let removedCells = 0;
 
-    for (const character of characters) {
-      if (character.eliminated) continue;
-      const p = character.body.getPosition();
-      const dx = p.x - point.x;
-      const dy = p.y - point.y;
-      const distance = Math.hypot(dx, dy);
-      const isDirectTarget = directHit?.character === character;
-      let damage = 0;
-      if (isDirectTarget) {
-        damage = { head: 40, chest: 30, legs: 20 }[directHit.location];
-      } else if (distance < blastRadius) {
-        damage = Math.round(18 * (1 - distance / blastRadius));
-      }
+    // Iterative processing keeps chain reactions bounded: a barrel is removed
+    // from the hazard system the first time it is triggered.
+    for (let index = 0; index < blasts.length; index++) {
+      const blast = blasts[index];
+      explosionEffects.push({
+        x: blast.point.x, y: blast.point.y, started: performance.now(),
+        duration: 820, radius: blast.source === "barrel" ? 4.4 : blast.source === "landmine" ? 2.9 : 3.2,
+        particles: Array.from({ length: blast.source === "barrel" ? 22 : 15 }, () => ({
+          angle: Math.random() * Math.PI * 2,
+          speed: 2.2 + Math.random() * (blast.source === "barrel" ? 6.5 : 4.5),
+          size: 0.045 + Math.random() * 0.095
+        }))
+      });
+      const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35 : 1.7;
+      const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25 : 2.6;
+      removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
 
-      if (damage > 0) {
-        character.health = Math.max(0, character.health - damage);
-        damageEvents.push({
-          character, damage, direct: isDirectTarget,
-          location: isDirectTarget ? directHit.location : "splash"
+      for (const character of characters) {
+        if (character.eliminated) continue;
+        const p = character.body.getPosition();
+        const dx = p.x - blast.point.x;
+        const dy = p.y - blast.point.y;
+        const distance = Math.hypot(dx, dy);
+        const isDirectTarget = blast.directHit?.character === character;
+        const damage = CombatRules.damageForHit({
+          direct: isDirectTarget,
+          location: isDirectTarget ? blast.directHit.location : "splash",
+          distance, blastRadius
         });
-        damagePopups.push({
-          x: p.x, y: p.y + 0.9, damage, direct: isDirectTarget,
-          expires: performance.now() + 1100
+
+        if (damage > 0) {
+          const appliedDamage = Math.min(character.health, damage);
+          character.health = Math.max(0, character.health - damage);
+          CombatRules.recordDamage(attackOwner, character, appliedDamage);
+          damageEvents.push({
+            character, damage: appliedDamage, direct: isDirectTarget,
+            location: isDirectTarget ? blast.directHit.location : "splash",
+            source: blast.source
+          });
+          damagePopups.push({
+            x: p.x, y: p.y + 0.9, damage: appliedDamage, direct: isDirectTarget,
+            expires: performance.now() + 1100
+          });
+        }
+
+        const knockback = 4.5 * Math.max(0, 1 - distance / 3.3);
+        const impactStrength = 11 * Math.max(0, 1 - distance / blastRadius);
+        if (isDirectTarget || impactStrength > 3.5) {
+          const length = Math.max(0.1, distance);
+          const deltaV = isDirectTarget ? 12 : 11;
+          const dv = V(
+            dx / length * deltaV * Math.max(0.2, 1 - distance / blastRadius),
+            dy / length * deltaV * Math.max(0.2, 1 - distance / blastRadius) + 0.5
+          );
+          character.enterRagdoll(dv, isDirectTarget ? blast.point : null);
+          if (character.rig) {
+            ragdollFocus.add(character);
+            applyBlastToRig(character.rig, blast.point,
+              isDirectTarget ? 11 : 10, blastRadius, null);
+          }
+        } else if (knockback > 0) {
+          const mass = character.body.getMass();
+          character.applyImpulse(V(dx / Math.max(0.1, distance) * knockback * mass,
+            (dy / Math.max(0.1, distance) * knockback + 0.4) * mass));
+        }
+
+        if (character.health <= 0) {
+          character.eliminated = true;
+          CombatRules.recordElimination(attackOwner, character);
+          character.destroy();
+        }
+      }
+
+      for (const hazard of hazards?.triggerWithin(blast.point, blastRadius) || []) {
+        blasts.push({
+          point: V(hazard.x, hazard.y), directHit: null,
+          source: hazard.hazardType === "landmine" ? "landmine" : "barrel"
         });
-      }
-
-      const knockback = 4.5 * Math.max(0, 1 - distance / 3.3);
-      const impactStrength = 11 * Math.max(0, 1 - distance / blastRadius);
-      if (isDirectTarget || impactStrength > 3.5) {
-        const hitPartName = isDirectTarget
-          ? directHit.location === "head" ? "head" :
-            directHit.location === "legs" ? "left-upper-leg" : "torso"
-          : "torso";
-        const length = Math.max(0.1, distance);
-        const deltaV = isDirectTarget ? 12 : 11;
-        const dv = V(
-          dx / length * deltaV * Math.max(0.2, 1 - distance / blastRadius),
-          dy / length * deltaV * Math.max(0.2, 1 - distance / blastRadius) + 0.5
-        );
-        character.enterRagdoll(dv, isDirectTarget ? point : null);
-        if (character.rig) applyBlastToRig(character.rig, point, isDirectTarget ? 11 : 10,
-          blastRadius, null);
-      } else if (knockback > 0) {
-        const mass = character.body.getMass();
-        character.applyImpulse(V(dx / Math.max(0.1, distance) * knockback * mass,
-          (dy / Math.max(0.1, distance) * knockback + 0.4) * mass));
-      }
-
-      if (character.health <= 0) {
-        character.eliminated = true;
-        character.destroy();
       }
     }
 
+    if (removedCells > 0) rebuildTerrain();
     const damageSummary = damageEvents.map(event =>
       (event.character.team === 0 ? "Blue " : "Red ") + event.character.number +
-      " -" + event.damage + (event.direct ? " direct " + event.location : " splash")
+      " -" + event.damage + (event.direct ? " direct " + event.location : " " + event.source)
     ).join(" · ");
     const eliminated = damageEvents.filter(event => event.character.health <= 0)
       .map(event => (event.character.team === 0 ? "Blue " : "Red ") + event.character.number + " eliminated");
     statusEl.textContent = (damageSummary || "No combatants damaged") +
       (eliminated.length ? " · " + eliminated.join(", ") : "") +
       " · crater " + removedCells + " cells";
+    evaluateMatchOutcome();
     updateHud();
+
+    shotRagdollFocus = [...ragdollFocus].filter(character => !character.eliminated);
+    if (shotRagdollFocus.length && !gameOver) {
+      turnSettleCharacters = shotRagdollFocus.slice();
+      changeTurn();
+      cameraTransitionPhase = "ragdoll";
+      cameraHoldUntil = Number.POSITIVE_INFINITY;
+      statusEl.textContent = "Impact — following the ragdoll until it settles";
+    } else {
+      shotRagdollFocus = [];
+      turnSettleCharacters = null;
+    }
   }
 
   function classifyHitLocation(character, fixture, point) {
-    const fixtureLocation = fixture.getUserData()?.location;
-    if (fixtureLocation) return fixtureLocation;
-    const relativeHeight = point.y - character.body.getPosition().y;
-    if (relativeHeight > 0.34) return "head";
-    if (relativeHeight > -0.25) return "chest";
-    return "legs";
+    const data = fixture.getUserData() || {};
+    if (data.location === "head" || data.location === "legs") return data.location;
+    if (data.part !== "active-body") return "chest";
+    // The active movement collider represents the torso and pelvis. Split its
+    // lower portion into the leg hit region instead of calling every body hit
+    // a chest shot.
+    return point.y - character.body.getPosition().y < 0.48 ? "legs" : "chest";
   }
 
   function detectProjectileImpact() {
     if (!projectile || !projectilePrevious) return;
     const current = projectile.getPosition();
     let hit = false;
+    let fixtureHitFraction = Infinity;
+    let fixtureHitTarget = null;
+    let fixtureHitLocation = null;
+    let fixtureHitHazardId = null;
+
+    // The active movement collider deliberately has no physical head body.
+    // Test the rendered head position as a swept circle so headshots work
+    // before and after a combatant transitions into the articulated ragdoll.
+    let headHit = null;
+    let upperBodyHit = null;
+    for (const character of characters) {
+      if (character.eliminated || character === projectileOwner) continue;
+      if (character.rig) {
+        const head = character.rig.head.getPosition();
+        const fraction = CombatRules.segmentCircleFraction(
+          projectilePrevious, current, head, 0.135 + 0.105
+        );
+        if (fraction !== null && (!headHit || fraction < headHit.fraction)) {
+          headHit = { character, fraction };
+        }
+      } else {
+        const pose = character.pose();
+        if (!pose?.head) continue;
+        const headFraction = CombatRules.segmentCircleFraction(
+          projectilePrevious, current, pose.head, pose.headRadius + 0.105
+        );
+        if (headFraction !== null && (!headHit || headFraction < headHit.fraction)) {
+          headHit = { character, fraction: headFraction };
+        }
+
+        // The compact active collider stops at y + 1.045, while the rendered
+        // neck starts higher. Sweep a narrow capsule across that visible gap
+        // so shots cannot pass through the stickman's upper chest/neck.
+        const bodyPosition = character.body.getPosition();
+        const neckFraction = CombatRules.segmentCapsuleFraction(
+          projectilePrevious, current,
+          { x: pose.torsoTop.x, y: bodyPosition.y + 1.045 },
+          pose.neckTop,
+          0.14
+        );
+        if (neckFraction !== null &&
+            (!upperBodyHit || neckFraction < upperBodyHit.fraction)) {
+          upperBodyHit = { character, fraction: neckFraction };
+        }
+      }
+    }
 
     world.rayCast(projectilePrevious, current, (fixture, point, normal, fraction) => {
       if (fixture.getUserData()?.kind === "projectile") return -1;
-      const bodyKind = fixture.getBody().getUserData()?.kind;
-      if (bodyKind === "terrain" || bodyKind === "character") {
+      const body = fixture.getBody();
+      const bodyKind = body.getUserData()?.kind;
+      if (bodyKind === "terrain" || bodyKind === "character" || bodyKind === "hazard") {
+        let target = null;
         if (bodyKind === "character") {
-          const target = characters.find(character =>
-            character.body === fixture.getBody() ||
-            character.rig?.bodies.some(body => body === fixture.getBody()));
+          target = characters.find(character =>
+            character.body === body || character.rig?.bodies.some(part => part === body));
           if (target && target === projectileOwner) return -1;
         }
-        impactPoint = V(point.x, point.y);
-        if (bodyKind === "character") {
-          const target = characters.find(character =>
-            character.body === fixture.getBody() ||
-            character.rig?.bodies.some(body => body === fixture.getBody()));
-          if (target) projectileHit = { character: target, location: classifyHitLocation(target, fixture, point) };
+        if (fraction < fixtureHitFraction) {
+          fixtureHitFraction = fraction;
+          fixtureHitTarget = target;
+          fixtureHitLocation = target ? classifyHitLocation(target, fixture, point) : null;
+          fixtureHitHazardId = bodyKind === "hazard" ? body.getUserData()?.hazardId : null;
         }
         hit = true;
         return fraction;
@@ -566,15 +839,41 @@
       return -1;
     });
 
+    let characterHit = headHit
+      ? { ...headHit, location: "head" }
+      : null;
+    if (upperBodyHit &&
+        (!characterHit || upperBodyHit.fraction < characterHit.fraction)) {
+      characterHit = { ...upperBodyHit, location: "chest" };
+    }
+
+    if (characterHit && characterHit.fraction < fixtureHitFraction) {
+      const x = projectilePrevious.x + (current.x - projectilePrevious.x) * characterHit.fraction;
+      const y = projectilePrevious.y + (current.y - projectilePrevious.y) * characterHit.fraction;
+      impactPoint = V(x, y);
+      projectileHit = {
+        character: characterHit.character,
+        location: characterHit.location
+      };
+      hit = true;
+    } else if (hit) {
+      const x = projectilePrevious.x + (current.x - projectilePrevious.x) * fixtureHitFraction;
+      const y = projectilePrevious.y + (current.y - projectilePrevious.y) * fixtureHitFraction;
+      impactPoint = V(x, y);
+      projectileHit = fixtureHitTarget
+        ? { character: fixtureHitTarget, location: fixtureHitLocation }
+        : fixtureHitHazardId ? { hazardId: fixtureHitHazardId } : null;
+    }
+
     if (hit) {
       pendingImpact = true;
       return;
     }
 
-    if (current.x < 0 || current.x > WORLD_WIDTH || current.y < -0.5) {
+    if (current.x < 0 || current.x > WORLD_WIDTH || current.y < -TERRAIN_DEPTH) {
       impactPoint = V(
         Math.max(0, Math.min(WORLD_WIDTH, current.x)),
-        Math.max(-0.5, current.y)
+        Math.max(-TERRAIN_DEPTH, current.y)
       );
       pendingImpact = true;
       return;
@@ -587,12 +886,13 @@
     for (const character of characters) {
       if (character.eliminated) continue;
       const p = character.body.getPosition();
-      if (p.x < 0 || p.x > WORLD_WIDTH || p.y < 0) {
+      if (p.x < 0 || p.x > WORLD_WIDTH || p.y < -TERRAIN_DEPTH) {
         character.eliminated = true;
         character.destroy();
         statusEl.textContent = (character.team === 0 ? "Blue" : "Red") + " character crossed a lethal boundary";
       }
     }
+    evaluateMatchOutcome();
   }
 
   function resize() {
@@ -605,143 +905,276 @@
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   }
 
+  function baseCameraScale() {
+    return Math.min(canvasWidth / 22, canvasHeight / 12);
+  }
+
+  function fullMapCamera() {
+    const scale = Math.min(canvasWidth / WORLD_WIDTH, canvasHeight / (WORLD_HEIGHT + TERRAIN_DEPTH));
+    return {
+      x: WORLD_WIDTH / 2,
+      y: (WORLD_HEIGHT - TERRAIN_DEPTH) / 2,
+      zoom: scale / baseCameraScale()
+    };
+  }
+
+  function activeCameraTarget() {
+    const character = activeCharacter();
+    if (!character) return fullMapCamera();
+    const position = character.body.getPosition();
+    const scale = baseCameraScale();
+    const horizontalBias = character.team === 0 ? 0.30 : -0.30;
+    return {
+      x: position.x + horizontalBias * canvasWidth / scale,
+      y: position.y + 1.15,
+      zoom: 1
+    };
+  }
+
+  function clampCamera(target, zoom = cameraZoom) {
+    const scale = baseCameraScale() * zoom;
+    const halfWidth = canvasWidth / (2 * scale);
+    const halfHeight = canvasHeight / (2 * scale);
+    const minX = Math.min(halfWidth, WORLD_WIDTH / 2);
+    const maxX = Math.max(WORLD_WIDTH - halfWidth, WORLD_WIDTH / 2);
+    const minY = Math.min(-TERRAIN_DEPTH + halfHeight, (WORLD_HEIGHT - TERRAIN_DEPTH) / 2);
+    const maxY = Math.max(WORLD_HEIGHT - halfHeight, (WORLD_HEIGHT - TERRAIN_DEPTH) / 2);
+    return {
+      x: Math.max(minX, Math.min(maxX, target.x)),
+      y: Math.max(minY, Math.min(maxY, target.y))
+    };
+  }
+
+  function clampShotCamera(target, zoom = cameraZoom) {
+    const scale = baseCameraScale() * zoom;
+    const halfWidth = canvasWidth / (2 * scale);
+    const halfHeight = canvasHeight / (2 * scale);
+    const minX = Math.min(halfWidth, WORLD_WIDTH / 2);
+    const maxX = Math.max(WORLD_WIDTH - halfWidth, WORLD_WIDTH / 2);
+    const minY = Math.min(-TERRAIN_DEPTH + halfHeight, (WORLD_HEIGHT - TERRAIN_DEPTH) / 2);
+    // Shots may travel above the playable terrain. Keep horizontal and lower
+    // world limits, but deliberately remove the upper camera boundary.
+    return {
+      x: Math.max(minX, Math.min(maxX, target.x)),
+      y: Math.max(minY, target.y)
+    };
+  }
+
+  function activeCameraTarget(zoom = 1) {
+    const character = activeCharacter();
+    if (!character) return fullMapCamera();
+    const position = character.body.getPosition();
+    const target = {
+      // Keep the controlled character centered instead of biasing the view
+      // toward the side they are facing. The smoothed camera update below
+      // provides a little follow-through without letting the player drift off-screen.
+      x: position.x,
+      y: position.y + 0.35
+    };
+    return { ...clampCamera(target, zoom), zoom };
+  }
+
+  function frameActiveCharacter(animate = true) {
+    cameraUserControlled = false;
+    const target = activeCameraTarget(1);
+    if (!animate) {
+      cameraTransitionPhase = null;
+      cameraTransitionFrom = cameraTransitionOverview = cameraTransitionTarget = null;
+      cameraX = cameraTargetX = target.x;
+      cameraY = cameraTargetY = target.y;
+      cameraZoom = cameraTargetZoom = target.zoom;
+      return;
+    }
+    cameraTransitionPhase = "turn";
+    cameraTransitionStarted = performance.now();
+    cameraTransitionFrom = { x: cameraX, y: cameraY, zoom: cameraZoom };
+    // Only a gentle pull-back. The camera never leaves the playable bounds.
+    const middleZoom = Math.max(0.82, Math.min(cameraZoom, 0.9));
+    const midpoint = clampCamera({
+      x: (cameraX + target.x) * 0.5,
+      y: (cameraY + target.y) * 0.5
+    }, middleZoom);
+    cameraTransitionOverview = { ...midpoint, zoom: middleZoom };
+    cameraTransitionTarget = target;
+    cameraTransitionDuration = 3600;
+  }
   function worldToScreen(x, y, scale, offsetX) {
-    return { x: offsetX + x * scale, y: canvasHeight - (y - cameraY) * scale };
+    return { x: offsetX + x * scale, y: canvasHeight * 0.5 - (y - cameraY) * scale };
   }
 
   function drawTerrain(scale, offsetX) {
     terrainSystem.draw(ctx, (x, y) => worldToScreen(x, y, scale, offsetX));
   }
 
-  function drawActiveCharacter(character, scale, offsetX) {
-    const pose = character.pose();
+  function drawStickmanPose(character, pose, scale, offsetX) {
     const point = value => worldToScreen(value.x, value.y, scale, offsetX);
-    const segment = (a, b, width) => {
-      const from = point(a), to = point(b);
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.lineWidth = Math.max(3, scale * width);
-      ctx.lineCap = "round";
-      ctx.strokeStyle = "#263944";
-      ctx.stroke();
+    const stroke = (from, to, width = 0.042) => {
+      const a = point(from), b = point(to);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.lineWidth = Math.max(2.5, scale * width);
+      ctx.lineCap = "round"; ctx.stroke();
     };
-    const circle = (value, radius, fill) => {
+    const jointDot = value => {
       const p = point(value);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, scale * radius, 0, Math.PI * 2);
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.strokeStyle = "#17232b";
-      ctx.lineWidth = Math.max(1.2, scale * 0.018);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2, scale * 0.027), 0, Math.PI * 2);
+      ctx.fillStyle = "#17232b"; ctx.fill();
     };
-    segment(pose.leftShoulder, pose.leftHand, 0.105);
-    segment(pose.rightShoulder, pose.rightHand, 0.105);
-    segment(pose.leftShoulder, pose.rightShoulder, 0.09);
-    segment(pose.leftShoulder, pose.leftKnee, 0.12);
-    segment(pose.rightShoulder, pose.rightKnee, 0.12);
-    segment(pose.leftKnee, pose.leftFoot, 0.105);
-    segment(pose.rightKnee, pose.rightFoot, 0.105);
-    const torso = point(pose.torso);
-    ctx.fillStyle = character.color;
+    const radius = pose.headRadius;
+    const headBottom = { x: pose.head.x, y: pose.head.y - radius };
+    const head = point(pose.head);
+    ctx.save();
     ctx.strokeStyle = "#17232b";
-    ctx.lineWidth = Math.max(1.2, scale * 0.018);
-    ctx.beginPath();
-    ctx.roundRect(torso.x - scale * 0.17, torso.y - scale * 0.29,
-      scale * 0.34, scale * 0.58, scale * 0.07);
-    ctx.fill(); ctx.stroke();
-    circle(pose.head, 0.135, character.color);
-    const barAnchor = point({ x: pose.x, y: pose.y + 1.18 });
+    stroke(headBottom, pose.neckTop, 0.052);
+    stroke(pose.neckTop, pose.torsoTop, 0.052);
+    stroke(pose.torsoTop, pose.hips, 0.052);
+    // Both modes use this exact connected stickman renderer.
+    stroke(pose.torsoTop, pose.leftElbow);
+    stroke(pose.leftElbow, pose.leftHand);
+    stroke(pose.torsoTop, pose.rightElbow);
+    stroke(pose.rightElbow, pose.rightHand);
+    stroke(pose.hips, pose.leftKnee);
+    stroke(pose.leftKnee, pose.leftFoot);
+    stroke(pose.hips, pose.rightKnee);
+    stroke(pose.rightKnee, pose.rightFoot);
+    [pose.leftElbow, pose.rightElbow, pose.leftKnee, pose.rightKnee].forEach(jointDot);
+    ctx.beginPath(); ctx.arc(head.x, head.y, radius * scale, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff"; ctx.fill();
+    ctx.strokeStyle = "#17232b"; ctx.lineWidth = Math.max(2, scale * 0.035); ctx.stroke();
+    ctx.restore();
+
     const barWidth = scale * 0.72, barHeight = Math.max(3, scale * 0.055);
+    const barPoint = worldToScreen(pose.head.x, pose.healthBarY, scale, offsetX);
+    const barY = barPoint.y;
     ctx.fillStyle = "#17232b";
-    ctx.fillRect(barAnchor.x - barWidth / 2, barAnchor.y, barWidth, barHeight);
+    ctx.fillRect(head.x - barWidth / 2, barY, barWidth, barHeight);
     ctx.fillStyle = character.team === 0 ? "#58a8ff" : "#ff7770";
-    ctx.fillRect(barAnchor.x - barWidth / 2, barAnchor.y,
+    ctx.fillRect(head.x - barWidth / 2, barY,
       barWidth * Math.max(0, character.health / character.maxHealth), barHeight);
   }
 
-  function drawCharacter(character, scale, offsetX) {
-    if (character.mode === "active") {
-      drawActiveCharacter(character, scale, offsetX);
-      return;
-    }
-    if (!character.rig) return;
+  function ragdollStickmanPose(character) {
     const rig = character.rig;
-    const screen = worldToScreen(character.body.getPosition().x, character.body.getPosition().y, scale, offsetX);
+    const joint = name => {
+      const p = rig.jointMap[name].getAnchorA();
+      return { x: p.x, y: p.y };
+    };
+    const head = rig.head.getPosition();
+    const headRadius = 0.135;
+    const headBottom = { x: head.x, y: head.y - headRadius };
+    const hipsLeft = joint("leftHip"), hipsRight = joint("rightHip");
+    const hips = { x: (hipsLeft.x + hipsRight.x) / 2, y: (hipsLeft.y + hipsRight.y) / 2 };
+    const torsoTop = {
+      x: headBottom.x + (hips.x - headBottom.x) * 0.36,
+      y: headBottom.y + (hips.y - headBottom.y) * 0.36
+    };
+    const neckTop = {
+      x: headBottom.x + (torsoTop.x - headBottom.x) * 0.45,
+      y: headBottom.y + (torsoTop.y - headBottom.y) * 0.45
+    };
+    const leftHand = rig.byName["left-lower-arm"].body.getWorldPoint(V(0, -0.17));
+    const rightHand = rig.byName["right-lower-arm"].body.getWorldPoint(V(0, -0.17));
+    const leftFoot = rig.byName["left-foot"].body.getWorldPoint(V(0.12, 0));
+    const rightFoot = rig.byName["right-foot"].body.getWorldPoint(V(0.12, 0));
+    const highestPiece = Math.max(...rig.pieces.map(piece => {
+      const p = piece.body.getPosition();
+      return p.y + (piece.circle ? piece.halfWidth : piece.halfHeight);
+    }));
+    return {
+      head, headRadius, neckTop, torsoTop, hips,
+      leftElbow: joint("leftElbow"), rightElbow: joint("rightElbow"),
+      leftKnee: joint("leftKnee"), rightKnee: joint("rightKnee"),
+      leftHand: { x: leftHand.x, y: leftHand.y },
+      rightHand: { x: rightHand.x, y: rightHand.y },
+      leftFoot: { x: leftFoot.x, y: leftFoot.y },
+      rightFoot: { x: rightFoot.x, y: rightFoot.y },
+      healthBarY: highestPiece + 0.28
+    };
+  }
 
-    // Render the actual rigid bodies. The old stick-figure renderer only drew
-    // joint-to-joint lines, hiding the rotation and independent motion that make
-    // the articulated ragdoll readable during impacts and recovery.
-    ctx.save();
-    for (const piece of rig.pieces) {
-      const body = piece.body;
-      const position = body.getPosition();
-      const point = worldToScreen(position.x, position.y, scale, offsetX);
-      const angle = body.getAngle();
-
+  function drawCharacter(character, scale, offsetX) {
+    if (character.mode !== "active" && !character.rig) return;
+    const isActive = character === activeCharacter() && canAct(character);
+    const pose = character.mode === "active"
+      ? { ...character.pose(), healthBarY: character.pose().head.y + 0.23 }
+      : ragdollStickmanPose(character);
+    if (isActive) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 310);
       ctx.save();
-      ctx.translate(point.x, point.y);
-      ctx.rotate(-angle);
-      ctx.lineWidth = Math.max(1.25, scale * 0.018);
-      ctx.strokeStyle = "#17232b";
-      ctx.fillStyle = piece.name === "head" ? character.color : "#263944";
-      if (piece.name === "torso") ctx.fillStyle = character.color;
-
-      if (piece.circle) {
-        const radius = piece.halfWidth * scale;
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // A small face marker makes head rotation visible without imposing
-        // a fixed facing direction on the physics body.
-        ctx.fillStyle = "#17232b";
-        ctx.beginPath();
-        ctx.arc(radius * 0.38, -radius * 0.12, Math.max(1.2, radius * 0.11), 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        const halfWidth = piece.halfWidth * scale;
-        const halfHeight = piece.halfHeight * scale;
-        const radius = Math.min(halfWidth, halfHeight, Math.max(2, scale * 0.035));
-        ctx.beginPath();
-        ctx.roundRect(-halfWidth, -halfHeight, halfWidth * 2, halfHeight * 2, radius);
-        ctx.fill();
-        ctx.stroke();
+      ctx.shadowColor = "rgba(255,255,255," + (0.72 + pulse * 0.28) + ")";
+      ctx.shadowBlur = 9 + pulse * 15;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(255,255,255," + (0.28 + pulse * 0.3) + ")";
+      ctx.lineWidth = Math.max(5, scale * 0.16);
+      const point = value => worldToScreen(value.x, value.y, scale, offsetX);
+      const links = [
+        [pose.head, pose.neckTop], [pose.neckTop, pose.torsoTop],
+        [pose.torsoTop, pose.hips], [pose.torsoTop, pose.leftElbow],
+        [pose.leftElbow, pose.leftHand], [pose.torsoTop, pose.rightElbow],
+        [pose.rightElbow, pose.rightHand], [pose.hips, pose.leftKnee],
+        [pose.leftKnee, pose.leftFoot], [pose.hips, pose.rightKnee],
+        [pose.rightKnee, pose.rightFoot]
+      ];
+      for (const [from, to] of links) {
+        const a = point(from), b = point(to);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       }
+      const head = point(pose.head);
+      ctx.beginPath(); ctx.arc(head.x, head.y, pose.headRadius * scale + 2, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
+    drawStickmanPose(character, pose, scale, offsetX);
+  }
+  function drawActiveMarker(scale, offsetX) {
+    const character = activeCharacter();
+    if (!character || character.eliminated || !canAct(character)) return;
+    const pose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
+    const head = worldToScreen(pose.head.x, pose.head.y + 0.52, scale, offsetX);
+    if (head.x < 10 || head.x > canvasWidth - 10 || head.y < 36 || head.y > canvasHeight - 10) return;
+    const color = character.team === 0 ? "#58a8ff" : "#ff7770";
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "800 11px system-ui";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#14232d";
+    ctx.fillStyle = color;
+    const label = (character.team === 0 ? "BLUE " : "RED ") + character.number + " · YOUR TURN";
+    ctx.strokeText(label, head.x, head.y - 7);
+    ctx.fillText(label, head.x, head.y - 7);
     ctx.restore();
+  }
 
-    const barWidth = scale * 0.72;
-    const barHeight = Math.max(3, scale * 0.055);
-    const barY = -scale * 1.02;
-    ctx.fillStyle = "#17232b";
-    ctx.fillRect(screen.x - barWidth / 2, screen.y + barY, barWidth, barHeight);
-    ctx.fillStyle = character.team === 0 ? "#58a8ff" : "#ff7770";
-    ctx.fillRect(
-      screen.x - barWidth / 2,
-      screen.y + barY,
-      barWidth * Math.max(0, character.health / character.maxHealth),
-      barHeight
-    );
+  function muzzleFromPose(pose, angle) {
+    const right = pose.rightHand;
+    const left = pose.leftHand;
+    const hand = Math.cos(angle) >= 0
+      ? (right.x >= left.x ? right : left)
+      : (right.x <= left.x ? right : left);
+    return {
+      x: hand.x + Math.cos(angle) * 0.08,
+      y: hand.y + Math.sin(angle) * 0.08
+    };
   }
 
   function drawAim(scale, offsetX) {
     const character = activeCharacter();
-    if (!canAct(character) || projectile || activeAction === "attack") return;
-
-    const p = character.body.getPosition();
+    if (!character || !canAct(character) || projectile || pendingTurnChange ||
+        activeAction === "attack" || activeAction === "move" || character.eliminated) return;
+    const pose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
+    if (!pose || !pose.torsoTop) return;
     const angle = Number(angleInput.value) * Math.PI / 180;
     const power = Number(powerInput.value) / 100;
-    const start = worldToScreen(p.x, p.y + 0.04, scale, offsetX);
+    // Derive the arrow origin from the exact pose drawn on this frame.
+    const muzzle = muzzleFromPose(pose, angle);
+    const actorScreen = worldToScreen(pose.head.x, pose.head.y, scale, offsetX);
+    if (actorScreen.x < -80 || actorScreen.x > canvasWidth + 80 ||
+        actorScreen.y < -80 || actorScreen.y > canvasHeight + 80) return;
+    const start = worldToScreen(muzzle.x, muzzle.y, scale, offsetX);
     const length = scale * (0.42 + power * 1.05);
     const endX = start.x + Math.cos(angle) * length;
     const endY = start.y - Math.sin(angle) * length;
     const headLength = Math.max(7, scale * 0.16);
     const headAngle = Math.atan2(endY - start.y, endX - start.x);
-
     ctx.save();
     ctx.strokeStyle = "#fff0bd";
     ctx.fillStyle = "#fff0bd";
@@ -749,24 +1182,72 @@
     ctx.lineCap = "round";
     ctx.shadowColor = "#17232b88";
     ctx.shadowBlur = 4;
-    ctx.beginPath();
-    ctx.moveTo(start.x, start.y);
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
-
+    ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(endX, endY); ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(endX, endY);
-    ctx.lineTo(
-      endX - Math.cos(headAngle - 0.48) * headLength,
-      endY - Math.sin(headAngle - 0.48) * headLength
-    );
-    ctx.lineTo(
-      endX - Math.cos(headAngle + 0.48) * headLength,
-      endY - Math.sin(headAngle + 0.48) * headLength
-    );
-    ctx.closePath();
-    ctx.fill();
+    ctx.lineTo(endX - Math.cos(headAngle - 0.48) * headLength, endY - Math.sin(headAngle - 0.48) * headLength);
+    ctx.lineTo(endX - Math.cos(headAngle + 0.48) * headLength, endY - Math.sin(headAngle + 0.48) * headLength);
+    ctx.closePath(); ctx.fill();
     ctx.restore();
+  }
+
+  function drawExplosions(scale, offsetX) {
+    const now = performance.now();
+    explosionEffects = explosionEffects.filter(effect => now - effect.started < effect.duration);
+    for (const effect of explosionEffects) {
+      const progress = Math.max(0, (now - effect.started) / effect.duration);
+      const fade = 1 - progress;
+      const center = worldToScreen(effect.x, effect.y, scale, offsetX);
+      const radius = effect.radius * scale;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const fireRadius = radius * (0.12 + progress * 0.88);
+      const fire = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, fireRadius);
+      fire.addColorStop(0, "rgba(255,255,225," + (0.95 * fade) + ")");
+      fire.addColorStop(0.22, "rgba(255,214,112," + (0.88 * fade) + ")");
+      fire.addColorStop(0.58, "rgba(255,104,30," + (0.36 * fade) + ")");
+      fire.addColorStop(1, "rgba(255,62,24,0)");
+      ctx.fillStyle = fire;
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, fireRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = fade * 0.7;
+      ctx.strokeStyle = "#fff0bd";
+      ctx.lineWidth = Math.max(1.5, scale * 0.055);
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, radius * (0.16 + progress * 0.84), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = Math.max(0, (progress - 0.12) * 0.42);
+      for (let puff = 0; puff < 5; puff++) {
+        const angle = puff / 5 * Math.PI * 2;
+        const drift = radius * progress * 0.34;
+        const px = center.x + Math.cos(angle) * drift;
+        const py = center.y + Math.sin(angle) * drift - progress * radius * 0.12;
+        ctx.fillStyle = "#59615f";
+        ctx.beginPath();
+        ctx.arc(px, py, radius * (0.08 + progress * 0.12), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const particle of effect.particles) {
+        const time = progress * effect.duration / 1000;
+        const distance = particle.speed * time;
+        const point = worldToScreen(
+          effect.x + Math.cos(particle.angle) * distance,
+          effect.y + Math.sin(particle.angle) * distance - 2.2 * time * time,
+          scale, offsetX
+        );
+        ctx.globalAlpha = Math.max(0, fade * 1.25);
+        ctx.fillStyle = progress < 0.48 ? "#ffcf75" : "#6d6255";
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, Math.max(1.2, particle.size * scale * fade), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   function drawDamagePopups(scale, offsetX) {
@@ -802,15 +1283,183 @@
     ctx.stroke();
   }
 
+  function predictTerrainImpact(position, velocity) {
+    const gravity = GRAVITY;
+    const cellSize = terrainSystem.cellSize;
+    const radiusCells = Math.ceil(0.12 / cellSize);
+    // Sample the ballistic arc against the same occupancy grid used by
+    // projectile/terrain collision, so caves and carved terrain are respected.
+    for (let time = 0.025; time <= 12; time += 0.025) {
+      const x = position.x + velocity.x * time;
+      const y = position.y + velocity.y * time - 0.5 * gravity * time * time;
+      if (x < 0.12 || x > WORLD_WIDTH - 0.12 || y < -TERRAIN_DEPTH) {
+        return { x: Math.max(0, Math.min(WORLD_WIDTH, x)), y: Math.max(-TERRAIN_DEPTH, y) };
+      }
+      const column = Math.floor(x / cellSize);
+      const row = Math.floor((y - terrainSystem.originY) / cellSize);
+      for (let oy = -radiusCells; oy <= radiusCells; oy++) {
+        for (let ox = -radiusCells; ox <= radiusCells; ox++) {
+          if (ox * ox + oy * oy > radiusCells * radiusCells) continue;
+          if (terrainSystem.isSolid(column + ox, row + oy)) {
+            return { x, y };
+          }
+        }
+      }
+    }
+    return { x: position.x + velocity.x * 2, y: Math.max(-TERRAIN_DEPTH, position.y + velocity.y * 2 - 20) };
+  }
+
+  function shotCameraFrame(position, velocity, fixedImpact = shotPredictedImpact, zoomOverride = null) {
+    // Frame the projectile's remaining arc, not just its current height above
+    // the landing point. The ballistic apex is known at launch, so the first
+    // camera frame already has enough room for the entire high-angle flight.
+    const impact = fixedImpact || predictTerrainImpact(position, velocity);
+    const futureApexY = velocity.y > 0
+      ? position.y + velocity.y * velocity.y / (2 * GRAVITY)
+      : position.y;
+    const minY = Math.min(position.y, impact.y);
+    const maxY = Math.max(position.y, impact.y, futureApexY);
+    const verticalSpan = Math.max(1.2, maxY - minY);
+    const horizontalSpan = Math.abs(position.x - impact.x);
+
+    // Reserve a margin around the full arc. As the projectile descends, the
+    // remaining bounds contract and the camera naturally zooms back in.
+    const verticalScale = canvasHeight * 0.62 / (verticalSpan + 2.5);
+    const horizontalScale = canvasWidth * 0.72 / Math.max(5, horizontalSpan + 3);
+    const desiredScale = Math.min(verticalScale, horizontalScale);
+    const calculatedZoom = Math.max(0.1, Math.min(1.25, desiredScale / baseCameraScale()));
+    const zoom = zoomOverride === null ? calculatedZoom : zoomOverride;
+    const scale = baseCameraScale() * zoom;
+
+    // Keep the predicted landing point in the lower portion of the frame and
+    // the ballistic apex near the top, while tracking the horizontal span.
+    const targetY = minY + canvasHeight * 0.22 / scale;
+    const lead = Math.sign(velocity.x) * Math.min(0.65, Math.abs(velocity.x) * 0.025);
+    return {
+      ...clampShotCamera({
+        x: (position.x + impact.x) * 0.5 + lead,
+        y: targetY
+      }, zoom),
+      zoom
+    };
+  }
+
   function render() {
+    if (panKeys.left || panKeys.right || panKeys.up || panKeys.down) {
+      const panSpeed = 8 / Math.max(0.4, cameraZoom);
+      cameraX += ((panKeys.right ? 1 : 0) - (panKeys.left ? 1 : 0)) * panSpeed / 60;
+      cameraY += ((panKeys.up ? 1 : 0) - (panKeys.down ? 1 : 0)) * panSpeed / 60;
+      cameraUserControlled = true;
+      cameraTransitionPhase = null;
+      cameraTargetX = cameraX;
+      cameraTargetY = cameraY;
+    }
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-    const scale = Math.min(canvasWidth / WORLD_WIDTH, canvasHeight / WORLD_HEIGHT);
-    const offsetX = (canvasWidth - WORLD_WIDTH * scale) / 2;
-    const livingHighest = characters.filter(c => !c.eliminated).reduce((max, c) => Math.max(max, c.body.getPosition().y), 0);
-    const rigHighest = characters.filter(c => c.rig).reduce((max, c) =>
-      Math.max(max, ...c.rig.pieces.map(piece => piece.body.getPosition().y)), 0);
-    const highest = Math.max(0, livingHighest, rigHighest, projectile ? projectile.getPosition().y : 0);
-    cameraY = Math.max(0, highest - 10.4);
+    if (projectile) {
+      const p = projectile.getPosition();
+      const velocity = projectile.getLinearVelocity();
+      const fullArcFrame = shotCameraFrame(p, velocity, shotPredictedImpact);
+      // Pull back quickly as the projectile climbs. A cubic ease-out gets
+      // most of the required zoom in early, before a fast shot can leave view.
+      const climb = Math.max(0, shotCameraApexY - shotCameraLaunchY);
+      const heightProgress = climb > 0.05
+        ? Math.max(0, Math.min(1, (p.y - shotCameraLaunchY) / climb))
+        : 1;
+      const zoomProgress = 1 - Math.pow(1 - heightProgress, 3);
+      const progressiveZoom = shotCameraStartZoom +
+        (fullArcFrame.zoom - shotCameraStartZoom) * zoomProgress;
+      cameraZoom += (progressiveZoom - cameraZoom) * 0.28;
+
+      // Zoom around the projectile, not the center of the canvas. Keep it
+      // slightly behind the direction of travel so the landing area remains
+      // visible ahead of it.
+      const scale = baseCameraScale() * cameraZoom;
+      const screenX = canvasWidth * (velocity.x >= 0 ? 0.42 : 0.58);
+      const screenY = canvasHeight * 0.36;
+      const anchoredCamera = clampShotCamera({
+        x: p.x + (canvasWidth * 0.5 - screenX) / scale,
+        y: p.y + (screenY - canvasHeight * 0.5) / scale
+      }, cameraZoom);
+      cameraX = anchoredCamera.x;
+      cameraY = anchoredCamera.y;
+      cameraTargetX = cameraX;
+      cameraTargetY = cameraY;
+      cameraTargetZoom = cameraZoom;
+      cameraTransitionPhase = "shot";
+    } else if (cameraTransitionPhase === "ragdoll" && shotRagdollFocus.length) {
+      const points = [];
+      for (const character of shotRagdollFocus) {
+        if (character.eliminated || !character.rig) continue;
+        for (const body of character.rig.bodies) points.push(body.getPosition());
+      }
+      if (points.length) {
+        const minX = Math.min(...points.map(point => point.x));
+        const maxX = Math.max(...points.map(point => point.x));
+        const minY = Math.min(...points.map(point => point.y));
+        const maxY = Math.max(...points.map(point => point.y));
+        const padding = 1.15;
+        const spanX = Math.max(2.8, maxX - minX + padding * 2);
+        const spanY = Math.max(2.8, maxY - minY + padding * 2);
+        const fitZoom = Math.max(0.38, Math.min(1.05,
+          Math.min(canvasWidth / (baseCameraScale() * spanX),
+                   canvasHeight / (baseCameraScale() * spanY)) * 0.78));
+        const target = clampShotCamera({
+          x: (minX + maxX) * 0.5,
+          y: (minY + maxY) * 0.5
+        }, fitZoom);
+        cameraZoom += (fitZoom - cameraZoom) * 0.10;
+        cameraX += (target.x - cameraX) * 0.18;
+        cameraY += (target.y - cameraY) * 0.18;
+        cameraTargetX = cameraX;
+        cameraTargetY = cameraY;
+        cameraTargetZoom = cameraZoom;
+      }
+    } else if (cameraTransitionPhase === "shot") {
+      cameraTransitionPhase = null;
+      cameraHoldUntil = performance.now() + 900;
+    } else if (!pendingTurnChange && !gameOver && !cameraUserControlled &&
+        !cameraTransitionPhase && performance.now() > cameraHoldUntil) {
+      const target = activeCameraTarget();
+      cameraTargetX = target.x; cameraTargetY = target.y; cameraTargetZoom = target.zoom;
+    }
+
+    if (cameraTransitionPhase === "turn" &&
+        cameraTransitionFrom && cameraTransitionOverview && cameraTransitionTarget) {
+      const elapsed = Math.max(0, performance.now() - cameraTransitionStarted);
+      const t = Math.min(1, elapsed / cameraTransitionDuration);
+      // Slow start and finish, with the mild zoom-out centered in the pan.
+      const eased = t * t * (3 - 2 * t);
+      const zoomPulse = Math.sin(Math.PI * t);
+      const desiredZoom = 1 - 0.1 * zoomPulse;
+      const target = {
+        x: cameraTransitionFrom.x + (cameraTransitionTarget.x - cameraTransitionFrom.x) * eased,
+        y: cameraTransitionFrom.y + (cameraTransitionTarget.y - cameraTransitionFrom.y) * eased
+      };
+      const bounded = clampCamera(target, desiredZoom);
+      cameraX = bounded.x;
+      cameraY = bounded.y;
+      cameraZoom = desiredZoom;
+      cameraTransitionPhase = t >= 1 ? null : "turn";
+      if (t >= 1) {
+        cameraX = cameraTargetX = cameraTransitionTarget.x;
+        cameraY = cameraTargetY = cameraTransitionTarget.y;
+        cameraZoom = cameraTargetZoom = 1;
+        cameraTransitionFrom = cameraTransitionOverview = cameraTransitionTarget = null;
+      }
+    } else if (!projectile && !cameraTransitionPhase) {
+      cameraX += (cameraTargetX - cameraX) * 0.045;
+      cameraY += (cameraTargetY - cameraY) * 0.045;
+      cameraZoom += (cameraTargetZoom - cameraZoom) * 0.045;
+    }
+    // During flight, preserve the shot camera's unbounded sky framing.
+    // The ordinary world clamp would otherwise pull it back down every frame.
+    const boundedCamera = projectile
+      ? clampShotCamera({ x: cameraX, y: cameraY }, cameraZoom)
+      : clampCamera({ x: cameraX, y: cameraY }, cameraZoom);
+    cameraX = boundedCamera.x;
+    cameraY = boundedCamera.y;
+    const scale = baseCameraScale() * cameraZoom;
+    const offsetX = canvasWidth * 0.5 - cameraX * scale;
     const sky = ctx.createLinearGradient(0, 0, 0, canvasHeight);
     sky.addColorStop(0, "#9fc7d6");
     sky.addColorStop(1, "#d8e5d9");
@@ -823,8 +1472,11 @@
     ctx.fill();
 
     drawTerrain(scale, offsetX);
-    drawAim(scale, offsetX);
+    drawExplosions(scale, offsetX);
+    hazards?.draw(ctx, (x, y) => worldToScreen(x, y, scale, offsetX), performance.now());
     characters.forEach(character => drawCharacter(character, scale, offsetX));
+    drawActiveMarker(scale, offsetX);
+    drawAim(scale, offsetX);
     drawProjectile(scale, offsetX);
     drawDamagePopups(scale, offsetX);
 
@@ -846,11 +1498,36 @@
     while (accumulator >= FIXED_STEP) {
       moveActive();
       updateCharacterRigs();
-      world.step(FIXED_STEP, 180, 60);
+      // Four physics substeps per 50 Hz game update improve terrain contact
+      // reliability during fast articulated impacts and crater-wall collisions.
+      for (let substep = 0; substep < 4; substep++) {
+        world.step(FIXED_STEP / 4, 90, 30);
+      }
       detectProjectileImpact();
-      if (pendingImpact) {
+      if (!projectile && !pendingImpact && !pendingMineBlast) {
+        pendingMineBlast = hazards?.triggerNearby(characters) || null;
+      }
+      if (pendingImpact || pendingMineBlast) {
         pendingImpact = false;
         explode();
+      }
+      for (const event of (!pendingTurnChange && !gameOver
+        ? hazards?.tickFire(activeCharacter(), turnNumber) : []) || []) {
+        const character = event.character;
+        if (character.eliminated) continue;
+        const damage = Math.min(character.health, event.damage);
+        character.health = Math.max(0, character.health - damage);
+        CombatRules.recordDamage(null, character, damage);
+        damagePopups.push({
+          x: character.body.getPosition().x,
+          y: character.body.getPosition().y + 0.9,
+          damage, direct: false, expires: performance.now() + 1100
+        });
+        if (character.health <= 0) {
+          character.eliminated = true;
+          CombatRules.recordElimination(null, character);
+          character.destroy();
+        }
       }
       checkBoundaries();
       updateRigStability();
@@ -869,8 +1546,6 @@
   function updatePullbackAim(event) {
     if (!pullbackPointer) return;
     const rect = canvas.getBoundingClientRect();
-    const scale = Math.min(canvasWidth / WORLD_WIDTH, canvasHeight / WORLD_HEIGHT);
-    const offsetX = (canvasWidth - WORLD_WIDTH * scale) / 2;
     if (!pullbackOrigin) return;
     const pointerX = event.clientX - rect.left;
     const pointerY = event.clientY - rect.top;
@@ -903,18 +1578,23 @@
   }
 
   function finishTurnChange() {
-    for (let offset = 1; offset <= characters.length; offset++) {
-      const nextIndex = (activeIndex + offset) % characters.length;
-      if (!characters[nextIndex].eliminated) {
-        activeIndex = nextIndex;
-        break;
-      }
+    const next = turnOrder.advance();
+    turnNumber++;
+    if (!next) {
+      gameOver = true;
+      const blueAlive = characters.some(c => !c.eliminated && c.team === 0);
+      const redAlive = characters.some(c => !c.eliminated && c.team === 1);
+      matchResult = blueAlive ? "Blue wins" : redAlive ? "Red wins" : "Draw";
+      statusEl.textContent = matchResult === "Draw" ? "Match draw" : matchResult + " team wins";
+    } else {
+      activeIndex = characters.indexOf(next);
     }
     pendingTurnChange = false;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
     activeCanActLastFrame = canAct(activeCharacter());
     restoreActiveAim();
+    frameActiveCharacter(true);
     updateHud();
   }
 
@@ -929,6 +1609,7 @@
     jumpQueued = false;
     activeAction = null;
     pendingTurnChange = true;
+    if (!shotRagdollFocus.length) cameraTransitionPhase = null;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
     statusEl.textContent = "Turn transition — waiting for the combatants to settle";
@@ -938,10 +1619,11 @@
   function updateTurnTransition() {
     if (pendingTurnChange) {
       turnTransitionElapsed += FIXED_STEP;
-      const allSlow = characters.every(character => {
+      const settling = turnSettleCharacters || characters;
+      const allSlow = settling.every(character => {
         if (character.eliminated) return true;
         if (character.mode === "active") {
-          return character.body.getLinearVelocity().length() < 1;
+          return character.body.getLinearVelocity().length() < 0.55;
         }
         const rig = character.rig;
         const averageSpeed = rig.bodies.reduce(
@@ -950,11 +1632,14 @@
         const averageSpin = rig.bodies.reduce(
           (sum, body) => sum + Math.abs(body.getAngularVelocity()), 0
         ) / rig.bodies.length;
-        return averageSpeed < 1 && averageSpin < 2.8;
+        return averageSpeed < 0.55 && averageSpin < 1.5;
       });
-      // A pile of knocked-down ragdolls should not hold the next player's
-      // turn hostage. Give impacts a brief settling window, then continue.
-      if (allSlow || turnTransitionElapsed >= 1.25) finishTurnChange();
+      // Give the impact a proper viewing window, then advance once the
+      // affected ragdolls have settled. The cap prevents a physics edge case
+      // from locking the match indefinitely.
+      if ((turnTransitionElapsed >= 1.8 && allSlow) || turnTransitionElapsed >= 8) {
+        finishTurnChange();
+      }
       return;
     }
 
@@ -1004,6 +1689,11 @@
     button.addEventListener("lostpointercapture", stop);
   }
 
+  hazardsButton.addEventListener("click", () => {
+    hazardsEnabled = !hazardsEnabled;
+    updateHud();
+    statusEl.textContent = "Hazards " + (hazardsEnabled ? "enabled" : "disabled") + " for the next game";
+  });
   document.getElementById("new-map").addEventListener("click", () => {
     seed = randomSeed();
     createWorld();
@@ -1018,6 +1708,27 @@
       : "Precision aiming — adjust angle and power, then fire";
   });
   canvas.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch") {
+      cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (cameraPointers.size >= 2) {
+        pullbackPointer = null;
+        pullbackOrigin = null;
+        pullbackDistance = 0;
+        const points = Array.from(cameraPointers.values());
+        const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
+        touchGesture = { midpoint, distance: Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y), x: cameraX, y: cameraY, zoom: cameraZoom };
+        canvas.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        return;
+      }
+    }
+    if (event.button === 1) {
+      cameraPanPointer = event.pointerId;
+      cameraPanLast = { x: event.clientX, y: event.clientY };
+      canvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
     if (aimMode !== "pullback" || projectile || activeAction === "move" || activeAction === "attack") return;
     const character = activeCharacter();
     if (!canAct(character)) return;
@@ -1030,11 +1741,59 @@
     updatePullbackAim(event);
   });
   canvas.addEventListener("pointermove", event => {
+    if (event.pointerType === "touch" && cameraPointers.has(event.pointerId)) {
+      cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touchGesture && cameraPointers.size >= 2) {
+        const points = Array.from(cameraPointers.values());
+        const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
+        const distance = Math.max(24, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
+        const rect = canvas.getBoundingClientRect();
+        const anchorX = midpoint.x - rect.left - canvasWidth * 0.5;
+        const anchorY = midpoint.y - rect.top - canvasHeight * 0.5;
+        const oldScale = baseCameraScale() * touchGesture.zoom;
+        const worldX = touchGesture.x + (touchGesture.midpoint.x - (rect.left + canvasWidth * 0.5)) / oldScale;
+        const worldY = touchGesture.y - (touchGesture.midpoint.y - (rect.top + canvasHeight * 0.5)) / oldScale;
+        cameraZoom = Math.max(0.4, Math.min(2.4, touchGesture.zoom * distance / touchGesture.distance));
+        cameraUserControlled = true;
+        cameraTransitionPhase = null;
+        const newScale = baseCameraScale() * cameraZoom;
+        cameraX = worldX - anchorX / newScale;
+        cameraY = worldY + anchorY / newScale;
+        cameraTargetX = cameraX; cameraTargetY = cameraY; cameraTargetZoom = cameraZoom;
+        event.preventDefault();
+        return;
+      }
+    }
+    if (cameraPanPointer === event.pointerId && cameraPanLast) {
+      const scale = baseCameraScale() * cameraZoom;
+      cameraUserControlled = true;
+      cameraTransitionPhase = null;
+      cameraX -= (event.clientX - cameraPanLast.x) / scale;
+      cameraY += (event.clientY - cameraPanLast.y) / scale;
+      cameraTargetX = cameraX; cameraTargetY = cameraY;
+      cameraPanLast = { x: event.clientX, y: event.clientY };
+      event.preventDefault();
+      return;
+    }
     if (pullbackPointer !== event.pointerId) return;
     event.preventDefault();
     updatePullbackAim(event);
   });
   const finishPullback = event => {
+    if (cameraPointers.has(event.pointerId)) {
+      const wasGesture = Boolean(touchGesture);
+      cameraPointers.delete(event.pointerId);
+      if (cameraPointers.size < 2) touchGesture = null;
+      if (wasGesture) {
+        event.preventDefault();
+        return;
+      }
+    }
+    if (cameraPanPointer === event.pointerId) {
+      cameraPanPointer = null; cameraPanLast = null;
+      event.preventDefault();
+      return;
+    }
     if (pullbackPointer !== event.pointerId) return;
     event.preventDefault();
     updatePullbackAim(event);
@@ -1045,6 +1804,9 @@
   };
   canvas.addEventListener("pointerup", finishPullback);
   canvas.addEventListener("pointercancel", event => {
+    cameraPointers.delete(event.pointerId);
+    if (cameraPointers.size < 2) touchGesture = null;
+    if (cameraPanPointer === event.pointerId) { cameraPanPointer = null; cameraPanLast = null; }
     if (pullbackPointer === event.pointerId) {
       pullbackPointer = null;
       pullbackOrigin = null;
@@ -1063,24 +1825,76 @@
   bindHoldButton("move-right", "right");
   bindHoldButton("jump", "jump");
 
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const pointerX = event.clientX - rect.left - canvasWidth * 0.5;
+    const pointerY = event.clientY - rect.top - canvasHeight * 0.5;
+    const oldScale = baseCameraScale() * cameraZoom;
+    const worldX = cameraX + pointerX / oldScale;
+    const worldY = cameraY - pointerY / oldScale;
+    cameraZoom = Math.max(0.4, Math.min(2.4, cameraZoom * Math.exp(-event.deltaY * 0.0015)));
+    cameraUserControlled = true;
+    cameraTransitionPhase = null;
+    const newScale = baseCameraScale() * cameraZoom;
+    cameraX = worldX - pointerX / newScale;
+    cameraY = worldY + pointerY / newScale;
+    cameraTargetX = cameraX; cameraTargetY = cameraY; cameraTargetZoom = cameraZoom;
+  }, { passive: false });
+
   window.addEventListener("keydown", event => {
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].includes(event.key)) event.preventDefault();
-    if (event.key.toLowerCase() === "a" || event.key === "ArrowLeft") held.left = true;
-    if (event.key.toLowerCase() === "d" || event.key === "ArrowRight") held.right = true;
-    if (!event.repeat && (event.key.toLowerCase() === "w" || event.key === "ArrowUp" || event.key === " ")) {
-      jumpQueued = true;
-      jumpBufferTime = 0.16;
+    if (event.key === "+" || event.key === "=") {
+      cameraZoom = Math.min(2.4, cameraZoom * 1.12);
+      cameraUserControlled = true;
+      cameraTransitionPhase = null;
+      cameraTargetZoom = cameraZoom;
+      event.preventDefault();
+      return;
     }
+    if (event.key === "-" || event.key === "_") {
+      cameraZoom = Math.max(0.4, cameraZoom / 1.12);
+      cameraUserControlled = true;
+      cameraTransitionPhase = null;
+      cameraTargetZoom = cameraZoom;
+      event.preventDefault();
+      return;
+    }
+    if (event.code === "Space") {
+      if (!event.repeat) {
+        jumpQueued = true;
+        jumpBufferTime = 0.16;
+      }
+      event.preventDefault();
+      return;
+    }
+    if (["ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) event.preventDefault();
+    if (event.key === "ArrowLeft") held.left = true;
+    if (event.key === "ArrowRight") held.right = true;
+    if (event.key.toLowerCase() === "a") panKeys.left = true;
+    if (event.key.toLowerCase() === "d") panKeys.right = true;
+    if (event.key.toLowerCase() === "w") panKeys.up = true;
+    if (event.key.toLowerCase() === "s") panKeys.down = true;
     if (event.key === "Enter") fire();
   });
   window.addEventListener("keyup", event => {
-    if (event.key.toLowerCase() === "a" || event.key === "ArrowLeft") held.left = false;
-    if (event.key.toLowerCase() === "d" || event.key === "ArrowRight") held.right = false;
-    if (event.key.toLowerCase() === "w" || event.key === "ArrowUp" || event.key === " ") jumpQueued = false;
+    if (event.code === "Space") { jumpQueued = false; return; }
+    if (event.key === "ArrowLeft") held.left = false;
+    if (event.key === "ArrowRight") held.right = false;
+    if (event.key.toLowerCase() === "a") panKeys.left = false;
+    if (event.key.toLowerCase() === "d") panKeys.right = false;
+    if (event.key.toLowerCase() === "w") panKeys.up = false;
+    if (event.key.toLowerCase() === "s") panKeys.down = false;
   });
   window.addEventListener("blur", () => {
     held = { left: false, right: false, jump: false };
     jumpQueued = false;
+    panKeys = { left: false, right: false, up: false, down: false };
+    cameraPanPointer = null;
+    cameraPanLast = null;
+    cameraPointers.clear();
+    touchGesture = null;
+    pullbackPointer = null;
+    pullbackOrigin = null;
     tapMoveDirection = 0;
     tapMoveRemaining = 0;
   });

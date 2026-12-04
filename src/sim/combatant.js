@@ -20,7 +20,8 @@
       team, number, collisionGroup,
       active: null, rig: null, body: null,
       mode: "active", grounded: false, stableTime: 0,
-      ragdollElapsed: 0, recoveryReason: null
+      ragdollElapsed: 0, recoveryReason: null, relocatedOnce: false,
+      getUpAnimation: null, gettingUp: false
     };
 
     function tagRagdoll(rig) {
@@ -36,9 +37,12 @@
       rig.settings = settingsForX(rig.hull.getPosition().x);
     }
 
-    function createActive(x) {
+    function createActive(x, surfaceReferenceY = null) {
+      const localHeightAt = Number.isFinite(surfaceReferenceY)
+        ? sampleX => heightAt(sampleX, surfaceReferenceY)
+        : heightAt;
       state.active = options.ActiveCharacter.create(Planck, world, {
-        x, heightAt, collisionGroup, team, number
+        x, heightAt: localHeightAt, collisionGroup, team, number
       });
       state.body = state.active.body;
       state.active.snapToGround(0);
@@ -72,15 +76,164 @@
       return center;
     }
 
+    function poseFromRig(rig) {
+      const joint = name => {
+        const point = rig.jointMap[name].getAnchorA();
+        return { x: point.x, y: point.y };
+      };
+      const head = rig.head.getPosition();
+      const headRadius = 0.135;
+      const headBottom = { x: head.x, y: head.y - headRadius };
+      const hipsLeft = joint("leftHip");
+      const hipsRight = joint("rightHip");
+      const hips = {
+        x: (hipsLeft.x + hipsRight.x) / 2,
+        y: (hipsLeft.y + hipsRight.y) / 2
+      };
+      const torsoTop = {
+        x: headBottom.x + (hips.x - headBottom.x) * 0.36,
+        y: headBottom.y + (hips.y - headBottom.y) * 0.36
+      };
+      const neckTop = {
+        x: headBottom.x + (torsoTop.x - headBottom.x) * 0.45,
+        y: headBottom.y + (torsoTop.y - headBottom.y) * 0.45
+      };
+      const leftHand = rig.byName["left-lower-arm"].body.getWorldPoint(Vec2(0, -0.17));
+      const rightHand = rig.byName["right-lower-arm"].body.getWorldPoint(Vec2(0, -0.17));
+      const leftFoot = rig.byName["left-foot"].body.getWorldPoint(Vec2(0.12, 0));
+      const rightFoot = rig.byName["right-foot"].body.getWorldPoint(Vec2(0.12, 0));
+      const highestPiece = Math.max(...rig.pieces.map(piece => {
+        const point = piece.body.getPosition();
+        return point.y + (piece.circle ? piece.halfWidth : piece.halfHeight);
+      }));
+      return {
+        head: { x: head.x, y: head.y }, headRadius, neckTop, torsoTop, hips,
+        leftElbow: joint("leftElbow"), rightElbow: joint("rightElbow"),
+        leftKnee: joint("leftKnee"), rightKnee: joint("rightKnee"),
+        leftHand: { x: leftHand.x, y: leftHand.y },
+        rightHand: { x: rightHand.x, y: rightHand.y },
+        leftFoot: { x: leftFoot.x, y: leftFoot.y },
+        rightFoot: { x: rightFoot.x, y: rightFoot.y },
+        healthBarY: highestPiece + 0.28
+      };
+    }
+
+    function interpolatePose(from, to, progress) {
+      const pose = {};
+      for (const key of Object.keys(to)) {
+        const start = from[key];
+        if (typeof to[key] === "number" && typeof start === "number") {
+          pose[key] = start + (to[key] - start) * progress;
+        } else if (to[key] && typeof to[key] === "object" &&
+            start && typeof start === "object") {
+          pose[key] = {
+            x: start.x + (to[key].x - start.x) * progress,
+            y: start.y + (to[key].y - start.y) * progress
+          };
+        } else {
+          // Some standing-pose aliases (such as both shoulders) share a
+          // point and are not separate landmarks in the physical ragdoll.
+          pose[key] = to[key];
+        }
+      }
+      return pose;
+    }
+
+    function rotatePoseAroundHips(pose, angle) {
+      if (!angle) return pose;
+      const pivot = pose.hips;
+      const cosine = Math.cos(angle);
+      const sine = Math.sin(angle);
+      const rotated = { ...pose };
+      for (const [key, value] of Object.entries(pose)) {
+        if (!value || typeof value !== "object" ||
+            typeof value.x !== "number" || typeof value.y !== "number") continue;
+        const x = value.x - pivot.x;
+        const y = value.y - pivot.y;
+        rotated[key] = {
+          x: pivot.x + x * cosine - y * sine,
+          y: pivot.y + x * sine + y * cosine
+        };
+      }
+      rotated.healthBarY = rotated.head.y + 0.23;
+      return rotated;
+    }
+
+    function relocateRigToTerrain(rig) {
+      const centerX = rig.hull.getPosition().x;
+      const maxX = (options.worldWidth || 24) - 0.35;
+      const minX = 0.35;
+      const originX = Math.max(minX, Math.min(maxX, centerX));
+      const candidates = [0];
+      for (let i = 1; i <= 60; i++) candidates.push(i * 0.15, -i * 0.15);
+      let targetX = null;
+      for (const offset of candidates) {
+        const x = originX + offset;
+        if (x < minX || x > maxX) continue;
+        if (Math.abs(terrainAngleAt(x)) > 50 * Math.PI / 180) continue;
+        if (isOccupied(x, state)) continue;
+        targetX = x;
+        break;
+      }
+      if (targetX === null) return false;
+
+      let lowestY = Infinity;
+      for (const piece of rig.pieces) {
+        const body = piece.body;
+        const position = body.getPosition();
+        const extentY = piece.circle
+          ? piece.halfWidth
+          : Math.abs(Math.sin(body.getAngle())) * piece.halfWidth +
+            Math.abs(Math.cos(body.getAngle())) * piece.halfHeight;
+        lowestY = Math.min(lowestY, position.y - extentY);
+      }
+      const delta = Vec2(
+        targetX - centerX,
+        heightAt(targetX, lowestY) + 0.35 - lowestY
+      );
+      // Translate every connected segment by the same amount. Joints and
+      // relative limb positions remain intact while the rig drops onto terrain.
+      for (const body of rig.bodies) {
+        const position = body.getPosition();
+        body.setTransform(Vec2(position.x + delta.x, position.y + delta.y), body.getAngle());
+        body.setLinearVelocity(Vec2(0, 0));
+        body.setAngularVelocity(0);
+        body.setAwake(true);
+      }
+      return true;
+    }
+
     function recover(forceRelocate = false) {
       if (!state.rig) return false;
       const rig = state.rig;
       const currentX = rig.hull.getPosition().x;
       const stable = CharacterRig.rigIsStable(rig);
+      const fromPose = poseFromRig(rig);
+      let lowestY = Infinity;
+      for (const piece of rig.pieces) {
+        const body = piece.body;
+        const position = body.getPosition();
+        const extentY = piece.circle
+          ? piece.halfWidth
+          : Math.abs(Math.sin(body.getAngle())) * piece.halfWidth +
+            Math.abs(Math.cos(body.getAngle())) * piece.halfHeight;
+        lowestY = Math.min(lowestY, position.y - extentY);
+      }
       const x = forceRelocate || !stable ? findStandableX(currentX) : currentX;
       for (const body of rig.bodies) world.destroyBody(body);
-      createActive(x);
+      // For ordinary get-ups, look for the floor below the fallen character.
+      // Forced recovery remains a deliberate relocation to the upper surface.
+      createActive(x, forceRelocate ? null : lowestY + 0.35);
+      state.getUpAnimation = {
+        from: fromPose,
+        to: { ...state.active.pose(), healthBarY: state.active.pose().head.y + 0.23 },
+        terrainAngle: terrainAngleAt(x),
+        elapsed: 0,
+        duration: 0.9
+      };
+      state.gettingUp = true;
       state.ragdollElapsed = 0;
+      state.relocatedOnce = false;
       state.recoveryReason = forceRelocate ? "timeout-relocation" : "natural";
       return true;
     }
@@ -102,6 +255,7 @@
         settings.stanceHalfWidth, settings.pelvisRatio, 0, 0, 0.6,
         settings.bendMode, settings.highSideBend, settings.lowSideBend, collisionGroup
       );
+      // rig.hit() switches the articulated body parts to solid terrain collision.
       const target = Vec2(sourcePosition.x, sourcePosition.y + 0.95);
       const original = rig.hull.getPosition();
       const offset = Vec2(target.x - original.x, target.y - original.y);
@@ -116,6 +270,7 @@
       state.body = rig.hull;
       state.mode = "ragdoll";
       state.ragdollElapsed = 0;
+      state.relocatedOnce = false;
       state.stableTime = 0;
       state.grounded = false;
       state.recoveryReason = null;
@@ -125,21 +280,40 @@
 
     function update(dt = 1 / 50, direction = null) {
       if (state.mode === "active") {
-        state.active.update(dt, direction);
+        state.active.update(dt, state.gettingUp ? 0 : direction);
         state.grounded = state.active.grounded();
+        if (state.getUpAnimation) {
+          const animation = state.getUpAnimation;
+          animation.elapsed += dt;
+          const t = Math.max(0, Math.min(1, animation.elapsed / animation.duration));
+          const eased = t * t * (3 - 2 * t);
+          if (t >= 1) {
+            state.getUpAnimation = null;
+            state.gettingUp = false;
+          }
+        }
         return;
       }
       state.ragdollElapsed += dt;
       const rig = state.rig;
-      const recovery = CharacterRig.updateRigRecovery(rig, dt, heightAt);
+      // Preserve the initial loose impact, then add damping as the whole
+      // assembly slows so small residual motion can settle instead of hunting.
+      // Keep the initial impact loose, then progressively absorb energy.
+      // Do not gate damping on current speed: a fast-flailing limb otherwise
+      // receives the least damping precisely when it needs the most.
+      const settleBlend = Math.max(0, Math.min(1, (state.ragdollElapsed - 0.35) / 1.35));
+      const linearDamping = 0.08 + 1.9 * settleBlend;
+      const angularDamping = 0.08 + 3.2 * settleBlend;
+      for (const body of rig.bodies) {
+        body.setLinearDamping(linearDamping);
+        body.setAngularDamping(angularDamping);
+      }
+      CharacterRig.updateRigRecovery(rig, dt, heightAt);
       if (rig.recovering) {
-        const settings = rig.settings;
-        CharacterRig.stanceController(
-          rig, heightAt, terrainAngleAt, recovery.stiffness,
-          3.5, 0.06, 1.5, settings.stepReach, settings.stepLookahead,
-          6, 6, settings.swingHeight, settings.swingDuration,
-          1, settings.hipHeightBlend, settings.upperBodyTorqueScale
-        );
+        // Physics owns impact and settling. Once every segment has rested on
+        // terrain, hand the captured pose to the deterministic get-up animation.
+        recover(false);
+        return;
       }
       if (rig.mode === "active" && CharacterRig.rigIsStable(rig)) {
         state.stableTime += dt;
@@ -147,7 +321,17 @@
       } else {
         state.stableTime = 0;
       }
-      if (state.ragdollElapsed >= maxRecoverySeconds) recover(true);
+      if (state.ragdollElapsed >= maxRecoverySeconds) {
+        const hasTerrainSupport = CharacterRig.hasRigGroundContact(rig);
+        if (!hasTerrainSupport && !state.relocatedOnce && relocateRigToTerrain(rig)) {
+          state.ragdollElapsed = 0;
+          state.relocatedOnce = true;
+          state.recoveryReason = "terrain-relocation";
+          state.stableTime = 0;
+        } else {
+          recover(true);
+        }
+      }
     }
 
     function destroy() {
@@ -172,8 +356,36 @@
         if (state.active) state.active.applyImpulse(impulse);
         else if (state.rig) state.rig.hull.applyLinearImpulse(impulse, state.rig.hull.getWorldCenter(), true);
       },
+      muzzlePosition(angle = 0) {
+        let shoulder;
+        if (state.active) return state.active.muzzlePosition(angle);
+        if (state.rig) {
+          const pose = poseFromRig(state.rig);
+          const hand = Math.cos(angle) >= 0
+            ? (pose.rightHand.x >= pose.leftHand.x ? pose.rightHand : pose.leftHand)
+            : (pose.rightHand.x <= pose.leftHand.x ? pose.rightHand : pose.leftHand);
+          const dx = Math.cos(angle), dy = Math.sin(angle);
+          return {
+            x: Math.max(0.05, Math.min((options.worldWidth || 24) - 0.05, hand.x + dx * 0.08)),
+            y: hand.y + dy * 0.08
+          };
+        }
+        const position = state.body?.getPosition() || Vec2(0, 0);
+        return { x: position.x, y: position.y + 0.72 };
+      },
       pose() {
-        return state.active ? state.active.pose() : null;
+        if (!state.active) return null;
+        const target = { ...state.active.pose(), healthBarY: state.active.pose().head.y + 0.23 };
+        if (!state.getUpAnimation) return target;
+        const animation = state.getUpAnimation;
+        const t = Math.max(0, Math.min(1, animation.elapsed / animation.duration));
+        const eased = t * t * (3 - 2 * t);
+        // Start the standing target aligned to the local slope, then smoothly
+        // blend back to the normal upright stance as the get-up completes.
+        const slopeAlignedTarget = rotatePoseAroundHips(
+          target, animation.terrainAngle * (1 - eased)
+        );
+        return interpolatePose(animation.from, slopeAlignedTarget, eased);
       }
     });
   }

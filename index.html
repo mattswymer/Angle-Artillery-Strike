@@ -9,9 +9,14 @@
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/planck@1.5.1/dist/planck.min.js"></script>
   <script src="src/terrain.js" defer></script>
+  <script src="src/sim/landscape-generator.js" defer></script>
   <script src="src/character-rig.js" defer></script>
   <script src="src/sim/active-character.js" defer></script>
   <script src="src/sim/combatant.js" defer></script>
+  <script src="src/sim/combat-rules.js" defer></script>
+  <script src="src/sim/team-turn-order.js" defer></script>
+  <script src="src/sim/draft.js" defer></script>
+  <script src="src/sim/environmental-hazards.js" defer></script>
   <script src="src/main.js" defer></script>
 </head>
 <body>
@@ -36,7 +41,7 @@
           <strong id="active-name">Blue 1</strong>
           <span id="seed-label" class="muted">Seed —</span>
         </div>
-        <button id="new-map" class="button button-secondary hud-new-game">New game</button>
+        <div class="hud-actions"><button id="hazards-toggle" class="button button-secondary" type="button" aria-pressed="true">Hazards: On</button><button id="new-map" class="button button-secondary hud-new-game">New game</button></div>
       </div>
     </section>
 
@@ -60,7 +65,7 @@
       </div>
       <button id="jump" class="button button-secondary hold-button touch-control jump-button" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6M5 19h14"/></svg></button>
     </section>
-    <footer class="footnote">Prototype damage values are provisional. Landscape now uses a fixed full-screen play surface. Articulated character physics and pullback aiming are experimental; map zoom/pan, AI, wind, and full match flow remain in development.</footer>
+    <footer class="footnote">Prototype damage values are provisional. Landscape now uses a fixed full-screen play surface. Articulated character physics and pullback aiming are experimental. Space jumps; arrows move; WASD pans; mouse wheel or +/- zooms; middle-mouse drag pans. On touch screens, two-finger drag pans and pinch zooms. AI, wind, and full match flow remain in development.</footer>
   </main>
 </body>
 </html>

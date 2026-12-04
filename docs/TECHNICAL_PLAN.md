@@ -20,13 +20,13 @@ Reference: https://piqnt.dev/planck.js/docs/
 
 ### Terrain geometry: destructible occupancy grid and contour chains
 
-The first surface-profile prototype has been replaced with a two-dimensional solid/empty occupancy grid. The current cell size is 0.05 world units. Explosions remove cells inside a circular blast region; the remaining solid cells are converted into closed boundary contours.
+The first surface-profile prototype has been replaced with a two-dimensional solid/empty occupancy grid. The current cell size is 0.05 world units. The current battlefield is 84 world units wide, with a 13.5-unit open upper region and a lower terrain boundary 7.5 units below the surface (2.5 times the original depth). Seeded terrain generation combines broad rolling forms, smaller ridges, local noise, mountain peaks, and basins. Three broader, irregular cave systems are carved into each generated map, connecting surface entrances to underground chambers. The renderer uses a repeating soil texture, exposed rock foundation, and a grassy surface lip. Explosions remove cells inside a circular blast region; the remaining solid cells are converted into closed boundary contours.
 
 Planck.js chain fixtures represent the resulting terrain boundaries. The outer terrain boundary is intentionally left open along the left, right, and deep bottom edges so those world exits remain lethal rather than becoming invisible walls. Internal contours represent cave walls, holes, and disconnected terrain sections. Detached sections remain static; they do not fall under gravity.
 
 This representation supports caves, tunnels, holes, and multiple disconnected regions without relying on polygon boolean operations or convex decomposition. It is a practical step toward Worms-style terrain destruction. Its tradeoffs are grid resolution, contour complexity, and the cost of rebuilding collision boundaries after an explosion. The current implementation rebuilds the terrain boundary after each blast; profile this on mobile before increasing resolution or blast frequency.
 
-Planck chain shapes are two-sided and support connected terrain contours. Their loops must not self-intersect, and very short adjacent edges should be avoided.
+The contour builder still produces closed loops for rendering and future geometry operations. Collision fixtures are rebuilt from the occupancy mask, so collision reliability depends on the merged rectangle decomposition rather than chain winding.
 
 References:
 - https://piqnt.com/planck.js/docs/shape/chain.html
@@ -37,7 +37,7 @@ References:
 Use Canvas 2D initially. Keep rendering as a view over simulation state:
 - World coordinates are independent of screen pixels.
 - Camera transform controls pan and zoom.
-- The camera may follow a ragdoll above the visible battlefield.
+- The camera frames the active combatant near the left or right fifth of the screen, smoothly zooms out and pans between turns, follows projectiles, and supports desktop middle-mouse drag or Space+left-drag to pan, and mouse-wheel zoom and touch two-finger pan/pinch.
 - World death checks use left, right, and bottom world boundaries only; there is no top boundary.
 - UI overlays remain in screen space.
 
@@ -45,7 +45,7 @@ Use Canvas 2D initially. Keep rendering as a view over simulation state:
 
 Start with browser-native HTML, CSS, and JavaScript modules. Pin CDN dependency versions while the prototype is dependency-light. Do not add a bundler, TypeScript, npm, or a framework until there is a concrete benefit. If browser module loading or dependency management becomes awkward, revisit the decision deliberately.
 
-## Prototype milestone 1: physics sandbox
+## Prototype milestone 1: physics sandbox — validated prototype
 
 Build a small playable sandbox with:
 - Landscape canvas and responsive scaling.
@@ -80,13 +80,15 @@ This milestone is a physics test, not a complete match. It does not include draf
 ## Subsequent milestones
 
 ### 2. Combat foundation
-Health, direct/splash damage, hit locations, friendly fire, elimination, kill credit, and weapon cooldowns.
+Health, direct/splash damage, hit locations, friendly fire, elimination, kill credit, and weapon cooldowns. Current provisional damage: direct head 50, body 40, legs 30; splash 29-to-1 across the blast radius. The active character's rendered head uses a swept-circle projectile test because its simplified movement collider has no separate head body.
 
 ### 3. Terrain and environmental systems
-Robust polygon terrain destruction, disconnected terrain persistence, material properties, explosive barrels, mines, and fire.
+The occupancy grid now assigns a shallow dirt cap and deeper rock foundation. Rock has lower friction and resists blast carving more strongly; collision fixtures and rendering preserve the material boundary. Explosive barrels spawn in validated positions away from starting combatants. Direct projectile hits and nearby blasts detonate them; barrel blasts chain-react, damage combatants, and carve terrain. Next: land mines and fire, plus broader terrain material tuning.
 
 ### 4. Match flow
 Four-character teams, draft, randomized fixed turn order, move-or-attack turns, timers, health settings, and local player modes.
+
+**In progress — draft foundation:** a standalone, deterministic-testable snake-draft engine now supports manual picks, CPU picks that favor underrepresented archetypes, random picks, and delegating all remaining picks to random selection. It enforces unique roster IDs, no duplicate picks, and four selections per team. The current physics sandbox still starts with eight temporary test combatants; the draft engine is not yet connected to a pre-game UI. The final 15-character roster and character-specific weapons remain later integration decisions.
 
 ### 5. Character roster and weapons
 Fifteen distinct characters, team-colored clothing, standard attacks, unique specials, and cooldown balancing.

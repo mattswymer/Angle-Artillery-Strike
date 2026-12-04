@@ -2,9 +2,13 @@
   "use strict";
 
   const key = (x, y) => x + "," + y;
+  const MATERIALS = Object.freeze([
+    Object.freeze({ name: "dirt", friction: 0.95, blastResistance: 1 }),
+    Object.freeze({ name: "rock", friction: 0.78, blastResistance: 1.8 })
+  ]);
 
   class TerrainSystem {
-    constructor(Planck, world, width, height, cellSize, originY, surfaceHeights) {
+    constructor(Planck, world, width, height, cellSize, originY, surfaceHeights, initialMask = null) {
       this.Planck = Planck;
       this.world = world;
       this.width = width;
@@ -15,12 +19,29 @@
       this.rows = Math.ceil(height / cellSize);
       this.surfaceHeights = surfaceHeights.slice();
       this.mask = new Uint8Array(this.columns * this.rows);
+      this.materialMask = new Uint8Array(this.columns * this.rows);
       this.body = null;
       this.loops = [];
-      this.createInitialTerrain();
+      this.materialRects = [];
+      this.soilTexture = this.createSoilTexture();
+      this.createInitialTerrain(initialMask);
     }
 
-    surfaceAt(x) {
+    surfaceAt(x, referenceY = null) {
+      if (Number.isFinite(referenceY)) {
+        const column = Math.max(0, Math.min(this.columns - 1,
+          Math.floor(x / this.cellSize)));
+        const startRow = Math.max(0, Math.min(this.rows - 1,
+          Math.floor((referenceY - this.originY) / this.cellSize)));
+        // Find the nearest exposed solid surface at or below the supplied
+        // height. This lets a character recover on a crater floor or cave
+        // floor instead of being placed on the roof/upper landscape profile.
+        for (let row = startRow; row >= 0; row--) {
+          if (this.isSolid(column, row) && !this.isSolid(column, row + 1)) {
+            return this.originY + (row + 1) * this.cellSize;
+          }
+        }
+      }
       const position = Math.max(0, Math.min(this.surfaceHeights.length - 1,
         x / this.width * (this.surfaceHeights.length - 1)));
       const left = Math.floor(position);
@@ -38,14 +59,110 @@
       return this.mask[this.index(x, y)] === 1;
     }
 
-    createInitialTerrain() {
+    createSoilTexture() {
+      if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
+      const tile = document.createElement("canvas");
+      tile.width = 96;
+      tile.height = 96;
+      const texture = tile.getContext("2d");
+      texture.fillStyle = "#76502f";
+      texture.fillRect(0, 0, 96, 96);
+      let state = 0x51f15e;
+      const random = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+      };
+      for (let i = 0; i < 210; i++) {
+        const x = random() * 96;
+        const y = random() * 96;
+        const radius = 0.7 + random() * 2.3;
+        texture.fillStyle = random() > 0.52 ? "rgba(38,24,15,0.24)" : "rgba(211,157,91,0.22)";
+        texture.beginPath();
+        texture.ellipse(x, y, radius * 1.5, radius, random() * Math.PI, 0, Math.PI * 2);
+        texture.fill();
+      }
+      return tile;
+    }
+
+    createInitialTerrain(initialMask = null) {
+      if (initialMask && initialMask.length === this.mask.length) {
+        this.mask.set(initialMask);
+        for (let y = 0; y < this.rows; y++) {
+          for (let x = 0; x < this.columns; x++) {
+            const index = this.index(x, y);
+            if (!this.mask[index]) continue;
+            const worldY = this.originY + (y + 0.5) * this.cellSize;
+            const surfaceY = this.surfaceAt((x + 0.5) * this.cellSize);
+            this.materialMask[index] = surfaceY - worldY > 0.85 ? 1 : 0;
+          }
+        }
+        return;
+      }
       for (let y = 0; y < this.rows; y++) {
         const worldY = this.originY + (y + 0.5) * this.cellSize;
         for (let x = 0; x < this.columns; x++) {
           const worldX = (x + 0.5) * this.cellSize;
-          if (worldY <= this.surfaceAt(worldX)) this.mask[this.index(x, y)] = 1;
+          const surfaceY = this.surfaceAt(worldX);
+          if (worldY <= surfaceY) {
+            const index = this.index(x, y);
+            this.mask[index] = 1;
+            // A shallow dirt cap sits above the denser rock foundation.
+            this.materialMask[index] = surfaceY - worldY > 0.85 ? 1 : 0;
+          }
         }
       }
+    }
+
+    carveCaveSystem(random, count = 7) {
+      const clearEllipse = (centerX, centerY, radiusX, radiusY) => {
+        const minX = Math.max(0, Math.floor((centerX - radiusX) / this.cellSize));
+        const maxX = Math.min(this.columns - 1, Math.ceil((centerX + radiusX) / this.cellSize));
+        const minY = Math.max(0, Math.floor((centerY - radiusY - this.originY) / this.cellSize));
+        const maxY = Math.min(this.rows - 1, Math.ceil((centerY + radiusY - this.originY) / this.cellSize));
+        for (let y = minY; y <= maxY; y++) {
+          const worldY = this.originY + (y + 0.5) * this.cellSize;
+          for (let x = minX; x <= maxX; x++) {
+            const worldX = (x + 0.5) * this.cellSize;
+            const dx = (worldX - centerX) / radiusX;
+            const dy = (worldY - centerY) / radiusY;
+            if (dx * dx + dy * dy <= 1) this.mask[this.index(x, y)] = 0;
+          }
+        }
+      };
+
+      for (let cave = 0; cave < count; cave++) {
+        const centerX = 7 + random() * (this.width - 14);
+        const surfaceY = this.surfaceAt(centerX);
+        const depth = 2.0 + random() * 5.2;
+        const chamberY = Math.max(this.originY + 5, surfaceY - depth);
+        const chamberRadiusX = 3.0 + random() * 3.2;
+        const chamberRadiusY = 1.6 + random() * 1.5;
+        clearEllipse(centerX, chamberY, chamberRadiusX, chamberRadiusY);
+        clearEllipse(centerX - chamberRadiusX * 0.42, chamberY + chamberRadiusY * 0.28,
+          chamberRadiusX * 0.56, chamberRadiusY * 0.72);
+        clearEllipse(centerX + chamberRadiusX * 0.38, chamberY - chamberRadiusY * 0.22,
+          chamberRadiusX * 0.62, chamberRadiusY * 0.78);
+
+        const direction = random() < 0.5 ? -1 : 1;
+        const entranceX = centerX + direction * (chamberRadiusX + 3.5 + random() * 5);
+        const startX = Math.max(1.5, Math.min(this.width - 1.5, entranceX));
+        const startY = this.surfaceAt(startX) - 0.18;
+        const steps = Math.max(12, Math.ceil(Math.abs(centerX - startX) / 0.12));
+        const tunnelRadius = 0.92 + random() * 0.34;
+
+        for (let step = 0; step <= steps; step++) {
+          const t = step / steps;
+          const x = startX + (centerX - startX) * t;
+          const eased = t * t * (3 - 2 * t);
+          const y = startY + (chamberY - startY) * eased;
+          clearEllipse(x, y, tunnelRadius, tunnelRadius * (0.82 + 0.18 * Math.sin(t * Math.PI)));
+        }
+      }
+    }
+
+    materialAt(x, y) {
+      if (!this.isSolid(x, y)) return null;
+      return MATERIALS[this.materialMask[this.index(x, y)]]?.name || "dirt";
     }
 
     addEdge(outgoing, edges, sx, sy, ex, ey, direction) {
@@ -138,47 +255,96 @@
       return P.Vec2(point[0] * this.cellSize, this.originY + point[1] * this.cellSize);
     }
 
+    refreshSurfaceProfile() {
+      const samples = this.surfaceHeights.length;
+      const refreshed = new Array(samples);
+      for (let sample = 0; sample < samples; sample++) {
+        const center = sample / (samples - 1) * (this.columns - 1);
+        const start = Math.max(0, Math.floor(center - 2));
+        const end = Math.min(this.columns - 1, Math.ceil(center + 2));
+        let total = 0, count = 0;
+        for (let x = start; x <= end; x++) {
+          let top = -1;
+          for (let y = this.rows - 1; y >= 0; y--) {
+            if (this.isSolid(x, y)) { top = y; break; }
+          }
+          total += top >= 0 ? this.originY + (top + 1) * this.cellSize : this.originY;
+          count++;
+        }
+        refreshed[sample] = total / Math.max(1, count);
+      }
+      const smoothed = refreshed.slice();
+      for (let pass = 0; pass < 2; pass++) {
+        const previous = smoothed.slice();
+        for (let i = 1; i < samples - 1; i++) {
+          smoothed[i] = previous[i - 1] * 0.16 + previous[i] * 0.68 + previous[i + 1] * 0.16;
+        }
+      }
+      this.surfaceHeights = smoothed;
+    }
+
     rebuildPhysics() {
+      this.refreshSurfaceProfile();
       if (this.body) this.world.destroyBody(this.body);
       this.body = this.world.createBody({ type: "static", userData: { kind: "terrain" } });
       this.loops = this.buildContours();
 
-      for (const loop of this.loops) {
-        const hasOpenBoundary = loop.some((point, index) =>
-          this.isWorldExitEdge(point, loop[(index + 1) % loop.length]));
-
-        if (!hasOpenBoundary) {
-          if (loop.length >= 3) {
-            this.body.createFixture({
-              shape: new this.Planck.Chain(loop.map(point => this.toWorld(point)), true),
-              friction: 0.95
-            });
+      // Build solid, two-sided rectangles from the voxel mask. One-sided
+      // contour chains can let fast articulated bodies slip through concave
+      // crater walls or graze a chain's back face after a lateral impact.
+      // Merge identical horizontal runs vertically to keep fixture counts low.
+      let active = new Map();
+      const completed = [];
+      for (let y = 0; y < this.rows; y++) {
+        const runs = [];
+        let runStart = -1;
+        let runMaterial = -1;
+        for (let x = 0; x <= this.columns; x++) {
+          const solid = x < this.columns && this.isSolid(x, y);
+          const material = solid ? this.materialMask[this.index(x, y)] : -1;
+          if (solid && (runStart < 0 || material !== runMaterial)) {
+            if (runStart >= 0) runs.push([runStart, x, runMaterial]);
+            runStart = x;
+            runMaterial = material;
           }
-          continue;
+          if (!solid && runStart >= 0) {
+            runs.push([runStart, x, runMaterial]);
+            runStart = -1;
+            runMaterial = -1;
+          }
         }
 
-        let segment = [];
-        const flush = () => {
-          if (segment.length >= 2) {
-            this.body.createFixture({
-              shape: new this.Planck.Chain(segment.map(point => this.toWorld(point))),
-              friction: 0.95
-            });
-          }
-          segment = [];
-        };
-
-        for (let i = 0; i < loop.length; i++) {
-          const start = loop[i];
-          const end = loop[(i + 1) % loop.length];
-          if (this.isWorldExitEdge(start, end)) {
-            flush();
+        const next = new Map();
+        for (const [x0, x1, material] of runs) {
+          const runKey = x0 + ":" + x1 + ":" + material;
+          const existing = active.get(runKey);
+          if (existing) {
+            existing.y1 = y + 1;
+            next.set(runKey, existing);
           } else {
-            if (!segment.length) segment.push(start);
-            segment.push(end);
+            next.set(runKey, { x0, x1, y0: y, y1: y + 1, material });
           }
         }
-        flush();
+        for (const [runKey, rectangle] of active) {
+          if (!next.has(runKey)) completed.push(rectangle);
+        }
+        active = next;
+      }
+      completed.push(...active.values());
+      this.materialRects = completed;
+
+      for (const rectangle of completed) {
+        const width = (rectangle.x1 - rectangle.x0) * this.cellSize;
+        const height = (rectangle.y1 - rectangle.y0) * this.cellSize;
+        const center = this.Planck.Vec2(
+          (rectangle.x0 + rectangle.x1) * 0.5 * this.cellSize,
+          this.originY + (rectangle.y0 + rectangle.y1) * 0.5 * this.cellSize
+        );
+        this.body.createFixture({
+          shape: new this.Planck.Box(width * 0.5, height * 0.5, center),
+          friction: MATERIALS[rectangle.material]?.friction ?? MATERIALS[0].friction,
+          restitution: 0
+        });
       }
     }
 
@@ -198,7 +364,9 @@
           const worldX = (x + 0.5) * this.cellSize;
           const dx = worldX - centerX;
           const dy = worldY - centerY;
-          if (dx * dx + dy * dy <= radiusSquared) {
+          const material = MATERIALS[this.materialMask[index]] || MATERIALS[0];
+          const effectiveRadius = radius / material.blastResistance;
+          if (dx * dx + dy * dy <= effectiveRadius * effectiveRadius) {
             this.mask[index] = 0;
             removed++;
           }
@@ -221,14 +389,50 @@
         }
         context.closePath();
       }
-      const gradient = context.createLinearGradient(0, 0, 0, context.canvas.clientHeight || context.canvas.height);
-      gradient.addColorStop(0, "#6e986a");
-      gradient.addColorStop(1, "#344e3d");
-      context.fillStyle = gradient;
+      const soilPattern = this.soilTexture && context.createPattern(this.soilTexture, "repeat");
+      context.fillStyle = soilPattern || "#76502f";
       context.fill("evenodd");
-      context.strokeStyle = "#31533e";
-      context.lineWidth = 2;
+      context.strokeStyle = "#382719";
+      context.lineWidth = 2.2;
       context.stroke();
+
+      // Expose the denser rock foundation while keeping the dirt cap visible.
+      context.fillStyle = "#69747a";
+      for (const rectangle of this.materialRects) {
+        if (rectangle.material !== 1) continue;
+        const topLeft = worldToScreen(
+          rectangle.x0 * this.cellSize,
+          this.originY + rectangle.y1 * this.cellSize
+        );
+        const bottomRight = worldToScreen(
+          rectangle.x1 * this.cellSize,
+          this.originY + rectangle.y0 * this.cellSize
+        );
+        context.fillRect(
+          topLeft.x, topLeft.y,
+          bottomRight.x - topLeft.x, bottomRight.y - topLeft.y
+        );
+      }
+
+      // Grass follows the current voxel surface, so craters erase the lip.
+      context.lineJoin = "round";
+      context.lineCap = "round";
+      for (let x = 0; x < this.columns; x++) {
+        let top = -1;
+        const surfaceY = this.surfaceAt((x + 0.5) * this.cellSize);
+        const startRow = Math.min(this.rows - 1,
+          Math.floor((surfaceY - this.originY) / this.cellSize));
+        for (let y = startRow; y >= 0; y--) {
+          if (this.isSolid(x, y)) { top = y; break; }
+        }
+        if (top < 0) continue;
+        const left = worldToScreen(x * this.cellSize, this.originY + (top + 1) * this.cellSize);
+        const right = worldToScreen((x + 1) * this.cellSize, this.originY + (top + 1) * this.cellSize);
+        context.strokeStyle = "#253b26"; context.lineWidth = 5.5;
+        context.beginPath(); context.moveTo(left.x, left.y); context.lineTo(right.x, right.y); context.stroke();
+        context.strokeStyle = "#77a84f"; context.lineWidth = 2.7;
+        context.beginPath(); context.moveTo(left.x, left.y - 0.8); context.lineTo(right.x, right.y - 0.8); context.stroke();
+      }
     }
   }
 
