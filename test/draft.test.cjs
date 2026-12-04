@@ -81,5 +81,6 @@ test("CPU, random, and finish-random paths complete without duplicate characters
 
 test("invalid roster definitions are rejected", () => {
   assert.throws(() => Draft.create({ roster: roster.slice(0, 7) }), /enough roster entries/);
-  assert.throws(() => Draft.create({ roster: [{ id: "same" }, { id: "same" }] }), /unique/);
+  const duplicateRoster = Array.from({ length: 8 }, (_, index) => ({ id: index === 0 ? "same" : index === 1 ? "same" : "fighter-" + index }));
+  assert.throws(() => Draft.create({ roster: duplicateRoster }), /unique/);
 });
