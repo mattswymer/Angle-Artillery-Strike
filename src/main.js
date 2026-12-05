@@ -1654,7 +1654,8 @@
       // Give the impact a proper viewing window, then advance once the
       // affected ragdolls have settled. The cap prevents a physics edge case
       // from locking the match indefinitely.
-      if ((turnTransitionElapsed >= 1.8 && allSlow) || turnTransitionElapsed >= 8) {
+      const minimumSettleTime = turnSettleCharacters && turnSettleCharacters.length === 0 ? 0.15 : 1.8;
+      if ((turnTransitionElapsed >= minimumSettleTime && allSlow) || turnTransitionElapsed >= 8) {
         finishTurnChange();
       }
       return;
