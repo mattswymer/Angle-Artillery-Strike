@@ -1991,6 +1991,7 @@
   setAimLabels();
   updateAimModeLabel();
   seed = randomSeed();
+  createWorld();
   openDraft();
   requestAnimationFrame(frame);
 })();
