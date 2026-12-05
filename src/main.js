@@ -584,7 +584,7 @@
     impactPoint = null;
     projectileHit = null;
     pendingImpact = false;
-    statusEl.textContent = "Projectile in flight — wait for impact, then end turn";
+    statusEl.textContent = "Projectile in flight — turn advances after impact";
     fireButton.disabled = true;
   }
 
@@ -633,6 +633,7 @@
 
   function explode() {
     if (!projectile && !pendingMineBlast) return;
+    const wasShot = Boolean(projectile);
     const mineBlast = pendingMineBlast;
     pendingMineBlast = null;
     const currentPosition = projectile?.getPosition();
@@ -754,12 +755,16 @@
     updateHud();
 
     shotRagdollFocus = [...ragdollFocus].filter(character => !character.eliminated);
-    if (shotRagdollFocus.length && !gameOver) {
-      turnSettleCharacters = shotRagdollFocus.slice();
+    if (wasShot && !gameOver) {
+      turnSettleCharacters = shotRagdollFocus.length ? shotRagdollFocus.slice() : [];
       changeTurn();
-      cameraTransitionPhase = "ragdoll";
-      cameraHoldUntil = Number.POSITIVE_INFINITY;
-      statusEl.textContent = "Impact — following the ragdoll until it settles";
+      if (shotRagdollFocus.length) {
+        cameraTransitionPhase = "ragdoll";
+        cameraHoldUntil = Number.POSITIVE_INFINITY;
+        statusEl.textContent = "Impact — following the ragdoll until it settles";
+      } else {
+        statusEl.textContent = "Shot resolved — advancing turn";
+      }
     } else {
       shotRagdollFocus = [];
       turnSettleCharacters = null;
@@ -1740,7 +1745,8 @@
   function openDraft() {
     if (!Draft || !CharacterRoster) {
       const screen = document.getElementById("draft-screen");
-      if (screen) screen.hidden = true;
+      const heading = screen?.querySelector(".draft-heading");
+      if (heading) heading.insertAdjacentHTML("beforeend", "<p class=\"draft-error\">Match setup could not load. Reload the page to try again.</p>");
       return;
     }
     draft = Draft.create({ roster: CharacterRoster, picksPerTeam: 4, firstTeam: 0 });
@@ -1793,6 +1799,7 @@
       ? "Pullback aiming — drag away from your combatant and release to fire"
       : "Precision aiming — adjust angle and power, then fire";
   });
+  canvas.addEventListener("contextmenu", event => event.preventDefault());
   canvas.addEventListener("pointerdown", event => {
     if (event.pointerType === "touch") {
       cameraPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1808,7 +1815,7 @@
         return;
       }
     }
-    if (event.button === 1) {
+    if (event.button === 1 || event.button === 2) {
       cameraPanPointer = event.pointerId;
       cameraPanLast = { x: event.clientX, y: event.clientY };
       canvas.setPointerCapture(event.pointerId);
