@@ -88,7 +88,7 @@ The occupancy grid now assigns a shallow dirt cap and deeper rock foundation. Ro
 ### 4. Match flow
 Four-character teams, draft, randomized fixed turn order, move-or-attack turns, timers, health settings, and local player modes.
 
-**In progress — draft foundation:** a standalone, deterministic-testable snake-draft engine now supports manual picks, CPU picks that favor underrepresented archetypes, random picks, and delegating all remaining picks to random selection. It enforces unique roster IDs, no duplicate picks, and four selections per team. The current physics sandbox still starts with eight temporary test combatants; the draft engine is not yet connected to a pre-game UI. The final 15-character roster and character-specific weapons remain later integration decisions.
+**In progress — match setup and draft:** a standalone snake-draft engine now supports manual picks, CPU picks that favor underrepresented archetypes, random picks, and random completion. A 15-character starter roster is defined and the pre-game screen assigns four unique characters to each team. Drafted character identity and role are passed into the existing physics simulation. Character-specific weapon behavior, final roster balancing, AI combat turns, and richer team-mode settings remain future work.
 
 ### 5. Character roster and weapons
 Fifteen distinct characters, team-colored clothing, standard attacks, unique specials, and cooldown balancing.
