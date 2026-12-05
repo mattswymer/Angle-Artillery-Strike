@@ -1744,13 +1744,7 @@
   }
 
   function openDraft() {
-    if (!Draft || !CharacterRoster) {
-      const screen = document.getElementById("draft-screen");
-      if (screen && "hidden" in screen) {
-        statusEl.textContent = "Match setup could not load — reload the page to try again";
-        return;
-      }
-    }
+    if (!Draft || !CharacterRoster) return;
     draft = Draft.create({ roster: CharacterRoster, picksPerTeam: 4, firstTeam: 0 });
     draftedTeams = null;
     document.getElementById("draft-screen").hidden = false;
