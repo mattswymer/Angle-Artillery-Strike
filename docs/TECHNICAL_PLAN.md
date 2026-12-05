@@ -93,6 +93,8 @@ Four-character teams, draft, randomized fixed turn order, move-or-attack turns, 
 ### 5. Character roster and weapons
 Fifteen distinct characters, team-colored clothing, standard attacks, unique specials, and cooldown balancing.
 
+**In progress — weapon-system foundation:** all 15 roster specials now have explicit behavior identifiers and a shared per-character cooldown state. The cooldown contract is special, normal, normal, special; normal attacks do not consume a special, and cooldowns are tracked independently per character. The next implementation slice connects these behaviors to projectile/terrain/combat simulation and adds the in-match attack controls. Behavior identifiers are scaffolding, not claims that all 15 special effects are implemented yet.
+
 ### 6. AI
 Difficulty tiers, personalities, imperfect information, movement decisions, tactical terrain destruction, and AI takeover of a human turn.
 
