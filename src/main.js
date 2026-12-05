@@ -1738,6 +1738,11 @@
   }
 
   function openDraft() {
+    if (!Draft || !CharacterRoster) {
+      const screen = document.getElementById("draft-screen");
+      if (screen) screen.hidden = true;
+      return;
+    }
     draft = Draft.create({ roster: CharacterRoster, picksPerTeam: 4, firstTeam: 0 });
     draftedTeams = null;
     document.getElementById("draft-screen").hidden = false;
