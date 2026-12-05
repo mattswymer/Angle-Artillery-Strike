@@ -441,3 +441,8 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
   .draft-settings { flex-wrap: wrap; }
   .draft-settings span { width: 100%; margin-left: 0; }
 }
+
+/* Desktop camera drag affordance. */
+#game { cursor: grab; }
+#game:active { cursor: grabbing; }
+.draft-error { margin: 12px 0 0; color: #ff9b8f; font-size: 13px; }
