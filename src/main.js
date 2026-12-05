@@ -1745,9 +1745,7 @@
 
   function openDraft() {
     if (!Draft || !CharacterRoster) {
-      const screen = document.getElementById("draft-screen");
-      const heading = screen?.querySelector(".draft-heading");
-      if (heading) heading.insertAdjacentHTML("beforeend", "<p class=\"draft-error\">Match setup could not load. Reload the page to try again.</p>");
+      statusEl.textContent = "Match setup could not load — reload the page to try again";
       return;
     }
     draft = Draft.create({ roster: CharacterRoster, picksPerTeam: 4, firstTeam: 0 });
