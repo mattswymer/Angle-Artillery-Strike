@@ -440,6 +440,7 @@
     hazardsButton?.setAttribute?.("aria-pressed", String(hazardsEnabled));
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
+    endTurnButton.disabled = !canAct(active) || activeAction !== "move" || Boolean(projectile) || pendingTurnChange;
   }
 
   function evaluateMatchOutcome() {
@@ -755,7 +756,7 @@
     updateHud();
 
     shotRagdollFocus = [...ragdollFocus].filter(character => !character.eliminated);
-    if (wasShot && !gameOver) {
+    if ((wasShot || shotRagdollFocus.length) && !gameOver) {
       turnSettleCharacters = shotRagdollFocus.length ? shotRagdollFocus.slice() : [];
       changeTurn();
       if (shotRagdollFocus.length) {
