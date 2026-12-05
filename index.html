@@ -16,11 +16,26 @@
   <script src="src/sim/combat-rules.js" defer></script>
   <script src="src/sim/team-turn-order.js" defer></script>
   <script src="src/sim/draft.js" defer></script>
+  <script src="src/sim/roster.js" defer></script>
   <script src="src/sim/environmental-hazards.js" defer></script>
   <script src="src/main.js" defer></script>
 </head>
 <body>
   <main class="app-shell">
+    <section id="draft-screen" class="draft-screen" aria-label="Match setup">
+      <div class="draft-panel">
+        <div class="draft-heading"><p class="eyebrow">ANGLE ARTILLERY STRIKE</p><h1>Build your teams</h1><p>Choose four characters for each side. No duplicates.</p></div>
+        <div class="draft-settings"><label for="game-mode">Game mode</label><select id="game-mode"><option value="cpu">Player vs CPU</option><option value="local">Local 2-player</option></select><span id="draft-progress">0/4 Blue · 0/4 Red</span></div>
+        <div id="draft-turn" class="draft-turn">Blue team · Pick 1 of 8</div>
+        <div class="draft-teams">
+          <section class="draft-team blue-team"><h2>Blue team</h2><ol id="blue-roster"><li class="empty-pick">No picks yet</li></ol></section>
+          <section class="draft-team red-team"><h2>Red team</h2><ol id="red-roster"><li class="empty-pick">No picks yet</li></ol></section>
+        </div>
+        <div class="draft-pool-heading"><h2>Available characters</h2><span>Pick the highlighted team\u2019s next character</span></div>
+        <div id="draft-pool" class="draft-pool"></div>
+        <div class="draft-actions"><button id="draft-cpu-pick" class="button button-secondary">CPU pick</button><button id="draft-random-pick" class="button button-secondary">Random pick</button><button id="draft-finish-random" class="button button-secondary">Finish remaining randomly</button><button id="draft-start" class="button button-primary" disabled>Start match</button></div>
+      </div>
+    </section>
     <header class="topbar">
       <div>
         <p class="eyebrow">ANGLE ARTILLERY STRIKE</p>
