@@ -28,6 +28,8 @@
   const Combatant = window.Combatant;
   const CombatRules = window.CombatRules;
   const TeamTurnOrder = window.TeamTurnOrder;
+  const Draft = window.Draft;
+  const CharacterRoster = window.CharacterRoster;
   const EnvironmentalHazards = window.EnvironmentalHazards;
   const WORLD_WIDTH = 84;
   const WORLD_HEIGHT = 13.5;
@@ -44,6 +46,9 @@
   let hazardsEnabled = true;
   let terrainHeights = [];
   let characters = [];
+  let draftedTeams = null;
+  let draft = null;
+  let gameMode = "cpu";
   let damagePopups = [];
   let explosionEffects = [];
   let activeIndex = 0;
@@ -220,7 +225,7 @@
     return shuffle(positions, random);
   }
 
-  function makeCharacter(team, number, x) {
+  function makeCharacter(team, number, x, definition = null) {
     const collisionGroup = -((team * 4) + number);
     const actor = Combatant.create(P, world, CharacterRig, {
       ActiveCharacter, x, heightAt, terrainAngleAt,
@@ -234,6 +239,10 @@
       color: COLORS[team], eliminated: false,
       health: 100, maxHealth: 100,
       damageDealt: 0, eliminations: 0,
+      characterId: definition?.id || `test-${team}-${number}`,
+      displayName: definition?.name || `${team === 0 ? "Blue" : "Red"} ${number}`,
+      archetype: definition?.archetype || "generalist",
+      role: definition?.role || "Test combatant",
       aimAngle: team === 0 ? 0 : 180, aimPower: 100
     });
     return actor;
@@ -277,7 +286,7 @@
       (activeAction === "move" || character.stableTime >= 0.08));
   }
 
-  function createWorld() {
+  function createWorld(teams = draftedTeams) {
     turnNumber = 0;
     world = new P.World({ gravity: V(0, -GRAVITY) });
     world.setAllowSleeping(true);
@@ -306,8 +315,10 @@
 
     const bluePositions = randomTeamPositions(random, 1.5, WORLD_WIDTH * 0.47, 4);
     const redPositions = randomTeamPositions(random, WORLD_WIDTH * 0.53, WORLD_WIDTH - 1.5, 4);
-    const blueTeam = bluePositions.map((x, index) => makeCharacter(0, index + 1, x));
-    const redTeam = redPositions.map((x, index) => makeCharacter(1, index + 1, x));
+    const blueDefinitions = teams?.[0] || Array.from({ length: 4 }, (_, index) => ({ id: `blue-${index + 1}`, name: `Blue ${index + 1}` }));
+    const redDefinitions = teams?.[1] || Array.from({ length: 4 }, (_, index) => ({ id: `red-${index + 1}`, name: `Red ${index + 1}` }));
+    const blueTeam = bluePositions.map((x, index) => makeCharacter(0, index + 1, x, blueDefinitions[index]));
+    const redTeam = redPositions.map((x, index) => makeCharacter(1, index + 1, x, redDefinitions[index]));
     const firstTeam = random() < 0.5 ? 0 : 1;
     const firstOrder = shuffle(firstTeam === 0 ? blueTeam : redTeam, random);
     const secondOrder = shuffle(firstTeam === 0 ? redTeam : blueTeam, random);
@@ -422,7 +433,7 @@
     const active = activeCharacter();
     activeNameEl.textContent = gameOver
       ? matchResult
-      : active ? (active.team === 0 ? "BLUE" : "RED") + " " + active.number + " — YOUR TURN" : "—";
+      : active ? active.displayName.toUpperCase() + " — YOUR TURN" : "—";
     activeNameEl.style.color = active ? (active.team === 0 ? "#76baff" : "#ff8982") : "#edf2f5";
     seedLabel.textContent = "Seed " + seed;
     hazardsButton.textContent = "Hazards: " + (hazardsEnabled ? "On" : "Off");
@@ -1689,15 +1700,85 @@
     button.addEventListener("lostpointercapture", stop);
   }
 
+  function renderDraft() {
+    const state = draft.getState();
+    const currentTeam = state.currentTeam;
+    const teamName = currentTeam === 0 ? "Blue" : "Red";
+    document.getElementById("draft-turn").textContent = state.complete
+      ? "Draft complete — ready to battle"
+      : `${teamName} team · Pick ${state.pickNumber} of ${state.totalPicks}`;
+    document.getElementById("draft-progress").textContent = `${state.teams[0].length}/4 Blue · ${state.teams[1].length}/4 Red`;
+    for (const team of [0, 1]) {
+      const list = document.getElementById(team === 0 ? "blue-roster" : "red-roster");
+      list.innerHTML = state.teams[team].map((character, index) =>
+        `<li><strong>${index + 1}. ${character.name}</strong><span>${character.role}</span></li>`
+      ).join("") || "<li class=\"empty-pick\">No picks yet</li>";
+    }
+    const pool = document.getElementById("draft-pool");
+    pool.innerHTML = state.available.map(character =>
+      `<button class=\"draft-character\" type=\"button\" data-character-id=\"${character.id}\"><strong>${character.name}</strong><span>${character.role}</span><small>${character.special}</small></button>`
+    ).join("");
+    pool.querySelectorAll("button").forEach(button => button.addEventListener("click", () => {
+      if (gameMode === "cpu" && draft.currentTeam === 1) return;
+      draft.pick(button.dataset.characterId);
+      advanceCpuPicks();
+    }));
+    document.getElementById("draft-cpu-pick").disabled = state.complete || (gameMode === "cpu" && currentTeam === 1);
+    document.getElementById("draft-random-pick").disabled = state.complete;
+    document.getElementById("draft-finish-random").disabled = state.complete;
+    document.getElementById("draft-start").disabled = !state.complete;
+    document.getElementById("draft-cpu-pick").textContent = gameMode === "cpu" ? "CPU pick" : "Auto pick";
+  }
+
+  function advanceCpuPicks() {
+    if (gameMode === "cpu") {
+      while (!draft.complete && draft.currentTeam === 1) draft.pickCpu();
+    }
+    renderDraft();
+  }
+
+  function openDraft() {
+    draft = Draft.create({ roster: CharacterRoster, picksPerTeam: 4, firstTeam: 0 });
+    draftedTeams = null;
+    document.getElementById("draft-screen").hidden = false;
+    renderDraft();
+  }
+
+  function startDraftedMatch() {
+    const state = draft.getState();
+    if (!state.complete) return;
+    draftedTeams = state.teams;
+    seed = randomSeed();
+    document.getElementById("draft-screen").hidden = true;
+    createWorld(draftedTeams);
+  }
+
+  document.getElementById("game-mode").addEventListener("change", event => {
+    gameMode = event.target.value;
+    openDraft();
+  });
+  document.getElementById("draft-cpu-pick").addEventListener("click", () => {
+    if (draft.complete) return;
+    draft.pickCpu();
+    advanceCpuPicks();
+  });
+  document.getElementById("draft-random-pick").addEventListener("click", () => {
+    if (draft.complete) return;
+    draft.pickRandom();
+    advanceCpuPicks();
+  });
+  document.getElementById("draft-finish-random").addEventListener("click", () => {
+    draft.finishRandom();
+    renderDraft();
+  });
+  document.getElementById("draft-start").addEventListener("click", startDraftedMatch);
+
   hazardsButton.addEventListener("click", () => {
     hazardsEnabled = !hazardsEnabled;
     updateHud();
     statusEl.textContent = "Hazards " + (hazardsEnabled ? "enabled" : "disabled") + " for the next game";
   });
-  document.getElementById("new-map").addEventListener("click", () => {
-    seed = randomSeed();
-    createWorld();
-  });
+  document.getElementById("new-map").addEventListener("click", openDraft);
   fireButton.addEventListener("click", fire);
   endTurnButton.addEventListener("click", changeTurn);
   aimModeButton.addEventListener("click", () => {
@@ -1910,6 +1991,6 @@
   setAimLabels();
   updateAimModeLabel();
   seed = randomSeed();
-  createWorld();
+  openDraft();
   requestAnimationFrame(frame);
 })();
