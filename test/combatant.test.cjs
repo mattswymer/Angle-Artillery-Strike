@@ -25,7 +25,7 @@ function seeded(seed) {
   };
 }
 
-function makeActor(seed = 1) {
+function makeActor(seed = 1, options = {}) {
   const random = seeded(seed);
   const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
   const ground = world.createBody({ userData: { kind: "terrain" } });
@@ -42,7 +42,7 @@ function makeActor(seed = 1) {
     settingsForX,
     collisionGroup: -1,
     team: 0, number: 1, worldWidth: 16,
-    isOccupied: () => false
+    isOccupied: options.isOccupied || (() => false)
   });
   return { world, actor, random };
 }
@@ -75,7 +75,48 @@ test("hit hands the active collider to the articulated ragdoll and preserves mom
   assert.ok(actor.rig.hull.getLinearVelocity().y > 0);
 });
 
-test("ragdoll timeout relocates a stuck character and restores one active body", () => {
+test("ragdoll body and physical limbs remain supported by the terrain", () => {
+  const { world, actor } = makeActor(17);
+  actor.enterRagdoll(Planck.Vec2(0, 0));
+  const rig = actor.rig;
+  assert.ok(rig, "hit did not create the articulated ragdoll");
+  // Exercise raw rigid-body collision without allowing the recovery state
+  // machine to replace the ragdoll while this contact test is running.
+  for (let i = 0; i < 75; i++) world.step(1 / 50, 180, 60);
+  assert.ok(rig.hull.getPosition().y > 0.15,
+    "ragdoll torso passed through the terrain");
+  for (const piece of rig.pieces) {
+    for (let fixture = piece.body.getFixtureList(); fixture; fixture = fixture.getNext()) {
+      assert.equal(
+        fixture.isSensor(),
+        false,
+        piece.name + " must have solid terrain collision during ragdoll"
+      );
+    }
+  }
+  assert.equal(rig.hull.getFixtureList().isSensor(), false,
+    "torso must retain physical terrain collision");
+  assert.ok(rig.bodies.some(body => CharacterRig.isGroundContact(body)),
+    "no articulated ragdoll segment has physical terrain support contact");
+});
+
+test("a terrain-settled ragdoll transitions directly into the get-up animation", () => {
+  const { world, actor } = makeActor(19);
+  actor.enterRagdoll(Planck.Vec2(0, 0));
+  for (let i = 0; i < 500 && !actor.gettingUp; i++) {
+    actor.update(1 / 50, null);
+    world.step(1 / 50, 180, 60);
+  }
+  assert.equal(actor.mode, "active");
+  assert.equal(actor.gettingUp, true,
+    "settled physical ragdoll should hand off to the visible get-up animation");
+  assert.equal(actor.recoveryReason, "natural");
+  assert.equal(countDynamicBodies(world), 1);
+  assert.equal(countJoints(world), 0);
+  actor.destroy();
+});
+
+test("an impulsed ragdoll eventually restores one active body with a get-up transition", () => {
   const { world, actor } = makeActor(22);
   actor.enterRagdoll(Planck.Vec2(7, 9));
   for (let i = 0; i < 301 && actor.mode === "ragdoll"; i++) {
@@ -83,13 +124,47 @@ test("ragdoll timeout relocates a stuck character and restores one active body",
     world.step(1 / 50, 180, 60);
   }
   assert.equal(actor.mode, "active");
-  assert.equal(actor.recoveryReason, "timeout-relocation");
+  assert.ok(["natural", "timeout-relocation"].includes(actor.recoveryReason));
+  assert.equal(actor.gettingUp, true, "ragdoll recovery should begin a visible get-up transition");
+  const startPose = actor.pose();
+  assert.ok(startPose && startPose.head && startPose.leftHand && startPose.rightFoot,
+    "get-up transition should expose a complete connected stickman pose");
   assert.equal(countDynamicBodies(world), 1);
   assert.equal(countJoints(world), 0);
   actor.update(1 / 50, 0);
   world.step(1 / 50, 8, 3);
   actor.update(1 / 50, 0);
   assert.equal(actor.active.grounded(), true);
+  for (let i = 0; i < 60; i++) actor.update(1 / 50, 0);
+  assert.equal(actor.gettingUp, false, "get-up animation should finish and return to normal control");
+  assert.equal(actor.pose().headRadius, 0.135);
+});
+
+test("an unsupported ragdoll is moved as one connected rig onto unoccupied terrain", () => {
+  const { world, actor } = makeActor(29, { isOccupied: x => x > 8 });
+  actor.enterRagdoll(Planck.Vec2(0, 0));
+  const rig = actor.rig;
+  for (const body of rig.bodies) {
+    const position = body.getPosition();
+    body.setTransform(Planck.Vec2(position.x + 10, position.y + 2), body.getAngle());
+  }
+  const relativeHeadX = rig.head.getPosition().x - rig.hull.getPosition().x;
+  const relativeHeadY = rig.head.getPosition().y - rig.hull.getPosition().y;
+  for (let i = 0; i < 301 && actor.recoveryReason !== "terrain-relocation"; i++) {
+    actor.update(1 / 50, null);
+    world.step(1 / 50, 180, 60);
+  }
+  assert.equal(actor.mode, "ragdoll", "the rig should remain physical while it drops onto terrain");
+  assert.equal(actor.recoveryReason, "terrain-relocation");
+  assert.ok(actor.rig.hull.getPosition().x < 8,
+    "unsupported rig should be moved back over the available terrain");
+  assert.ok(Math.abs(
+    actor.rig.head.getPosition().x - actor.rig.hull.getPosition().x - relativeHeadX
+  ) < 1e-8, "horizontal rig geometry must be preserved during relocation");
+  assert.ok(Math.abs(
+    actor.rig.head.getPosition().y - actor.rig.hull.getPosition().y - relativeHeadY
+  ) < 1e-8, "vertical rig geometry must be preserved during relocation");
+  actor.destroy();
 });
 
 test("50 seeded explosion handoffs never leave a combatant stuck in ragdoll mode", () => {
@@ -111,4 +186,43 @@ test("50 seeded explosion handoffs never leave a combatant stuck in ragdoll mode
     actor.destroy();
   }
   assert.deepEqual(failures, []);
+});
+
+
+test("hard downward ragdoll blasts cannot tunnel through the terrain", () => {
+  const failures = [];
+  for (let seed = 1; seed <= 30; seed++) {
+    const { world, actor } = makeActor(seed);
+    actor.enterRagdoll(Planck.Vec2((seed % 2 ? 1 : -1) * 18, -24));
+    const rig = actor.rig;
+    for (let i = 0; i < 300; i++) {
+      world.step(1 / 100, 180, 60);
+    }
+    for (const piece of rig.pieces) {
+      const position = piece.body.getPosition();
+      if (position.y < -0.25) failures.push({ seed, part: piece.name, y: position.y });
+    }
+    actor.destroy();
+  }
+  assert.deepEqual(failures, []);
+});
+
+
+test("muzzle origin follows the visible firing hand in active and ragdoll modes", () => {
+  const { actor } = makeActor(37);
+  const activePose = actor.active.pose();
+  const activeHand = activePose.rightHand.x >= activePose.leftHand.x
+    ? activePose.rightHand : activePose.leftHand;
+  const activeMuzzle = actor.muzzlePosition(0);
+  assert.ok(Math.abs(activeMuzzle.x - (activeHand.x + 0.08)) < 1e-9);
+  assert.ok(Math.abs(activeMuzzle.y - activeHand.y) < 1e-9);
+
+  actor.enterRagdoll(Planck.Vec2(0, 0));
+  const leftHand = actor.rig.byName["left-lower-arm"].body.getWorldPoint(Planck.Vec2(0, -0.17));
+  const rightHand = actor.rig.byName["right-lower-arm"].body.getWorldPoint(Planck.Vec2(0, -0.17));
+  const ragdollHand = rightHand.x >= leftHand.x ? rightHand : leftHand;
+  const ragdollMuzzle = actor.muzzlePosition(0);
+  assert.ok(Math.abs(ragdollMuzzle.x - (ragdollHand.x + 0.08)) < 1e-9);
+  assert.ok(Math.abs(ragdollMuzzle.y - ragdollHand.y) < 1e-9);
+  actor.destroy();
 });

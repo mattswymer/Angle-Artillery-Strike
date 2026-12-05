@@ -9,13 +9,34 @@
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/planck@1.5.1/dist/planck.min.js"></script>
   <script src="src/terrain.js" defer></script>
+  <script src="src/sim/landscape-generator.js" defer></script>
   <script src="src/character-rig.js" defer></script>
   <script src="src/sim/active-character.js" defer></script>
   <script src="src/sim/combatant.js" defer></script>
+  <script src="src/sim/combat-rules.js" defer></script>
+  <script src="src/sim/team-turn-order.js" defer></script>
+  <script src="src/sim/draft.js" defer></script>
+  <script src="src/sim/roster.js" defer></script>
+  <script src="src/sim/weapons.js" defer></script>
+  <script src="src/sim/environmental-hazards.js" defer></script>
   <script src="src/main.js" defer></script>
 </head>
 <body>
   <main class="app-shell">
+    <section id="draft-screen" class="draft-screen" aria-label="Match setup">
+      <div class="draft-panel">
+        <div class="draft-heading"><p class="eyebrow">ANGLE ARTILLERY STRIKE</p><h1>Build your teams</h1><p>Choose four characters for each side. No duplicates. CPU draft picks are enabled; CPU combat turns are still in development.</p></div>
+        <div class="draft-settings"><label for="game-mode">Game mode</label><select id="game-mode"><option value="cpu">Player vs CPU (draft only)</option><option value="local">Local 2-player</option></select><span id="draft-progress">0/4 Blue · 0/4 Red</span></div>
+        <div id="draft-turn" class="draft-turn">Blue team · Pick 1 of 8</div>
+        <div class="draft-teams">
+          <section class="draft-team blue-team"><h2>Blue team</h2><ol id="blue-roster"><li class="empty-pick">No picks yet</li></ol></section>
+          <section class="draft-team red-team"><h2>Red team</h2><ol id="red-roster"><li class="empty-pick">No picks yet</li></ol></section>
+        </div>
+        <div class="draft-pool-heading"><h2>Available characters</h2><span>Pick the highlighted team\u2019s next character</span></div>
+        <div id="draft-pool" class="draft-pool"></div>
+        <div class="draft-actions"><button id="draft-cpu-pick" class="button button-secondary">CPU pick</button><button id="draft-random-pick" class="button button-secondary">Random pick</button><button id="draft-finish-random" class="button button-secondary">Finish remaining randomly</button><button id="draft-start" class="button button-primary" disabled>Start match</button></div>
+      </div>
+    </section>
     <header class="topbar">
       <div>
         <p class="eyebrow">ANGLE ARTILLERY STRIKE</p>
@@ -36,7 +57,7 @@
           <strong id="active-name">Blue 1</strong>
           <span id="seed-label" class="muted">Seed —</span>
         </div>
-        <button id="new-map" class="button button-secondary hud-new-game">New game</button>
+        <div class="hud-actions"><button id="hazards-toggle" class="button button-secondary" type="button" aria-pressed="true">Hazards: On</button><button id="new-map" class="button button-secondary hud-new-game">New game</button></div>
       </div>
     </section>
 
@@ -60,7 +81,7 @@
       </div>
       <button id="jump" class="button button-secondary hold-button touch-control jump-button" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6M5 19h14"/></svg></button>
     </section>
-    <footer class="footnote">Prototype damage values are provisional. Landscape now uses a fixed full-screen play surface. Articulated character physics and pullback aiming are experimental; map zoom/pan, AI, wind, and full match flow remain in development.</footer>
+    <footer class="footnote">Prototype damage values are provisional. Landscape now uses a fixed full-screen play surface. Articulated character physics and pullback aiming are experimental. Space jumps; arrows move; WASD pans; mouse wheel or +/- zooms; right-click-and-drag pans (middle mouse also works). On touch screens, two-finger drag pans and pinch zooms. AI, wind, and full match flow remain in development.</footer>
   </main>
 </body>
 </html>
