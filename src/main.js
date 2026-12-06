@@ -506,7 +506,7 @@
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     specialButton.disabled = !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     cancelAimButton.disabled = aimMode !== "pullback" || pullbackPointer === null;
-    endTurnButton.disabled = !canAct(active) || activeAction !== "move" || Boolean(projectile) || pendingTurnChange;
+    endTurnButton.disabled = !canAct(active) || Boolean(projectile) || scatterPellets.length > 0 || clusterBombs.length > 0 || pendingTurnChange;
   }
 
   function evaluateMatchOutcome() {
@@ -586,7 +586,12 @@
     target.health = Math.max(0, target.health - damage);
     CombatRules.recordDamage(attacker, target, applied);
     const p = target.body.getPosition();
-    damagePopups.push({ x: p.x, y: p.y + 0.9, damage: applied, direct: true, expires: performance.now() + 1100 });
+    const pelletPopup = label === "shotgun" || label === "machine-gun" || label === "scatter";
+    damagePopups.push({
+      x: p.x + (pelletPopup ? (Math.random() - 0.5) * 1.15 : 0),
+      y: p.y + 0.9 + (pelletPopup ? Math.random() * 0.9 : 0),
+      damage: applied, direct: true, expires: performance.now() + 1100
+    });
     if (target.health <= 0) {
       target.eliminated = true;
       CombatRules.recordElimination(attacker, target);
@@ -791,7 +796,7 @@
         });
         fixture.setUserData({ kind: "scatter-pellet" });
         fixture.setSensor(true);
-        const speed = POWER_100_SPEED * 4;
+        const speed = POWER_100_SPEED * 1.35;
         body.setLinearVelocity(V(dx * speed, dy * speed));
         return {
           body, previous: V(body.getPosition().x, body.getPosition().y),
@@ -865,17 +870,17 @@
       filterGroupIndex: character.collisionGroup
     });
     fixture.setUserData({ kind: "projectile" });
-    if (special?.behavior === "bunker-buster" || isTerrainSaw) fixture.setSensor(true);
+    if (special?.behavior === "bunker-buster" || isTerrainSaw || isBuzzsaw) fixture.setSensor(true);
     const baseAimPower = Number(powerInput.value);
     const scatterPowers = special?.behavior === "scatter" ? WeaponSystem.scatterPowers(baseAimPower) : null;
     const launchPower = scatterPowers ? scatterPowers[0]
       : special?.behavior === "grenade" ? WeaponSystem.rangeAdjustedPower(baseAimPower, special.rangeMultiplier)
       : straightShot ? 100 : baseAimPower;
     const speedMultiplier = special?.behavior === "terrain-saw" ? 1.25
-      : special?.behavior === "sniper" ? 7
-      : special?.behavior === "machine-gun" ? 4
-      : special?.behavior === "ricochet" ? 1.25
-      : special?.behavior === "shotgun" ? 3.2 : 1;
+      : special?.behavior === "sniper" ? 3.2
+      : special?.behavior === "machine-gun" ? 1.35
+      : special?.behavior === "ricochet" ? 1.65
+      : special?.behavior === "shotgun" ? 1.55 : 1;
     const speed = POWER_100_SPEED * (launchPower / 100) * speedMultiplier;
     body.setLinearVelocity(V(dx * speed, dy * speed));
     projectileBurstQueue = special?.behavior === "scatter"
@@ -1059,11 +1064,11 @@
       : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
     if (attackBehavior === "cluster" && !firstHazard && shotVelocity) {
       const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
-      const launchVelocity = [
-        { x: Math.cos(baseAngle - 0.75) * 5.2, y: Math.sin(baseAngle - 0.75) * 5.2 + 1.4 },
-        { x: Math.cos(baseAngle) * 5.8, y: Math.sin(baseAngle) * 5.8 + 1.8 },
-        { x: Math.cos(baseAngle + 0.75) * 5.2, y: Math.sin(baseAngle + 0.75) * 5.2 + 1.4 }
-      ];
+      const launchVelocity = Array.from({ length: 5 }, (_, index) => {
+        const offset = (index - 2) * 0.42;
+        const speed = index === 2 ? 6.0 : 5.5;
+        return { x: Math.cos(baseAngle + offset) * speed, y: Math.sin(baseAngle + offset) * speed + (index === 2 ? 1.9 : 1.5) };
+      });
       for (const velocity of launchVelocity) {
         const body = world.createBody({
           type: "dynamic", position: V(point.x, point.y + 0.22),
@@ -1078,7 +1083,7 @@
         body.setLinearVelocity(V(velocity.x, velocity.y));
         clusterBombs.push({ body, owner: attackOwner, expiresAt: performance.now() + 1450 });
       }
-      statusEl.textContent = "Cluster split — three bomblets released";
+      statusEl.textContent = "Cluster split — five bomblets released";
       updateHud();
       if (!gameOver) changeTurn();
       return;
@@ -1368,6 +1373,22 @@
         removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.19, true);
       }
       if (removed > 0) rebuildTerrain();
+    }
+    if (projectileAttackBehavior === "ricochet" && fixtureHitFraction === Infinity) {
+      const dx = current.x - projectilePrevious.x, dy = current.y - projectilePrevious.y;
+      const distance = Math.hypot(dx, dy);
+      const steps = Math.max(1, Math.ceil(distance / 0.025));
+      for (let step = 1; step <= steps; step++) {
+        const t = step / steps;
+        const x = projectilePrevious.x + dx * t, y = projectilePrevious.y + dy * t;
+        const cx = Math.floor(x / terrainSystem.cellSize), cy = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
+        if (!terrainSystem.isSolid(cx, cy)) continue;
+        const slope = terrainAngleAt(x);
+        let nx = -Math.sin(slope), ny = Math.cos(slope);
+        if (dx * nx + dy * ny > 0) { nx = -nx; ny = -ny; }
+        hit = true; fixtureHitFraction = t; fixtureHitNormal = { x: nx, y: ny }; impactPoint = V(x, y);
+        break;
+      }
     }
     if (projectileAttackBehavior === "bunker-buster") {
       const dx = current.x - projectilePrevious.x, dy = current.y - projectilePrevious.y;
@@ -1888,6 +1909,16 @@
         if (kind === "hazard") { hitHazard = body.getUserData()?.hazardId; hitFraction = fraction; return fraction; }
         return -1;
       });
+      if (!hitTarget && !terrainHit && !hitHazard) {
+        for (const target of characters) {
+          if (target.eliminated || target === pellet.owner) continue;
+          const center = target.body.getPosition();
+          const radius = pellet.style === "machine-gun" ? 0.62 : 0.58;
+          const startInside = Math.hypot(pellet.previous.x - center.x, pellet.previous.y - center.y) <= radius;
+          const fraction = startInside ? 0 : CombatRules.segmentCircleFraction(pellet.previous, current, center, radius);
+          if (fraction !== null && fraction < hitFraction) { hitTarget = target; hitFraction = fraction; }
+        }
+      }
       if (hitTarget || terrainHit || hitHazard || current.x < 0 || current.x > WORLD_WIDTH || current.y < -TERRAIN_DEPTH) {
         if (pellet.style === "scatter") {
           const radius = 1.05 * 0.75;
@@ -2139,7 +2170,7 @@
     const radius = Math.max(3, scale * (buzzsaw ? 0.19 : 0.105));
     ctx.save();
     if (straight) {
-      const length = projectileAttackBehavior === "sniper" ? 42 : projectileAttackBehavior === "machine-gun" ? 24 : 6;
+      const length = projectileAttackBehavior === "sniper" ? 64 : projectileAttackBehavior === "machine-gun" ? 32 : 6;
       ctx.translate(screen.x, screen.y); ctx.rotate(angle);
       ctx.strokeStyle = "#e8fbff"; ctx.fillStyle = "#fff4c4";
       ctx.lineWidth = projectileAttackBehavior === "shotgun" ? 0 : 2.4;
@@ -2263,14 +2294,15 @@
       } else {
         const v = machineGunCameraTarget.getLinearVelocity();
         const screenX = canvasWidth * (v.x >= 0 ? 0.42 : 0.58);
-        const screenY = machineGunCameraMode === "scatter" ? canvasHeight * 0.44 : canvasHeight * 0.36;
+        const screenY = machineGunCameraMode === "scatter" ? canvasHeight * 0.34 : canvasHeight * 0.36;
         const rawTarget = {
           x: p.x + (canvasWidth * 0.5 - screenX) / scale,
           y: p.y + (screenY - canvasHeight * 0.5) / scale
         };
         const target = clampShotCamera(rawTarget, cameraZoom);
-        cameraX += (target.x - cameraX) * 0.24;
-        cameraY += ((machineGunCameraMode === "scatter" ? rawTarget.y : target.y) - cameraY) * 0.24;
+        cameraX += (target.x - cameraX) * 0.42;
+        const verticalTarget = machineGunCameraMode === "scatter" ? rawTarget.y : target.y;
+        cameraY += (verticalTarget - cameraY) * 0.42;
         cameraTargetX = cameraX; cameraTargetY = cameraY;
         cameraTransitionPhase = "shot";
       }
@@ -2537,7 +2569,7 @@
   }
 
   function changeTurn() {
-    if (projectile || pendingTurnChange) return;
+    if (projectile || scatterPellets.length || clusterBombs.length || pendingTurnChange) return;
     saveActiveAim();
     WeaponSystem.completeTurn(activeCharacter()?.weaponState);
     held = { left: false, right: false, jump: false };
