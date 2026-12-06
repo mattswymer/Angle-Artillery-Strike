@@ -78,8 +78,8 @@ test("only currently integrated special behaviors can be selected", () => {
     assert.equal(Weapons.isImplemented(id), true);
     assert.equal(Weapons.canUseSpecial(Weapons.createState(id)), true);
   }
-  for (const id of ["rook", "torch", "fuse", "tank", "atlas", "viper", "sprocket", "flint", "slingshot", "mortar", "ricochet", "eraser"]) {
-    assert.equal(Weapons.isImplemented(id), false);
-    assert.equal(Weapons.canUseSpecial(Weapons.createState(id)), false);
+  for (const id of Object.keys(Weapons.SPECIALS)) {
+    assert.equal(Weapons.isImplemented(id), true);
+    assert.equal(Weapons.canUseSpecial(Weapons.createState(id)), true);
   }
 });
