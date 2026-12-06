@@ -62,6 +62,7 @@
   let scatterPellets = [];
   let shotgunDamageByTarget = new Map();
   let machineGunCameraTarget = null;
+  let machineGunCameraMode = null;
   let activeIndex = 0;
   let turnNumber = 0;
   let turnOrder = null;
@@ -448,6 +449,7 @@
     projectile = null;
     scatterPellets = [];
     machineGunCameraTarget = null;
+    machineGunCameraMode = null;
     clusterBombs = [];
     projectileLaunchPoint = null;
     projectileCameraTracking = true;
@@ -797,6 +799,7 @@
       });
       scatterPellets = shots;
       machineGunCameraTarget = shots[0].body;
+      machineGunCameraMode = "machine-gun";
       statusEl.textContent = "Machine Gun — five straight rounds fired";
       updateHud();
       return;
@@ -833,7 +836,10 @@
           damage: scatter ? 10 : 5, style: scatter ? "scatter" : "shotgun"
         };
       });
-      if (scatter) machineGunCameraTarget = scatterPellets[Math.floor(scatterPellets.length / 2)]?.body || null;
+      if (scatter) {
+        machineGunCameraTarget = scatterPellets[Math.floor(scatterPellets.length / 2)]?.body || null;
+        machineGunCameraMode = "scatter";
+      }
       statusEl.textContent = scatter
         ? "Scatter Shot — five rounds fired together"
         : "Shotgun — nineteen straight pellets fired together";
@@ -1907,6 +1913,7 @@
     }
     if (!scatterPellets.length) {
       machineGunCameraTarget = null;
+      machineGunCameraMode = null;
       shotgunDamageByTarget.clear();
       evaluateMatchOutcome();
       updateHud();
@@ -2210,8 +2217,9 @@
       const scale = baseCameraScale() * cameraZoom;
       const sx = canvasWidth * 0.5 + (p.x - cameraX) * scale;
       const sy = canvasHeight * 0.5 - (p.y - cameraY) * scale;
-      if (sx < 0 || sx > canvasWidth || sy < 0 || sy > canvasHeight) {
+      if ((sx < 0 || sx > canvasWidth || sy < 0 || sy > canvasHeight) && machineGunCameraMode !== "scatter") {
         machineGunCameraTarget = null;
+        machineGunCameraMode = null;
       } else {
         const v = machineGunCameraTarget.getLinearVelocity();
         const screenX = canvasWidth * (v.x >= 0 ? 0.42 : 0.58);
