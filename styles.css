@@ -446,3 +446,6 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
 #game { cursor: grab; }
 #game:active { cursor: grabbing; }
 .draft-error { margin: 12px 0 0; color: #ff9b8f; font-size: 13px; }
+
+.action-buttons #special { min-width: 118px; }
+@media (max-width: 760px) { .action-buttons #special { min-width: 0; } }
