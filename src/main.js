@@ -725,7 +725,8 @@
     fixture.setUserData({ kind: "projectile" });
     const baseAimPower = Number(powerInput.value);
     const scatterPowers = special?.behavior === "scatter" ? WeaponSystem.scatterPowers(baseAimPower) : null;
-    const launchPower = scatterPowers ? scatterPowers[0] : baseAimPower;
+    const launchPower = scatterPowers ? scatterPowers[0]
+      : special?.behavior === "grenade" ? baseAimPower * 0.5 : baseAimPower;
     const speed = POWER_100_SPEED * (launchPower / 100);
     body.setLinearVelocity(V(dx * speed, dy * speed));
     projectileBurstQueue = special?.behavior === "scatter"
@@ -854,7 +855,7 @@
     cameraTransitionPhase = "shot";
     statusEl.textContent = projectileBurstBehavior === "scatter"
       ? "Scatter Shot — next power " + next.power
-      : "Machine Gun — burst shot " + (6 - projectileBurstQueue.length) + " of 5";
+      : "Machine Gun — burst shot " + (5 - projectileBurstQueue.length) + " of 5";
     return true;
   }
 
@@ -930,7 +931,9 @@
       const blast = blasts[index];
       explosionEffects.push({
         x: blast.point.x, y: blast.point.y, started: performance.now(),
-        duration: 820, radius: blast.source === "barrel" ? 4.4 : blast.source === "landmine" ? 2.9 : 3.2,
+        duration: 820, radius: blast.source === "barrel" ? 4.4 : blast.source === "landmine" ? 2.9
+          : attackBehavior === "grenade" || attackBehavior === "bunker-buster" ? 5.2
+          : attackBehavior === "blastwave" ? 2.4 : 3.2,
         particles: Array.from({ length: blast.source === "barrel" ? 22 : 15 }, () => ({
           angle: Math.random() * Math.PI * 2,
           speed: 2.2 + Math.random() * (blast.source === "barrel" ? 6.5 : 4.5),
