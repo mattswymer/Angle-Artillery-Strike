@@ -726,7 +726,7 @@
     const baseAimPower = Number(powerInput.value);
     const scatterPowers = special?.behavior === "scatter" ? WeaponSystem.scatterPowers(baseAimPower) : null;
     const launchPower = scatterPowers ? scatterPowers[0]
-      : special?.behavior === "grenade" ? baseAimPower * 0.5 : baseAimPower;
+      : special?.behavior === "grenade" ? WeaponSystem.rangeAdjustedPower(baseAimPower, special.rangeMultiplier) : baseAimPower;
     const speed = POWER_100_SPEED * (launchPower / 100);
     body.setLinearVelocity(V(dx * speed, dy * speed));
     projectileBurstQueue = special?.behavior === "scatter"
