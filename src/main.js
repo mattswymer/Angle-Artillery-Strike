@@ -2569,7 +2569,7 @@
   }
 
   function changeTurn() {
-    if (projectile || scatterPellets.length || clusterBombs.length || pendingTurnChange) return;
+    if (projectile || scatterPellets.length || pendingTurnChange) return;
     saveActiveAim();
     WeaponSystem.completeTurn(activeCharacter()?.weaponState);
     held = { left: false, right: false, jump: false };
