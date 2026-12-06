@@ -800,7 +800,7 @@
         });
         fixture.setUserData({ kind: "scatter-pellet" });
         fixture.setSensor(true);
-        const speed = POWER_100_SPEED * 1.35;
+        const speed = POWER_100_SPEED * 0.75;
         body.setLinearVelocity(V(dx * speed, dy * speed));
         return {
           body, previous: V(body.getPosition().x, body.getPosition().y),
@@ -844,7 +844,7 @@
         });
         fixture.setUserData({ kind: "scatter-pellet" });
         fixture.setSensor(true);
-        const speed = POWER_100_SPEED * (power / 100) * (scatter ? 1 : 3.2);
+        const speed = POWER_100_SPEED * (power / 100) * (scatter ? 1 : 1.0);
         pellet.setLinearVelocity(V(pelletDx * speed, pelletDy * speed));
         return {
           body: pellet, previous: V(start.x, start.y), owner: character,
