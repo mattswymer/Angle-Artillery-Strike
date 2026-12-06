@@ -17,7 +17,7 @@
     grenade:   { name: "Grenade", behavior: "grenade", cooldown: COOLDOWN_TURNS, implemented: true, damage: 40, rangeMultiplier: 0.5, blastRadiusMultiplier: 2 },
     fuse:      { name: "Mine", behavior: "mine", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, triggerRadius: 1.05 },
     tank:      { name: "Bunker Buster", behavior: "bunker-buster", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, penetrationDistance: 3.0, blastRadiusMultiplier: 2.5 },
-    buzzsaw:   { name: "Ricochet", behavior: "ricochet", cooldown: COOLDOWN_TURNS, implemented: true, damage: 40, bounces: 1, bounceSpeedRetention: 0.82 },
+    buzzsaw:   { name: "Ricochet", behavior: "ricochet", cooldown: COOLDOWN_TURNS, implemented: true, damage: 40, bounces: 1, speedMultiplier: 0.65, bounceSpeedRetention: 0.82 },
     atlas:     { name: "Shockwave", behavior: "shockwave", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, radius: 4.2, knockback: 15, affectsFriendly: true },
     viper:     { name: "Sniper", behavior: "sniper", cooldown: COOLDOWN_TURNS, implemented: true, headDamage: 100, torsoDamage: 50, legDamage: 25, splashDamage: 0 },
     sprocket:  { name: "Scatter Shot", behavior: "scatter", cooldown: COOLDOWN_TURNS, implemented: true, projectileCount: 5, powerOffsets: [-10, -5, 0, 5, 10], damagePerProjectile: 10, splashDamage: 0 },
