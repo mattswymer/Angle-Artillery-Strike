@@ -60,3 +60,14 @@ test("invalid attack types are rejected without changing state", () => {
   assert.equal(Weapons.useAttack(state, "ultimate"), false);
   assert.equal(state.attacksUsed, 0);
 });
+
+test("only specials with implemented simulation behavior can be selected", () => {
+  for (const id of ["butcher", "grenade", "buzzsaw", "slingshot"]) {
+    assert.equal(Weapons.isImplemented(id), true);
+    assert.equal(Weapons.canUseSpecial(Weapons.createState(id)), true);
+  }
+  for (const id of ["flint", "rook", "fuse", "tank", "ricochet", "quarry", "torch", "mortar", "viper", "atlas", "sprocket"]) {
+    assert.equal(Weapons.isImplemented(id), false);
+    assert.equal(Weapons.canUseSpecial(Weapons.createState(id)), false);
+  }
+});
