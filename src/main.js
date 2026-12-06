@@ -1276,8 +1276,11 @@
       projectileVelocity = { x: reflected.x, y: reflected.y };
       projectileBouncesRemaining--;
       impactPoint = null;
+      pendingImpact = false;
       hit = false;
-      statusEl.textContent = "Buzzsaw ricochet — bounced off terrain";
+      statusEl.textContent = projectileAttackBehavior === "cluster-bomblet"
+        ? "Cluster bomblet bounced off terrain"
+        : "Buzzsaw ricochet — bounced off terrain";
       return;
     }
     if (hit) {
