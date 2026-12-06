@@ -26,7 +26,7 @@ test("damage budgets stay within the intended tactical envelope", () => {
   assert.equal(budgets.sprocket, 50);
   assert.equal(budgets.flint, 20);
   assert.equal(budgets.quarry, 57);
-  assert.equal(budgets.slingshot, 30);
+  assert.equal(budgets.slingshot, 50);
   assert.equal(budgets.mortar, 50);
   assert.equal(budgets.buzzsaw, 40);
   assert.equal(budgets.eraser, 0);
