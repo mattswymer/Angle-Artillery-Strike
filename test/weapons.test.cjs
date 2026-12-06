@@ -39,8 +39,12 @@ test("Fortify and Bunker Buster use the revised health and damage budgets", () =
   assert.equal(Weapons.SPECIALS.rook.bonusHealth, 25);
   assert.equal(Weapons.SPECIALS.rook.bonusHealthCap, 125);
   assert.equal(Weapons.SPECIALS.tank.damage, 25);
-  assert.equal(Weapons.SPECIALS.eraser.coneDegrees, 60);
-  assert.equal(Weapons.SPECIALS.eraser.range, 5.2);
+  assert.equal(Weapons.SPECIALS.eraser.coneDegrees, 40);
+  assert.equal(Weapons.SPECIALS.eraser.range, 9.0);
+  assert.equal(Weapons.SPECIALS.torch.range, 5.4);
+  assert.equal(Weapons.SPECIALS.flint.turnRateDegreesPerSecond, 85);
+  assert.equal(Weapons.SPECIALS.quarry.bounceCount, 3);
+  assert.equal(Weapons.SPECIALS.butcher.range, 12);
   assert.equal(Weapons.SPECIALS.buzzsaw.behavior, "ricochet");
   assert.equal(Weapons.SPECIALS.buzzsaw.bounces, 1);
   assert.equal(Weapons.SPECIALS.atlas.radius, 4.2);
