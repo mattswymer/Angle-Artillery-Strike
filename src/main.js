@@ -712,7 +712,7 @@
         }
       }
       if (removed) rebuildTerrain();
-      activeSpecialEffects.push({ type: "disintegration", x: origin.x, y: origin.y + 0.65, angle, range: special.range, started: performance.now(), duration: 620 });
+      activeSpecialEffects.push({ type: "disintegration", x: origin.x, y: origin.y + 0.65, angle, range: special.range, coneDegrees: special.coneDegrees, started: performance.now(), duration: 720 });
       statusEl.textContent = "Disintegration Ray erased " + removed + " terrain cells";
     }
     evaluateMatchOutcome();
