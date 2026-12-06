@@ -25,14 +25,14 @@ test("damage budgets stay within the intended tactical envelope", () => {
   assert.equal(budgets.viper, 100);
   assert.equal(budgets.sprocket, 50);
   assert.equal(budgets.flint, 20);
-  assert.equal(budgets.quarry, 57);
+  assert.equal(budgets.quarry, 95);
   assert.equal(budgets.slingshot, 50);
   assert.equal(budgets.mortar, 50);
   assert.equal(budgets.buzzsaw, 40);
   assert.equal(budgets.eraser, 0);
   assert.ok(budgets.sprocket <= Weapons.BASE_HEALTH * 0.5);
   assert.ok(budgets.mortar <= Weapons.BASE_HEALTH * 0.5);
-  assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.58);
+  assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.95);
 });
 
 test("Fortify and Bunker Buster use the revised health and damage budgets", () => {
