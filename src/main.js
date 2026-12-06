@@ -321,8 +321,8 @@
       const a = bodyA.getUserData();
       const b = bodyB.getUserData();
       if (a?.kind === "projectile" || b?.kind === "projectile") pendingImpact = true;
-      if (a?.kind === "cluster-bomb") bodyA.setGravityScale(0.45);
-      if (b?.kind === "cluster-bomb") bodyB.setGravityScale(0.45);
+      if (a?.kind === "cluster-bomb") bodyA.setGravityScale(0.78);
+      if (b?.kind === "cluster-bomb") bodyB.setGravityScale(0.78);
     });
     const random = mulberry32(seed);
     generateTerrain(random);
@@ -634,7 +634,6 @@
         const y = origin.y + 0.65 + direction.y * distance;
         const cellX = Math.floor(x / terrainSystem.cellSize);
         const cellY = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
-        if (terrainSystem.isSolid(cellX, cellY)) break;
         removed += terrainSystem.carveCircle(x, y, 0.48, true);
       }
       if (removed) rebuildTerrain();
@@ -1037,23 +1036,23 @@
     if (attackBehavior === "cluster" && !firstHazard && !directHit?.character && shotVelocity) {
       const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
       const launchVelocity = [
-        { x: -1.25, y: 1.8 },
-        { x: 0, y: 2.25 },
-        { x: 1.25, y: 1.8 }
+        { x: -2.2, y: 3.0 },
+        { x: 0, y: 3.5 },
+        { x: 2.2, y: 3.0 }
       ];
       for (const velocity of launchVelocity) {
         const body = world.createBody({
           type: "dynamic", position: V(point.x, point.y + 0.22),
-          bullet: true, linearDamping: 0.12, gravityScale: 0.72,
+          bullet: true, linearDamping: 0.04, gravityScale: 0.72,
           userData: { kind: "cluster-bomb" }
         });
         body.createFixture({
           shape: new P.Circle(0.13), density: 0.22,
-          restitution: 0.68, friction: 0.18,
+          restitution: 0.92, friction: 0.025,
           filterGroupIndex: attackOwner?.collisionGroup || 0
         });
         body.setLinearVelocity(V(velocity.x, velocity.y));
-        clusterBombs.push({ body, owner: attackOwner, expiresAt: performance.now() + 1000 });
+        clusterBombs.push({ body, owner: attackOwner, expiresAt: performance.now() + 1450 });
       }
       statusEl.textContent = "Cluster split — three bomblets bouncing for one second";
       updateHud();
@@ -2469,6 +2468,7 @@
     pendingTurnChange = false;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
+    selectedAttackType = "normal";
     activeCanActLastFrame = canAct(activeCharacter());
     restoreActiveAim();
     frameActiveCharacter(true);
@@ -2703,6 +2703,7 @@
     pullbackOrigin = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     pullbackPointer = event.pointerId;
     pullbackDistance = 0;
+    updateHud();
     canvas.setPointerCapture(event.pointerId);
     updatePullbackAim(event);
   });
@@ -2766,6 +2767,8 @@
     const shouldFire = pullbackDistance >= 18;
     pullbackPointer = null;
     pullbackOrigin = null;
+    pullbackDistance = 0;
+    updateHud();
     if (shouldFire) fire(selectedAttackType);
   };
   canvas.addEventListener("pointerup", finishPullback);
@@ -2777,6 +2780,7 @@
       pullbackPointer = null;
       pullbackOrigin = null;
       pullbackDistance = 0;
+      updateHud();
     }
   });
   angleInput.addEventListener("input", () => {
