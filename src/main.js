@@ -867,7 +867,7 @@
       position: start,
       bullet: true,
       linearDamping: 0,
-      gravityScale: requestedSpecial?.behavior === "ricochet" ? 0.32 : straightShot ? 0 : 1,
+      gravityScale: straightShot && requestedSpecial?.behavior !== "ricochet" ? 0 : 1,
       userData: { kind: "projectile" }
     });
     const isBuzzsaw = special?.behavior === "ricochet";
@@ -887,7 +887,7 @@
     const speedMultiplier = special?.behavior === "terrain-saw" ? 1.25
       : special?.behavior === "sniper" ? 1.8
       : special?.behavior === "machine-gun" ? 0.75
-      : special?.behavior === "ricochet" ? 1.35
+      : special?.behavior === "ricochet" ? (special.speedMultiplier || 0.65)
       : special?.behavior === "shotgun" ? 1.0 : 1;
     const speed = POWER_100_SPEED * (launchPower / 100) * speedMultiplier;
     body.setLinearVelocity(V(dx * speed, dy * speed));
