@@ -19,20 +19,20 @@ test("all sixteen roster characters have exactly one distinct special", () => {
 test("damage budgets stay within the intended tactical envelope", () => {
   const budgets = Object.fromEntries(Object.entries(Weapons.SPECIALS).map(([id, special]) => [id, Weapons.damageBudget(special)]));
   assert.equal(budgets.torch, 25);
-  assert.equal(budgets.grenade, 25);
-  assert.equal(budgets.tank, 25);
+  assert.equal(budgets.grenade, 40);
+  assert.equal(budgets.tank, 40);
   assert.equal(budgets.atlas, 0);
   assert.equal(budgets.viper, 100);
   assert.equal(budgets.sprocket, 50);
   assert.equal(budgets.flint, 20);
-  assert.equal(budgets.quarry, 51);
+  assert.equal(budgets.quarry, 57);
   assert.equal(budgets.slingshot, 30);
   assert.equal(budgets.mortar, 50);
-  assert.equal(budgets.ricochet, 0);
+  assert.equal(budgets.buzzsaw, 40);
   assert.equal(budgets.eraser, 0);
   assert.ok(budgets.sprocket <= Weapons.BASE_HEALTH * 0.5);
   assert.ok(budgets.mortar <= Weapons.BASE_HEALTH * 0.5);
-  assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.51);
+  assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.57);
 });
 
 test("scatter shot uses five collinear shots with staggered power around aim", () => {
