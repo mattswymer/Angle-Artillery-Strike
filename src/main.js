@@ -51,6 +51,8 @@
   let characters = [];
   let draftedTeams = null;
   let draft = null;
+  let blueTeamSize = 4;
+  let redTeamSize = 4;
   let gameMode = "cpu";
   let damagePopups = [];
   let activeFlames = [];
@@ -61,6 +63,8 @@
   let clusterBombs = [];
   let scatterPellets = [];
   let shotgunDamageByTarget = new Map();
+  let shotgunPelletHits = new Map();
+  let shotgunDirection = { x: 1, y: 0 };
   let machineGunCameraTarget = null;
   let machineGunCameraMode = null;
   let activeIndex = 0;
@@ -342,10 +346,10 @@
     terrainSystem.carveCaveSystem(random, 3);
     rebuildTerrain();
 
-    const bluePositions = randomTeamPositions(random, 1.5, WORLD_WIDTH * 0.47, 4);
-    const redPositions = randomTeamPositions(random, WORLD_WIDTH * 0.53, WORLD_WIDTH - 1.5, 4);
-    const blueDefinitions = teams?.[0] || Array.from({ length: 4 }, (_, index) => ({ id: `blue-${index + 1}`, name: `Blue ${index + 1}` }));
-    const redDefinitions = teams?.[1] || Array.from({ length: 4 }, (_, index) => ({ id: `red-${index + 1}`, name: `Red ${index + 1}` }));
+    const blueDefinitions = teams?.[0] || Array.from({ length: blueTeamSize }, (_, index) => ({ id: `blue-${index + 1}`, name: `Blue ${index + 1}` }));
+    const redDefinitions = teams?.[1] || Array.from({ length: redTeamSize }, (_, index) => ({ id: `red-${index + 1}`, name: `Red ${index + 1}` }));
+    const bluePositions = randomTeamPositions(random, 1.5, WORLD_WIDTH * 0.47, blueDefinitions.length);
+    const redPositions = randomTeamPositions(random, WORLD_WIDTH * 0.53, WORLD_WIDTH - 1.5, redDefinitions.length);
     const blueTeam = bluePositions.map((x, index) => makeCharacter(0, index + 1, x, blueDefinitions[index]));
     const redTeam = redPositions.map((x, index) => makeCharacter(1, index + 1, x, redDefinitions[index]));
     const firstTeam = random() < 0.5 ? 0 : 1;
@@ -814,7 +818,11 @@
     if (special?.behavior === "scatter" || special?.behavior === "shotgun") {
       activeAction = "attack";
       const scatter = special.behavior === "scatter";
-      if (!scatter) shotgunDamageByTarget = new Map();
+      if (!scatter) {
+        shotgunDamageByTarget = new Map();
+        shotgunPelletHits = new Map();
+        shotgunDirection = { x: dx, y: dy };
+      }
       const powers = scatter
         ? WeaponSystem.scatterPowers(Number(powerInput.value))
         : Array.from({ length: 25 }, () => 100);
@@ -859,7 +867,7 @@
       position: start,
       bullet: true,
       linearDamping: 0,
-      gravityScale: straightShot ? 0 : 1,
+      gravityScale: requestedSpecial?.behavior === "ricochet" ? 0.32 : straightShot ? 0 : 1,
       userData: { kind: "projectile" }
     });
     const isBuzzsaw = special?.behavior === "ricochet";
@@ -877,10 +885,10 @@
       : special?.behavior === "grenade" ? WeaponSystem.rangeAdjustedPower(baseAimPower, special.rangeMultiplier)
       : straightShot ? 100 : baseAimPower;
     const speedMultiplier = special?.behavior === "terrain-saw" ? 1.25
-      : special?.behavior === "sniper" ? 3.2
-      : special?.behavior === "machine-gun" ? 1.35
-      : special?.behavior === "ricochet" ? 1.65
-      : special?.behavior === "shotgun" ? 1.55 : 1;
+      : special?.behavior === "sniper" ? 1.8
+      : special?.behavior === "machine-gun" ? 0.75
+      : special?.behavior === "ricochet" ? 1.35
+      : special?.behavior === "shotgun" ? 1.0 : 1;
     const speed = POWER_100_SPEED * (launchPower / 100) * speedMultiplier;
     body.setLinearVelocity(V(dx * speed, dy * speed));
     projectileBurstQueue = special?.behavior === "scatter"
@@ -1112,7 +1120,7 @@
       const distance = Math.hypot(dx, dy), steps = Math.max(1, Math.ceil(distance / 0.07));
       for (let step = 0; step <= steps; step++) {
         const t = step / steps;
-        removedCells += terrainSystem.carveCircle(launchPoint.x + dx * t, launchPoint.y + dy * t, 0.58, true);
+        removedCells += terrainSystem.carveCircle(launchPoint.x + dx * t, launchPoint.y + dy * t - 0.34, 0.62, true);
       }
     }
     const damageEvents = [];
@@ -1370,7 +1378,7 @@
       let removed = 0;
       for (let step = 0; step <= steps; step++) {
         const t = step / steps;
-        removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.19, true);
+        removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t - 0.34, 0.42, true);
       }
       if (removed > 0) rebuildTerrain();
     }
@@ -1618,26 +1626,16 @@
   function frameActiveCharacter(animate = true) {
     cameraUserControlled = false;
     const target = activeCameraTarget(1);
+    cameraTransitionPhase = null;
+    cameraTransitionFrom = cameraTransitionOverview = cameraTransitionTarget = null;
+    cameraTargetX = target.x;
+    cameraTargetY = target.y;
+    cameraTargetZoom = target.zoom;
     if (!animate) {
-      cameraTransitionPhase = null;
-      cameraTransitionFrom = cameraTransitionOverview = cameraTransitionTarget = null;
-      cameraX = cameraTargetX = target.x;
-      cameraY = cameraTargetY = target.y;
-      cameraZoom = cameraTargetZoom = target.zoom;
-      return;
+      cameraX = target.x;
+      cameraY = target.y;
+      cameraZoom = target.zoom;
     }
-    cameraTransitionPhase = "turn";
-    cameraTransitionStarted = performance.now();
-    cameraTransitionFrom = { x: cameraX, y: cameraY, zoom: cameraZoom };
-    // Only a gentle pull-back. The camera never leaves the playable bounds.
-    const middleZoom = Math.max(0.82, Math.min(cameraZoom, 0.9));
-    const midpoint = clampCamera({
-      x: (cameraX + target.x) * 0.5,
-      y: (cameraY + target.y) * 0.5
-    }, middleZoom);
-    cameraTransitionOverview = { ...midpoint, zoom: middleZoom };
-    cameraTransitionTarget = target;
-    cameraTransitionDuration = 3600;
   }
   function worldToScreen(x, y, scale, offsetX) {
     return { x: offsetX + x * scale, y: canvasHeight * 0.5 - (y - cameraY) * scale };
@@ -1913,15 +1911,34 @@
         for (const target of characters) {
           if (target.eliminated || target === pellet.owner) continue;
           const center = target.body.getPosition();
-          const radius = pellet.style === "machine-gun" ? 0.62 : 0.58;
-          const startInside = Math.hypot(pellet.previous.x - center.x, pellet.previous.y - center.y) <= radius;
-          const fraction = startInside ? 0 : CombatRules.segmentCircleFraction(pellet.previous, current, center, radius);
+          const fraction = CombatRules.segmentCapsuleFraction(
+            pellet.previous, current,
+            { x: center.x, y: center.y - 0.48 },
+            { x: center.x, y: center.y + 0.98 },
+            pellet.style === "machine-gun" ? 0.48 : 0.42
+          );
           if (fraction !== null && fraction < hitFraction) { hitTarget = target; hitFraction = fraction; }
         }
       }
       if (hitTarget || terrainHit || hitHazard || current.x < 0 || current.x > WORLD_WIDTH || current.y < -TERRAIN_DEPTH) {
+        if (pellet.style === "scatter" && !pellet.impactAt) {
+          pellet.impactAt = performance.now() + 110;
+          pellet.impactPoint = V(current.x, current.y);
+          pellet.impactTarget = hitTarget;
+          pellet.impactTerrain = terrainHit;
+          pellet.impactHazard = hitHazard;
+          pellet.body.setLinearVelocity(V(0, 0));
+          pellet.previous = V(current.x, current.y);
+          continue;
+        }
+        if (pellet.style === "scatter" && pellet.impactAt && performance.now() < pellet.impactAt) continue;
+        if (pellet.style === "scatter" && pellet.impactAt) {
+          hitTarget = pellet.impactTarget;
+          terrainHit = pellet.impactTerrain;
+          hitHazard = pellet.impactHazard;
+        }
         if (pellet.style === "scatter") {
-          const radius = 1.05 * 0.75;
+          const radius = 1.65;
           explosionEffects.push({
             x: current.x, y: current.y, started: performance.now(), duration: 420, radius,
             particles: Array.from({ length: 9 }, () => ({
@@ -1929,7 +1946,7 @@
               size: 0.035 + Math.random() * 0.055
             }))
           });
-          const removed = terrainSystem.carveCircle(current.x, current.y, 0.28 * 0.75, true);
+          const removed = terrainSystem.carveCircle(current.x, current.y, 0.48, true);
           if (removed) rebuildTerrain();
           for (const target of characters) {
             if (target.eliminated) continue;
@@ -1948,10 +1965,8 @@
             if (damage > 0) {
               applySpecialDamage(pellet.owner, hitTarget, damage, "shotgun");
               shotgunDamageByTarget.set(hitTarget, previousDamage + damage);
+              shotgunPelletHits.set(hitTarget, (shotgunPelletHits.get(hitTarget) || 0) + 1);
             }
-            const p = hitTarget.body.getPosition();
-            const dx = p.x - current.x, dy = p.y - current.y, distance = Math.max(0.1, Math.hypot(dx, dy));
-            if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dx / distance * 3, dy / distance * 3 + 1), null);
           }
         }
         if (hitHazard) {
@@ -1969,9 +1984,17 @@
       }
     }
     if (!scatterPellets.length) {
+      if (shotgunPelletHits.size) {
+        for (const [target, hits] of shotgunPelletHits) {
+          if (target.eliminated || hits < 13 || !target.rig) continue;
+          const strength = hits >= 25 ? 9 : 4.5;
+          target.enterRagdoll(V(shotgunDirection.x * strength, shotgunDirection.y * strength + 1.2), null);
+        }
+      }
       machineGunCameraTarget = null;
       machineGunCameraMode = null;
       shotgunDamageByTarget.clear();
+      shotgunPelletHits.clear();
       evaluateMatchOutcome();
       updateHud();
       if (!gameOver) changeTurn();
@@ -2294,7 +2317,7 @@
       } else {
         const v = machineGunCameraTarget.getLinearVelocity();
         const screenX = canvasWidth * (v.x >= 0 ? 0.42 : 0.58);
-        const screenY = machineGunCameraMode === "scatter" ? canvasHeight * 0.34 : canvasHeight * 0.36;
+        const screenY = machineGunCameraMode === "scatter" ? canvasHeight * 0.28 : canvasHeight * 0.36;
         const rawTarget = {
           x: p.x + (canvasWidth * 0.5 - screenX) / scale,
           y: p.y + (screenY - canvasHeight * 0.5) / scale
@@ -2404,7 +2427,7 @@
     }
     // During flight, preserve the shot camera's unbounded sky framing.
     // The ordinary world clamp would otherwise pull it back down every frame.
-    const boundedCamera = projectile
+    const boundedCamera = projectile || machineGunCameraMode === "scatter"
       ? clampShotCamera({ x: cameraX, y: cameraY }, cameraZoom)
       : clampCamera({ x: cameraX, y: cameraY }, cameraZoom);
     cameraX = boundedCamera.x;
@@ -2668,7 +2691,7 @@
     document.getElementById("draft-turn").textContent = state.complete
       ? "Draft complete — ready to battle"
       : `${teamName} team · Pick ${state.pickNumber} of ${state.totalPicks}`;
-    document.getElementById("draft-progress").textContent = `${state.teams[0].length}/4 Blue · ${state.teams[1].length}/4 Red`;
+    document.getElementById("draft-progress").textContent = `${state.teams[0].length}/${blueTeamSize} Blue · ${state.teams[1].length}/${redTeamSize} Red`;
     for (const team of [0, 1]) {
       const list = document.getElementById(team === 0 ? "blue-roster" : "red-roster");
       list.innerHTML = state.teams[team].map((character, index) =>
@@ -2700,7 +2723,9 @@
 
   function openDraft() {
     if (!Draft || !CharacterRoster) return;
-    draft = Draft.create({ roster: CharacterRoster, picksPerTeam: 4, firstTeam: 0 });
+    blueTeamSize = Number(document.getElementById("blue-team-size").value) || 4;
+    redTeamSize = Number(document.getElementById("red-team-size").value) || 4;
+    draft = Draft.create({ roster: CharacterRoster, picksPerTeam: [blueTeamSize, redTeamSize], firstTeam: 0 });
     draftedTeams = null;
     document.getElementById("draft-screen").hidden = false;
     renderDraft();
