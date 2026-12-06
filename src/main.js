@@ -429,7 +429,7 @@
     projectileAttackType = null;
     projectileAttackBehavior = null;
     projectileVelocity = null;
-    projectileBouncesRemaining = 0;
+    projectileBouncesRemaining = next.bounces || 0;
     projectilePenetrationRemaining = 0;
     projectileHomingActivated = false;
     projectileHomingTarget = null;
@@ -820,7 +820,7 @@
       projectileBurstBehavior = null;
       return false;
     }
-    const angle = projectileBurstAngle;
+    const angle = Number.isFinite(next.angle) ? next.angle : projectileBurstAngle;
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const start = V(projectileBurstStart.x, projectileBurstStart.y);
     const body = world.createBody({
@@ -896,6 +896,21 @@
     const firstHazard = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
     const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
       : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
+    if (attackBehavior === "cluster" && !firstHazard && !directHit?.character && shotVelocity) {
+      const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
+      projectileBurstQueue = [-32, 0, 32].map(offset => ({
+        angle: baseAngle + offset * Math.PI / 180, power: 62, bounces: 1
+      }));
+      projectileBurstOwner = attackOwner;
+      projectileBurstBehavior = "cluster-bomblet";
+      projectileBurstAngle = baseAngle;
+      projectileBurstStart = { x: point.x, y: point.y };
+      statusEl.textContent = "Cluster split — three bouncing bomblets released";
+      if (launchNextBurstProjectile()) return;
+      projectileBurstQueue = [];
+      projectileBurstOwner = null;
+      projectileBurstBehavior = null;
+    }
     if (attackBehavior === "mine" && !firstHazard) {
       hazards?.addMine(point.x, point.y);
       statusEl.textContent = "Mine placed — it will detonate when a combatant approaches";
@@ -941,12 +956,12 @@
         }))
       });
       const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35
-        : blast.source === "cluster" ? 0.52
+        : blast.source === "cluster" || attackBehavior === "cluster-bomblet" ? 0.52
         : ["sniper", "blastwave", "scatter", "machine-gun"].includes(attackBehavior) ? 0
         : attackBehavior === "terrain-saw" ? 0.35
         : attackBehavior === "ricochet" ? 0.9 : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
-        : blast.source === "cluster" ? 1.35
+        : blast.source === "cluster" || attackBehavior === "cluster-bomblet" ? 1.35
         : attackBehavior === "grenade" || attackBehavior === "bunker-buster" ? 5.2
         : attackBehavior === "heavy-impact" ? 3.35
         : attackBehavior === "ricochet" ? 2.15
@@ -973,11 +988,13 @@
           baseDamage = isDirectTarget ? 5 : 0;
         } else if (attackBehavior === "mine") {
           baseDamage = Math.min(baseDamage, 25);
+        } else if (attackBehavior === "homing") {
+          baseDamage = Math.min(baseDamage, 20);
         } else if (attackBehavior === "scatter" || attackBehavior === "machine-gun") {
           baseDamage = isDirectTarget ? specialForDamage(attackBehavior) : 0;
         } else if (attackBehavior === "blastwave") {
           baseDamage = 0;
-        } else if (attackBehavior === "cluster") {
+        } else if (attackBehavior === "cluster" || attackBehavior === "cluster-bomblet") {
           baseDamage = Math.round(baseDamage * (2 / 3));
         }
         const damage = attackBehavior === "heavy-impact" ? Math.round(baseDamage * 1.5) : baseDamage;
