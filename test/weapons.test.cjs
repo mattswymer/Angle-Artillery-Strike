@@ -25,8 +25,12 @@ test("special cooldown enforces special, normal, normal, special", () => {
   assert.equal(Weapons.useAttack(state, "special"), false);
 
   Weapons.completeTurn(state);
-  assert.equal(state.specialCooldown, 1);
+  assert.equal(state.specialCooldown, 2);
   assert.equal(Weapons.canUseSpecial(state), false);
+  assert.equal(Weapons.useAttack(state, "normal"), true);
+
+  Weapons.completeTurn(state);
+  assert.equal(state.specialCooldown, 1);
   assert.equal(Weapons.useAttack(state, "normal"), true);
 
   Weapons.completeTurn(state);
