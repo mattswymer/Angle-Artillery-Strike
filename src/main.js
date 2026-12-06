@@ -15,6 +15,7 @@
   const endTurnButton = document.getElementById("end-turn");
   const hazardsButton = document.getElementById("hazards-toggle");
   const aimModeButton = document.getElementById("aim-mode");
+  const cancelAimButton = document.getElementById("cancel-aim");
 
   if (!window.planck) {
     statusEl.textContent = "Physics library failed to load";
@@ -67,6 +68,7 @@
   let gameOver = false;
   let matchResult = null;
   let aimMode = "pullback";
+  let selectedAttackType = "normal";
   let pullbackPointer = null;
   let pullbackOrigin = null;
   let pullbackDistance = 0;
@@ -490,14 +492,17 @@
     seedLabel.textContent = "Seed " + seed;
     hazardsButton.textContent = "Hazards: " + (hazardsEnabled ? "On" : "Off");
     hazardsButton?.setAttribute?.("aria-pressed", String(hazardsEnabled));
-    fireButton.textContent = "Fire";
-    fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     const special = WeaponSystem.specialFor(active?.characterId);
     const specialReady = special && WeaponSystem.isImplemented(active.characterId);
+    fireButton.textContent = "Fire";
     specialButton.textContent = specialReady
       ? `Special: ${special.name} (${active.weaponState.specialCooldown ? active.weaponState.specialCooldown + " turns" : "Ready"})`
       : special ? `Special: ${special.name} (Coming soon)` : "No special";
+    fireButton.classList.toggle("is-selected", aimMode === "pullback" && selectedAttackType === "normal");
+    specialButton.classList.toggle("is-selected", aimMode === "pullback" && selectedAttackType === "special");
+    fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     specialButton.disabled = !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
+    cancelAimButton.disabled = aimMode !== "pullback" || pullbackPointer === null;
     endTurnButton.disabled = !canAct(active) || activeAction !== "move" || Boolean(projectile) || pendingTurnChange;
   }
 
@@ -606,7 +611,7 @@
 
   function resolveInstantSpecial(character, special, angle) {
     const behavior = special?.behavior;
-    if (!["fortify", "flamethrower", "shockwave", "disintegration-ray"].includes(behavior)) return false;
+    if (!["terrain-saw", "fortify", "flamethrower", "shockwave", "disintegration-ray"].includes(behavior)) return false;
     if (!WeaponSystem.useAttack(character.weaponState, "special")) return true;
     const origin = character.body.getPosition();
     const direction = { x: Math.cos(angle), y: Math.sin(angle) };
@@ -619,11 +624,30 @@
       return dot >= Math.cos(degrees * Math.PI / 360);
     };
     let affected = 0;
-    if (behavior === "fortify") {
-      character.maxHealth = 125;
-      character.health = Math.min(125, character.health + 25);
+    if (behavior === "terrain-saw") {
+      const range = special.range || 12;
+      const steps = Math.ceil(range / 0.045);
+      let removed = 0;
+      for (let step = 0; step <= steps; step++) {
+        const distance = range * step / steps;
+        const x = origin.x + direction.x * distance;
+        const y = origin.y + 0.65 + direction.y * distance;
+        const cellX = Math.floor(x / terrainSystem.cellSize);
+        const cellY = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
+        if (terrainSystem.isSolid(cellX, cellY)) break;
+        removed += terrainSystem.carveCircle(x, y, 0.48, true);
+      }
+      if (removed) rebuildTerrain();
+      activeSpecialEffects.push({ type: "saw", x: origin.x, y: origin.y + 0.65, angle, range, started: performance.now(), duration: 680 });
+      statusEl.textContent = "Saw cut through " + removed + " terrain cells";
+    } else if (behavior === "fortify") {
+      const before = character.health;
+      character.maxHealth = special.bonusHealthCap || 125;
+      character.health = Math.min(character.maxHealth, character.health + special.bonusHealth);
+      const gained = character.health - before;
+      if (gained > 0) damagePopups.push({ x: origin.x, y: origin.y + 1.1, damage: gained, positive: true, expires: performance.now() + 1100 });
       activeSpecialEffects.push({ type: "fortify", x: origin.x, y: origin.y, started: performance.now(), duration: 950 });
-      statusEl.textContent = character.displayName + " fortified: +25 health";
+      statusEl.textContent = character.displayName + " fortified: +" + gained + " health";
     } else if (behavior === "shockwave") {
       activeSpecialEffects.push({ type: "shockwave", x: origin.x, y: origin.y, started: performance.now(), duration: 780 });
       for (const target of characters) {
@@ -643,6 +667,7 @@
     } else if (behavior === "flamethrower") {
       const range = special.range;
       const degrees = special.coneDegrees;
+      activeSpecialEffects.push({ type: "flamethrower", x: origin.x, y: origin.y + 0.65, angle, range, coneDegrees: degrees, started: performance.now(), duration: 760 });
       const damage = behavior === "flamethrower" ? special.damagePerTick * special.ticks : special.damage;
       for (const target of characters) {
         if (target === character || target.eliminated || !inCone(target, range, degrees)) continue;
@@ -670,9 +695,9 @@
         : "Shotgun: " + affected + " combatants hit for up to " + damage + " damage";
     } else if (behavior === "disintegration-ray") {
       let removed = 0;
-      const steps = 34;
+      const steps = 72;
       const halfAngle = special.coneDegrees * Math.PI / 360;
-      const angularSteps = 20;
+      const angularSteps = 30;
       const baseAngle = Math.atan2(direction.y, direction.x);
       for (let step = 1; step <= steps; step++) {
         const distance = special.range * step / steps;
@@ -817,11 +842,10 @@
     const fixture = body.createFixture({
       shape: new P.Circle(isBuzzsaw ? 0.19 : 0.105), density: isBuzzsaw ? 0.28 : 0.18,
       restitution: isBuzzsaw ? 0.02 : 0.18, friction: isBuzzsaw ? 0.04 : 0.2,
-      // Negative group index disables collision with the firing character's
-      // own articulated bodies, without making the shot ghost through others.
       filterGroupIndex: character.collisionGroup
     });
     fixture.setUserData({ kind: "projectile" });
+    if (special?.behavior === "bunker-buster") fixture.setSensor(true);
     const baseAimPower = Number(powerInput.value);
     const scatterPowers = special?.behavior === "scatter" ? WeaponSystem.scatterPowers(baseAimPower) : null;
     const launchPower = scatterPowers ? scatterPowers[0]
@@ -1242,17 +1266,6 @@
           return Math.hypot(pa.x - current.x, pa.y - current.y) - Math.hypot(pb.x - current.x, pb.y - current.y);
         })[0];
       if (target) {
-        const p = target.body.getPosition();
-        let terrainBlocked = false;
-        world.rayCast(current, V(p.x, p.y + 0.55), fixture => {
-          if (fixture.getBody().getUserData()?.kind === "terrain") { terrainBlocked = true; return 0; }
-          return -1;
-        });
-        if (terrainBlocked) {
-          impactPoint = V(current.x, current.y);
-          pendingImpact = true;
-          return;
-        }
         projectileHomingTarget = target;
         projectileHomingActivated = true;
         statusEl.textContent = "Homing Shot acquired " + target.displayName;
@@ -1266,7 +1279,7 @@
       const desired = Math.atan2(p.y + 0.55 - current.y, p.x - current.x);
       const currentAngle = Math.atan2(velocity.y, velocity.x);
       let delta = Math.atan2(Math.sin(desired - currentAngle), Math.cos(desired - currentAngle));
-      const maxTurn = 22 * Math.PI / 180 * FIXED_STEP;
+      const maxTurn = 85 * Math.PI / 180 * FIXED_STEP;
       delta = Math.max(-maxTurn, Math.min(maxTurn, delta));
       const angle = currentAngle + delta;
       projectile.setLinearVelocity(V(Math.cos(angle) * speed, Math.sin(angle) * speed));
@@ -1321,6 +1334,21 @@
       }
     }
 
+    if (projectileAttackBehavior === "bunker-buster") {
+      const dx = current.x - projectilePrevious.x, dy = current.y - projectilePrevious.y;
+      const distance = Math.hypot(dx, dy);
+      const steps = Math.max(1, Math.ceil(distance / 0.035));
+      for (let step = 1; step <= steps; step++) {
+        const t = step / steps;
+        const x = projectilePrevious.x + dx * t, y = projectilePrevious.y + dy * t;
+        const cx = Math.floor(x / terrainSystem.cellSize), cy = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
+        if (terrainSystem.isSolid(cx, cy)) {
+          hit = true; fixtureHitFraction = t; fixtureHitNormal = { x: -dx / Math.max(0.001, distance), y: -dy / Math.max(0.001, distance) };
+          impactPoint = V(x, y);
+          break;
+        }
+      }
+    }
     world.rayCast(projectilePrevious, current, (fixture, point, normal, fraction) => {
       if (fixture.getUserData()?.kind === "projectile") return -1;
       const body = fixture.getBody();
@@ -1384,8 +1412,9 @@
         terrainSystem.carveCircle(entry.x + dx * distance, entry.y + dy * distance, 0.9, true);
       }
       rebuildTerrain();
-      const next = V(entry.x + dx * (cut + 0.22), entry.y + dy * (cut + 0.22));
+      const next = V(entry.x + dx * (cut + 0.38), entry.y + dy * (cut + 0.38));
       projectile.setPosition(next);
+      projectile.setLinearVelocity(velocity);
       projectilePrevious = V(next.x, next.y);
       projectilePenetrationRemaining -= cut;
       impactPoint = null;
@@ -1885,20 +1914,20 @@
       world.destroyBody(bomb.body);
       clusterBombs.splice(index, 1);
       explosionEffects.push({
-        x: position.x, y: position.y, started: now, duration: 420, radius: 1.05,
-        particles: Array.from({ length: 7 }, () => ({
-          angle: Math.random() * Math.PI * 2, speed: 1.2 + Math.random() * 1.8,
-          size: 0.035 + Math.random() * 0.045
+        x: position.x, y: position.y, started: now, duration: 560, radius: 1.85,
+        particles: Array.from({ length: 12 }, () => ({
+          angle: Math.random() * Math.PI * 2, speed: 1.8 + Math.random() * 2.8,
+          size: 0.045 + Math.random() * 0.06
         }))
       });
-      terrainChanged = terrainSystem.carveCircle(position.x, position.y, 0.34, true) > 0 || terrainChanged;
+      terrainChanged = terrainSystem.carveCircle(position.x, position.y, 0.58, true) > 0 || terrainChanged;
       for (const target of characters) {
         if (target.eliminated) continue;
         const p = target.body.getPosition();
         const dx = p.x - position.x, dy = p.y - position.y;
         const distance = Math.hypot(dx, dy);
-        if (distance > 1.05) continue;
-        const damage = Math.max(0, Math.round(12 * (1 - distance / 1.05)));
+        if (distance > 1.65) continue;
+        const damage = Math.max(0, Math.round(16 * (1 - distance / 1.65)));
         if (damage > 0) {
           const applied = Math.min(target.health, damage);
           target.health -= applied;
@@ -1974,9 +2003,32 @@
         ctx.strokeStyle = "#8de7ff"; ctx.lineWidth = Math.max(2, 4 * fade);
         ctx.beginPath(); ctx.arc(center.x, center.y, radius, 0, Math.PI * 2); ctx.stroke();
         ctx.beginPath(); ctx.arc(center.x, center.y, radius * 0.68, 0, Math.PI * 2); ctx.stroke();
+      } else if (effect.type === "flamethrower") {
+        const half = effect.coneDegrees * Math.PI / 360;
+        const left = effect.angle - half, right = effect.angle + half;
+        const length = effect.range * scale * (0.72 + 0.28 * Math.sin(progress * Math.PI));
+        const a = { x: center.x + Math.cos(left) * length, y: center.y - Math.sin(left) * length };
+        const b = { x: center.x + Math.cos(right) * length, y: center.y - Math.sin(right) * length };
+        const gradient = ctx.createLinearGradient(center.x, center.y, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        gradient.addColorStop(0, "rgba(255,230,145,0.72)"); gradient.addColorStop(0.45, "rgba(255,117,34,0.46)"); gradient.addColorStop(1, "rgba(255,55,20,0.02)");
+        ctx.fillStyle = gradient; ctx.beginPath(); ctx.moveTo(center.x, center.y); ctx.lineTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.closePath(); ctx.fill();
+        for (let spark = 0; spark < 12; spark++) {
+          const t = (spark / 12 + progress * 0.7) % 1;
+          const angle = left + (right - left) * ((spark * 0.618) % 1);
+          const point = worldToScreen(effect.x + Math.cos(angle) * effect.range * t, effect.y + Math.sin(angle) * effect.range * t, scale, offsetX);
+          ctx.fillStyle = spark % 2 ? "#ffe29a" : "#ff762f"; ctx.globalAlpha = fade * (0.45 + 0.5 * Math.sin((progress + spark) * 14));
+          ctx.beginPath(); ctx.arc(point.x, point.y, Math.max(2, scale * 0.045), 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (effect.type === "saw") {
+        const endX = center.x + Math.cos(effect.angle) * effect.range * scale * progress;
+        const endY = center.y - Math.sin(effect.angle) * effect.range * scale * progress;
+        ctx.strokeStyle = "#f6d56e"; ctx.lineWidth = Math.max(4, scale * 0.18); ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(center.x, center.y); ctx.lineTo(endX, endY); ctx.stroke();
+        ctx.strokeStyle = "#fff4c4"; ctx.lineWidth = Math.max(1.5, scale * 0.045); ctx.stroke();
       } else if (effect.type === "disintegration") {
         const length = effect.range * scale * progress;
-        const left = effect.angle - Math.PI / 6, right = effect.angle + Math.PI / 6;
+        const halfAngle = effect.coneDegrees ? effect.coneDegrees * Math.PI / 360 : Math.PI / 6;
+        const left = effect.angle - halfAngle, right = effect.angle + halfAngle;
         const ax = center.x + Math.cos(left) * length, ay = center.y - Math.sin(left) * length;
         const bx = center.x + Math.cos(right) * length, by = center.y - Math.sin(right) * length;
         const gradient = ctx.createLinearGradient(center.x, center.y, (ax + bx) / 2, (ay + by) / 2);
@@ -2011,7 +2063,8 @@
       ctx.lineWidth = 3;
       ctx.strokeStyle = "#17232b";
       ctx.fillStyle = popup.direct ? "#ffe08a" : "#ffffff";
-      const label = "-" + popup.damage;
+      const label = popup.positive ? "+" + popup.damage : "-" + popup.damage;
+      if (popup.positive) ctx.fillStyle = "#8df0a8";
       ctx.strokeText(label, screen.x, screen.y);
       ctx.fillText(label, screen.x, screen.y);
       ctx.restore();
@@ -2029,7 +2082,7 @@
     const radius = Math.max(3, scale * (buzzsaw ? 0.19 : 0.105));
     ctx.save();
     if (straight) {
-      const length = projectileAttackBehavior === "sniper" ? 48 : projectileAttackBehavior === "machine-gun" ? 24 : 6;
+      const length = projectileAttackBehavior === "sniper" ? 22 : projectileAttackBehavior === "machine-gun" ? 24 : 6;
       ctx.translate(screen.x, screen.y); ctx.rotate(angle);
       ctx.strokeStyle = "#e8fbff"; ctx.fillStyle = "#fff4c4";
       ctx.lineWidth = projectileAttackBehavior === "shotgun" ? 0 : 2.4;
@@ -2353,6 +2406,18 @@
   function updateAimModeLabel() {
     aimModeButton.textContent = aimMode === "pullback" ? "Aim: Pullback" : "Aim: Precision";
     document.body.classList.toggle("aim-precision", aimMode === "precision");
+    document.body.classList.toggle("aim-pullback", aimMode === "pullback");
+    cancelAimButton.hidden = aimMode !== "pullback";
+    updateHud();
+  }
+
+  function cancelPullback() {
+    if (pullbackPointer !== null && canvas.hasPointerCapture?.(pullbackPointer)) canvas.releasePointerCapture(pullbackPointer);
+    pullbackPointer = null;
+    pullbackOrigin = null;
+    pullbackDistance = 0;
+    statusEl.textContent = "Aim cancelled";
+    updateHud();
   }
 
   function updatePullbackAim(event) {
@@ -2583,8 +2648,22 @@
     statusEl.textContent = "Hazards " + (hazardsEnabled ? "enabled" : "disabled") + " for the next game";
   });
   document.getElementById("new-map").addEventListener("click", openDraft);
-  fireButton.addEventListener("click", () => fire("normal"));
-  specialButton.addEventListener("click", () => fire("special"));
+  fireButton.addEventListener("click", () => {
+    if (aimMode === "pullback") {
+      selectedAttackType = "normal";
+      statusEl.textContent = "Fire selected — pull back and release to fire";
+      updateHud();
+    } else fire("normal");
+  });
+  specialButton.addEventListener("click", () => {
+    if (aimMode === "pullback") {
+      if (!WeaponSystem.canUseSpecial(activeCharacter()?.weaponState)) return;
+      selectedAttackType = "special";
+      statusEl.textContent = "Special selected — pull back and release to use it";
+      updateHud();
+    } else fire("special");
+  });
+  cancelAimButton.addEventListener("click", cancelPullback);
   endTurnButton.addEventListener("click", changeTurn);
   aimModeButton.addEventListener("click", () => {
     aimMode = aimMode === "pullback" ? "precision" : "pullback";
@@ -2687,7 +2766,7 @@
     const shouldFire = pullbackDistance >= 18;
     pullbackPointer = null;
     pullbackOrigin = null;
-    if (shouldFire) fire();
+    if (shouldFire) fire(selectedAttackType);
   };
   canvas.addEventListener("pointerup", finishPullback);
   canvas.addEventListener("pointercancel", event => {
@@ -2730,6 +2809,11 @@
   }, { passive: false });
 
   window.addEventListener("keydown", event => {
+    if (event.key === "Escape" && pullbackPointer !== null) {
+      cancelPullback();
+      event.preventDefault();
+      return;
+    }
     if (event.key === "+" || event.key === "=") {
       cameraZoom = Math.min(2.4, cameraZoom * 1.12);
       cameraUserControlled = true;
