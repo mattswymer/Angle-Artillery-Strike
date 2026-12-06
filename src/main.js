@@ -672,7 +672,6 @@
     if (!canAct(character) || character !== activeCharacter() || projectile || pendingTurnChange ||
         activeAction === "move" || activeAction === "attack") return;
     const angle = Number(angleInput.value) * Math.PI / 180;
-    const power = Number(powerInput.value) / 100;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
     const requestedSpecial = attackType === "special" ? WeaponSystem.specialFor(character.characterId) : null;
