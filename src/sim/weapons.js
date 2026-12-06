@@ -11,9 +11,9 @@
   const BASE_HEALTH = 100;
   const COOLDOWN_TURNS = 2;
   const SPECIALS = Object.freeze({
-    butcher:   { name: "Saw", behavior: "terrain-saw", cooldown: COOLDOWN_TURNS, implemented: true, damage: 5, terrain: "narrow-deep-cut" },
+    butcher:   { name: "Saw", behavior: "terrain-saw", cooldown: COOLDOWN_TURNS, implemented: true, damage: 5, range: 12, terrain: "narrow-deep-cut" },
     rook:      { name: "Fortify", behavior: "fortify", cooldown: COOLDOWN_TURNS, implemented: true, bonusHealth: 25, bonusHealthCap: 125 },
-    torch:     { name: "Flamethrower", behavior: "flamethrower", cooldown: COOLDOWN_TURNS, implemented: true, damagePerTick: 5, ticks: 5, tickIntervalSeconds: 0.5, range: 3.2, coneDegrees: 55 },
+    torch:     { name: "Flamethrower", behavior: "flamethrower", cooldown: COOLDOWN_TURNS, implemented: true, damagePerTick: 5, ticks: 5, tickIntervalSeconds: 0.5, range: 5.4, coneDegrees: 55 },
     grenade:   { name: "Grenade", behavior: "grenade", cooldown: COOLDOWN_TURNS, implemented: true, damage: 40, rangeMultiplier: 0.5, blastRadiusMultiplier: 2 },
     fuse:      { name: "Mine", behavior: "mine", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, triggerRadius: 1.05 },
     tank:      { name: "Bunker Buster", behavior: "bunker-buster", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, penetrationDistance: 3.0, blastRadiusMultiplier: 2.5 },
@@ -21,12 +21,12 @@
     atlas:     { name: "Shockwave", behavior: "shockwave", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, radius: 4.2, knockback: 15, affectsFriendly: true },
     viper:     { name: "Sniper", behavior: "sniper", cooldown: COOLDOWN_TURNS, implemented: true, headDamage: 100, torsoDamage: 50, legDamage: 25, splashDamage: 0 },
     sprocket:  { name: "Scatter Shot", behavior: "scatter", cooldown: COOLDOWN_TURNS, implemented: true, projectileCount: 5, powerOffsets: [-10, -5, 0, 5, 10], damagePerProjectile: 10, splashDamage: 0 },
-    flint:     { name: "Homing Shot", behavior: "homing", cooldown: COOLDOWN_TURNS, implemented: true, damage: 20, turnRateDegreesPerSecond: 22, acquisitionAtApex: true, terrainBlocksLock: true },
-    quarry:    { name: "Cluster", behavior: "cluster", cooldown: COOLDOWN_TURNS, implemented: true, damagePerBomblet: 19, bombletCount: 3, bounceCount: 1, splashDamage: 0 },
+    flint:     { name: "Homing Shot", behavior: "homing", cooldown: COOLDOWN_TURNS, implemented: true, damage: 20, turnRateDegreesPerSecond: 85, acquisitionAtApex: true, terrainBlocksLock: false },
+    quarry:    { name: "Cluster", behavior: "cluster", cooldown: COOLDOWN_TURNS, implemented: true, damagePerBomblet: 19, bombletCount: 3, bounceCount: 3, splashDamage: 0 },
     slingshot: { name: "Shotgun", behavior: "shotgun", cooldown: COOLDOWN_TURNS, implemented: true, damage: 30, range: 5, coneDegrees: 60, splashDamage: 0 },
     mortar:    { name: "Machine Gun", behavior: "machine-gun", cooldown: COOLDOWN_TURNS, implemented: true, projectileCount: 5, damagePerProjectile: 10, range: 24, spreadDegrees: 0, splashDamage: 0 },
     ricochet:  { name: "Blastwave", behavior: "blastwave", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, radius: 4.2, knockback: 15 },
-    eraser:    { name: "Disintegration Ray", behavior: "disintegration-ray", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, range: 5.2, coneDegrees: 60, terrainOnly: true }
+    eraser:    { name: "Disintegration Ray", behavior: "disintegration-ray", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, range: 9.0, coneDegrees: 40, terrainOnly: true }
   });
 
   function specialFor(characterId) { return SPECIALS[characterId] || null; }
