@@ -531,6 +531,101 @@
     }
   }
 
+  function applySpecialDamage(attacker, target, damage, label) {
+    if (!target || target.eliminated || damage <= 0) return;
+    const applied = Math.min(target.health, damage);
+    target.health = Math.max(0, target.health - damage);
+    CombatRules.recordDamage(attacker, target, applied);
+    const p = target.body.getPosition();
+    damagePopups.push({ x: p.x, y: p.y + 0.9, damage: applied, direct: true, expires: performance.now() + 1100 });
+    if (target.health <= 0) {
+      target.eliminated = true;
+      CombatRules.recordElimination(attacker, target);
+      target.destroy();
+    }
+    return applied;
+  }
+
+  function resolveInstantSpecial(character, special, angle) {
+    const behavior = special?.behavior;
+    if (!["fortify", "flamethrower", "shockwave", "shotgun", "disintegration-ray"].includes(behavior)) return false;
+    if (!WeaponSystem.useAttack(character.weaponState, "special")) return true;
+    const origin = character.body.getPosition();
+    const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+    const inCone = (target, range, degrees) => {
+      const p = target.body.getPosition();
+      const dx = p.x - origin.x, dy = p.y - origin.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > range || distance < 0.05) return false;
+      const dot = (dx * direction.x + dy * direction.y) / distance;
+      return dot >= Math.cos(degrees * Math.PI / 360);
+    };
+    let affected = 0;
+    if (behavior === "fortify") {
+      character.maxHealth = 150;
+      character.health = Math.min(150, character.health + 50);
+      statusEl.textContent = character.displayName + " fortified: up to 50 bonus health";
+    } else if (behavior === "shockwave") {
+      for (const target of characters) {
+        if (target.eliminated) continue;
+        const p = target.body.getPosition();
+        const dx = p.x - origin.x, dy = p.y - origin.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > special.radius) continue;
+        const falloff = Math.max(0.25, 1 - distance / special.radius);
+        const impulse = V(dx / Math.max(0.1, distance) * special.knockback * falloff,
+          dy / Math.max(0.1, distance) * special.knockback * falloff + 1.2);
+        target.enterRagdoll(impulse, null);
+        if (target.rig) applyBlastToRig(target.rig, origin, special.knockback * falloff, special.radius);
+        affected++;
+      }
+      statusEl.textContent = "Shockwave: " + affected + " combatants knocked back";
+    } else if (behavior === "flamethrower" || behavior === "shotgun") {
+      const range = special.range;
+      const degrees = special.coneDegrees;
+      const damage = behavior === "flamethrower" ? special.damagePerTick * special.ticks : special.damage;
+      for (const target of characters) {
+        if (target === character || target.eliminated || !inCone(target, range, degrees)) continue;
+        // The cone is blocked by solid terrain; a short ray check prevents hits through walls.
+        const p = target.body.getPosition();
+        let blocked = false;
+        world.rayCast(V(origin.x, origin.y + 0.65), V(p.x, p.y + 0.65), fixture => {
+          if (fixture.getBody().getUserData()?.kind === "terrain") { blocked = true; return 0; }
+          return -1;
+        });
+        if (blocked) continue;
+        applySpecialDamage(character, target, damage, behavior);
+        if (target.rig && !target.eliminated) {
+          target.enterRagdoll(V(direction.x * 5, direction.y * 3 + 1), null);
+        }
+        affected++;
+      }
+      statusEl.textContent = (behavior === "flamethrower" ? "Flamethrower" : "Shotgun") +
+        ": " + affected + " combatants hit for up to " + damage + " damage";
+    } else if (behavior === "disintegration-ray") {
+      let removed = 0;
+      const steps = 28;
+      for (let step = 1; step <= steps; step++) {
+        const distance = special.range * step / steps;
+        const centerX = origin.x + direction.x * distance;
+        const centerY = origin.y + 0.65 + direction.y * distance;
+        const width = 0.12 + 0.22 * (step / steps);
+        for (let offset = -2; offset <= 2; offset++) {
+          const side = offset * width * 0.45;
+          removed += terrainSystem.carveCircle(
+            centerX - direction.y * side, centerY + direction.x * side, width
+          );
+        }
+      }
+      if (removed) rebuildTerrain();
+      statusEl.textContent = "Disintegration Ray erased " + removed + " terrain cells";
+    }
+    evaluateMatchOutcome();
+    updateHud();
+    changeTurn();
+    return true;
+  }
+
   function fire(attackType = "normal") {
     const character = activeCharacter();
     if (attackType === "special" && !WeaponSystem.canUseSpecial(character?.weaponState)) return;
@@ -540,6 +635,8 @@
     const power = Number(powerInput.value) / 100;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
+    const requestedSpecial = attackType === "special" ? WeaponSystem.specialFor(character.characterId) : null;
+    if (requestedSpecial && resolveInstantSpecial(character, requestedSpecial, angle)) return;
     const firingPose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
     if (!firingPose) return;
     const muzzle = muzzleFromPose(firingPose, angle);
@@ -658,6 +755,10 @@
     }
   }
 
+  function specialKnockback(distance, radius, strength) {
+    return strength * Math.max(0, 1 - distance / radius);
+  }
+
   function explode() {
     if (!projectile && !pendingMineBlast) return;
     const wasShot = Boolean(projectile);
@@ -721,12 +822,17 @@
         }))
       });
       const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35
-        : blast.source === "cluster" ? 0.52 : attackBehavior === "terrain-saw" ? 1.15
+        : blast.source === "cluster" ? 0.52
+        : attackBehavior === "sniper" || attackBehavior === "blastwave" ? 0
+        : attackBehavior === "terrain-saw" ? 1.15
         : attackBehavior === "ricochet" ? 0.9 : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
-        : blast.source === "cluster" ? 1.35 : attackBehavior === "heavy-impact" ? 3.35
-        : attackBehavior === "ricochet" ? 2.15 : 2.6;
-      removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
+        : blast.source === "cluster" ? 1.35
+        : attackBehavior === "grenade" || attackBehavior === "bunker-buster" ? 5.2
+        : attackBehavior === "heavy-impact" ? 3.35
+        : attackBehavior === "ricochet" ? 2.15
+        : attackBehavior === "blastwave" ? 2.4 : 2.6;
+      if (craterRadius > 0) removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
 
       for (const character of characters) {
         if (character.eliminated) continue;
@@ -735,11 +841,20 @@
         const dy = p.y - blast.point.y;
         const distance = Math.hypot(dx, dy);
         const isDirectTarget = blast.directHit?.character === character;
-        const baseDamage = CombatRules.damageForHit({
+        let baseDamage = CombatRules.damageForHit({
           direct: isDirectTarget,
           location: isDirectTarget ? blast.directHit.location : "splash",
           distance, blastRadius
         });
+        if (attackBehavior === "sniper") {
+          baseDamage = isDirectTarget
+            ? (blast.directHit.location === "head" ? 100 : blast.directHit.location === "legs" ? 25 : 50)
+            : 0;
+        } else if (attackBehavior === "blastwave") {
+          baseDamage = 0;
+        } else if (attackBehavior === "cluster") {
+          baseDamage = Math.round(baseDamage * (2 / 3));
+        }
         const damage = attackBehavior === "heavy-impact" ? Math.round(baseDamage * 1.5)
           : attackBehavior === "ricochet" ? Math.round(baseDamage * 1.2) : baseDamage;
 
@@ -758,11 +873,14 @@
           });
         }
 
-        const knockback = 4.5 * Math.max(0, 1 - distance / 3.3);
-        const impactStrength = 11 * Math.max(0, 1 - distance / blastRadius);
+        const knockback = attackBehavior === "blastwave"
+          ? specialKnockback(distance, blastRadius, 11)
+          : 4.5 * Math.max(0, 1 - distance / 3.3);
+        const impactStrength = (attackBehavior === "blastwave" ? 15 : 11) *
+          Math.max(0, 1 - distance / blastRadius);
         if (isDirectTarget || impactStrength > 3.5) {
           const length = Math.max(0.1, distance);
-          const deltaV = isDirectTarget ? 12 : 11;
+          const deltaV = attackBehavior === "blastwave" ? 15 : isDirectTarget ? 12 : 11;
           const dv = V(
             dx / length * deltaV * Math.max(0.2, 1 - distance / blastRadius),
             dy / length * deltaV * Math.max(0.2, 1 - distance / blastRadius) + 0.5
