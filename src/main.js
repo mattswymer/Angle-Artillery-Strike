@@ -855,7 +855,9 @@
     cameraTransitionPhase = "shot";
     statusEl.textContent = projectileBurstBehavior === "scatter"
       ? "Scatter Shot — next power " + next.power
-      : "Machine Gun — burst shot " + (5 - projectileBurstQueue.length) + " of 5";
+      : projectileBurstBehavior === "cluster-bomblet"
+        ? "Cluster bomblet " + (3 - projectileBurstQueue.length) + " of 3"
+        : "Machine Gun — burst shot " + (5 - projectileBurstQueue.length) + " of 5";
     return true;
   }
 
@@ -904,7 +906,7 @@
       projectileBurstOwner = attackOwner;
       projectileBurstBehavior = "cluster-bomblet";
       projectileBurstAngle = baseAngle;
-      projectileBurstStart = { x: point.x, y: point.y };
+      projectileBurstStart = { x: point.x, y: point.y + 0.32 };
       statusEl.textContent = "Cluster split — three bouncing bomblets released";
       if (launchNextBurstProjectile()) return;
       projectileBurstQueue = [];
