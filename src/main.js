@@ -1912,15 +1912,19 @@
             if (damage > 0) applySpecialDamage(pellet.owner, target, damage, "scatter");
           }
         } else if (hitTarget && !hitTarget.eliminated) {
-          const previousDamage = shotgunDamageByTarget.get(hitTarget) || 0;
-          const damage = Math.min(pellet.damage || 2, Math.max(0, 50 - previousDamage));
-          if (damage > 0) {
-            applySpecialDamage(pellet.owner, hitTarget, damage, "shotgun");
-            shotgunDamageByTarget.set(hitTarget, previousDamage + damage);
+          if (pellet.style === "machine-gun") {
+            applySpecialDamage(pellet.owner, hitTarget, pellet.damage || 10, "machine-gun");
+          } else {
+            const previousDamage = shotgunDamageByTarget.get(hitTarget) || 0;
+            const damage = Math.min(pellet.damage || 2, Math.max(0, 50 - previousDamage));
+            if (damage > 0) {
+              applySpecialDamage(pellet.owner, hitTarget, damage, "shotgun");
+              shotgunDamageByTarget.set(hitTarget, previousDamage + damage);
+            }
+            const p = hitTarget.body.getPosition();
+            const dx = p.x - current.x, dy = p.y - current.y, distance = Math.max(0.1, Math.hypot(dx, dy));
+            if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dx / distance * 3, dy / distance * 3 + 1), null);
           }
-          const p = hitTarget.body.getPosition();
-          const dx = p.x - current.x, dy = p.y - current.y, distance = Math.max(0.1, Math.hypot(dx, dy));
-          if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dx / distance * 3, dy / distance * 3 + 1), null);
         }
         if (hitHazard) {
           const triggered = hazards?.trigger(hitHazard);
@@ -2135,10 +2139,11 @@
     const radius = Math.max(3, scale * (buzzsaw ? 0.19 : 0.105));
     ctx.save();
     if (straight) {
-      const length = projectileAttackBehavior === "sniper" ? 22 : projectileAttackBehavior === "machine-gun" ? 24 : 6;
+      const length = projectileAttackBehavior === "sniper" ? 42 : projectileAttackBehavior === "machine-gun" ? 24 : 6;
       ctx.translate(screen.x, screen.y); ctx.rotate(angle);
       ctx.strokeStyle = "#e8fbff"; ctx.fillStyle = "#fff4c4";
       ctx.lineWidth = projectileAttackBehavior === "shotgun" ? 0 : 2.4;
+      if (projectileAttackBehavior === "sniper") ctx.setLineDash([7, 6]);
       if (projectileAttackBehavior === "shotgun") {
         ctx.beginPath(); ctx.arc(0, 0, Math.max(2.5, scale * 0.055), 0, Math.PI * 2); ctx.fill();
       } else {
