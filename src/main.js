@@ -656,15 +656,19 @@
     } else if (behavior === "disintegration-ray") {
       let removed = 0;
       const steps = 28;
+      const halfAngle = special.coneDegrees * Math.PI / 360;
+      const angularSteps = 20;
+      const baseAngle = Math.atan2(direction.y, direction.x);
       for (let step = 1; step <= steps; step++) {
         const distance = special.range * step / steps;
-        const centerX = origin.x + direction.x * distance;
-        const centerY = origin.y + 0.65 + direction.y * distance;
-        const width = 0.12 + 0.22 * (step / steps);
-        for (let offset = -2; offset <= 2; offset++) {
-          const side = offset * width * 0.45;
+        const radius = 0.14 + 0.06 * (step / steps);
+        for (let ray = 0; ray <= angularSteps; ray++) {
+          const angleOffset = -halfAngle + (ray / angularSteps) * halfAngle * 2;
+          const rayAngle = baseAngle + angleOffset;
           removed += terrainSystem.carveCircle(
-            centerX - direction.y * side, centerY + direction.x * side, width, true
+            origin.x + Math.cos(rayAngle) * distance,
+            origin.y + 0.65 + Math.sin(rayAngle) * distance,
+            radius, true
           );
         }
       }
