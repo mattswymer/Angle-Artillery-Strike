@@ -75,6 +75,7 @@
   let projectileBurstAngle = 0;
   let projectileBurstOwner = null;
   let projectileBurstBehavior = null;
+  let projectileBurstStart = null;
   let projectilePrevious = null;
   let impactPoint = null;
   let projectileHit = null;
@@ -433,6 +434,7 @@
     projectileBurstQueue = [];
     projectileBurstOwner = null;
     projectileBurstBehavior = null;
+    projectileBurstStart = null;
     projectilePrevious = null;
     shotPredictedImpact = null;
     impactPoint = null;
@@ -732,6 +734,7 @@
     projectileBurstAngle = angle;
     projectileBurstOwner = projectileBurstQueue.length ? character : null;
     projectileBurstBehavior = projectileBurstQueue.length ? special.behavior : null;
+    projectileBurstStart = projectileBurstQueue.length ? { x: start.x, y: start.y } : null;
     projectile = body;
     projectileOwner = character;
     projectileAttackType = attackType;
@@ -815,10 +818,7 @@
     }
     const angle = projectileBurstAngle;
     const dx = Math.cos(angle), dy = Math.sin(angle);
-    const pose = owner.mode === "active" ? owner.pose() : ragdollStickmanPose(owner);
-    if (!pose) return false;
-    const muzzle = muzzleFromPose(pose, angle);
-    const start = V(muzzle.x + dx * 0.22, muzzle.y + dy * 0.22);
+    const start = V(projectileBurstStart.x, projectileBurstStart.y);
     const body = world.createBody({
       type: "dynamic", position: start, bullet: true, linearDamping: 0,
       userData: { kind: "projectile" }
