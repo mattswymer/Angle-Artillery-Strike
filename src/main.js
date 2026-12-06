@@ -739,6 +739,8 @@
           filterGroupIndex: character.collisionGroup
         });
         fixture.setUserData({ kind: "scatter-pellet" });
+      fixture.setSensor(true);
+        fixture.setSensor(true);
         const speed = POWER_100_SPEED * 4;
         body.setLinearVelocity(V(dx * speed, dy * speed));
         return {
@@ -782,6 +784,7 @@
           damage: scatter ? 10 : 30, style: scatter ? "dot" : "shotgun"
         };
       });
+      if (scatter) machineGunCameraTarget = scatterPellets[Math.floor(scatterPellets.length / 2)]?.body || null;
       statusEl.textContent = scatter
         ? "Scatter Shot — five rounds fired together"
         : "Shotgun — nine straight pellets fired together";
@@ -1806,8 +1809,27 @@
         return -1;
       });
       if (hitTarget || terrainHit || hitHazard || current.x < 0 || current.x > WORLD_WIDTH || current.y < -TERRAIN_DEPTH) {
-        if (hitTarget && !hitTarget.eliminated) {
-          applySpecialDamage(pellet.owner, hitTarget, pellet.damage || 10, pellet.style || "scatter");
+        if (pellet.style === "scatter") {
+          const radius = 1.05;
+          explosionEffects.push({
+            x: current.x, y: current.y, started: performance.now(), duration: 420, radius,
+            particles: Array.from({ length: 9 }, () => ({
+              angle: Math.random() * Math.PI * 2, speed: 1.5 + Math.random() * 2.5,
+              size: 0.035 + Math.random() * 0.055
+            }))
+          });
+          const removed = terrainSystem.carveCircle(current.x, current.y, 0.28, true);
+          if (removed) rebuildTerrain();
+          for (const target of characters) {
+            if (target.eliminated) continue;
+            const p = target.body.getPosition();
+            const distance = Math.hypot(p.x - current.x, p.y - current.y);
+            if (distance > radius) continue;
+            const damage = Math.max(0, Math.round(10 * (1 - distance / radius)));
+            if (damage > 0) applySpecialDamage(pellet.owner, target, damage, "scatter");
+          }
+        } else if (hitTarget && !hitTarget.eliminated) {
+          applySpecialDamage(pellet.owner, hitTarget, pellet.damage || 10, pellet.style || "shotgun");
           const p = hitTarget.body.getPosition();
           const dx = p.x - current.x, dy = p.y - current.y, distance = Math.max(0.1, Math.hypot(dx, dy));
           if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dx / distance * 3, dy / distance * 3 + 1), null);
