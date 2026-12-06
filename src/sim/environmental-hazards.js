@@ -43,7 +43,7 @@
     const hazards = new Map();
     const fires = new Map();
 
-    function addType(type, x, y) {
+    function addType(type, x, y, owner = null) {
       const id = nextId++;
       const radius = type === "explosive-barrel" ? BARREL_RADIUS : MINE_RADIUS;
       const body = world.createBody({
@@ -56,7 +56,7 @@
         friction: 0.72, restitution: 0.08
       });
       fixture.setUserData({ kind: "hazard", hazardType: type, hazardId: id });
-      const hazard = { id, type, body, radius };
+      const hazard = { id, type, body, radius, owner, armed: type !== "landmine" || !owner };
       hazards.set(id, hazard);
       return hazard;
     }
@@ -114,6 +114,11 @@
       for (const [id, hazard] of hazards) {
         if (hazard.type !== "landmine") continue;
         const p = hazard.body.getPosition();
+        if (!hazard.armed) {
+          const ownerPosition = hazard.owner && !hazard.owner.eliminated ? hazard.owner.body.getPosition() : null;
+          if (ownerPosition && Math.hypot(ownerPosition.x - p.x, ownerPosition.y - p.y) <= MINE_TRIGGER_RADIUS * 1.35) continue;
+          hazard.armed = true;
+        }
         const target = combatants.find(character => {
           if (character.eliminated) return false;
           const actor = character.body.getPosition();
@@ -212,7 +217,7 @@
 
     return {
       add: (x, y) => addType("explosive-barrel", x, y),
-      addMine: (x, y) => addType("landmine", x, y),
+      addMine: (x, y, owner = null) => addType("landmine", x, y, owner),
       addFire, tickFire,
       get, trigger, triggerWithin, triggerNearby, draw,
       get count() { return hazards.size; },
