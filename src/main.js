@@ -11,6 +11,7 @@
   const angleValue = document.getElementById("angle-value");
   const powerValue = document.getElementById("power-value");
   const fireButton = document.getElementById("fire");
+  const specialButton = document.getElementById("special");
   const endTurnButton = document.getElementById("end-turn");
   const hazardsButton = document.getElementById("hazards-toggle");
   const aimModeButton = document.getElementById("aim-mode");
@@ -62,6 +63,9 @@
   let pullbackDistance = 0;
   let projectile = null;
   let projectileOwner = null;
+  let projectileAttackType = null;
+  let projectileAttackBehavior = null;
+  let projectileVelocity = null;
   let projectilePrevious = null;
   let impactPoint = null;
   let projectileHit = null;
@@ -245,6 +249,7 @@
       role: definition?.role || "Test combatant",
       aimAngle: team === 0 ? 0 : 180, aimPower: 100
     });
+    actor.weaponState = WeaponSystem.createState(actor.characterId);
     return actor;
   }
 
@@ -409,6 +414,9 @@
     activeCanActLastFrame = false;
     projectile = null;
     projectileOwner = null;
+    projectileAttackType = null;
+    projectileAttackBehavior = null;
+    projectileVelocity = null;
     projectilePrevious = null;
     shotPredictedImpact = null;
     impactPoint = null;
@@ -440,6 +448,9 @@
     hazardsButton?.setAttribute?.("aria-pressed", String(hazardsEnabled));
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
+    const special = WeaponSystem.specialFor(active?.characterId);
+    specialButton.textContent = special ? `Special: ${special.name} (${active.weaponState.specialCooldown ? active.weaponState.specialCooldown + " turns" : "Ready"})` : "No special";
+    specialButton.disabled = !special || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     endTurnButton.disabled = !canAct(active) || activeAction !== "move" || Boolean(projectile) || pendingTurnChange;
   }
 
@@ -514,8 +525,9 @@
     }
   }
 
-  function fire() {
+  function fire(attackType = "normal") {
     const character = activeCharacter();
+    if (attackType === "special" && !WeaponSystem.canUseSpecial(character?.weaponState)) return;
     if (!canAct(character) || character !== activeCharacter() || projectile || pendingTurnChange ||
         activeAction === "move" || activeAction === "attack") return;
     const angle = Number(angleInput.value) * Math.PI / 180;
@@ -547,6 +559,8 @@
       statusEl.textContent = "Shot blocked by terrain — adjust your angle or position";
       return;
     }
+    if (!WeaponSystem.useAttack(character.weaponState, attackType)) return;
+    const special = attackType === "special" ? WeaponSystem.specialFor(character.characterId) : null;
     activeAction = "attack";
     updateHud();
     const start = V(muzzle.x + dx * launchDistance, muzzle.y + dy * launchDistance);
@@ -568,6 +582,9 @@
     body.setLinearVelocity(V(dx * speed, dy * speed));
     projectile = body;
     projectileOwner = character;
+    projectileAttackType = attackType;
+    projectileAttackBehavior = special?.behavior || null;
+    projectileVelocity = { x: dx * speed, y: dy * speed };
     shotCameraStarted = performance.now();
     shotCameraStartZoom = cameraZoom;
     shotPredictedImpact = predictTerrainImpact(start, { x: dx * speed, y: dy * speed });
@@ -640,9 +657,15 @@
     const currentPosition = projectile?.getPosition();
     const point = mineBlast ? V(mineBlast.x, mineBlast.y) : (impactPoint || currentPosition);
     const attackOwner = mineBlast ? null : projectileOwner;
+    const attackType = mineBlast ? "normal" : projectileAttackType;
+    const attackBehavior = mineBlast ? null : projectileAttackBehavior;
+    const shotVelocity = projectileVelocity;
     if (projectile) world.destroyBody(projectile);
     projectile = null;
     projectileOwner = null;
+    projectileAttackType = null;
+    projectileAttackBehavior = null;
+    projectileVelocity = null;
     projectilePrevious = null;
     impactPoint = null;
     const directHit = mineBlast ? null : projectileHit;
@@ -658,6 +681,20 @@
       directHit: firstHazard ? null : directHit,
       source: firstSource
     }];
+    if (attackBehavior === "cluster" && !firstHazard) {
+      blasts.push(
+        { point: V(point.x - 1.05, point.y + 0.35), directHit: null, source: "cluster" },
+        { point: V(point.x + 1.05, point.y + 0.35), directHit: null, source: "cluster" }
+      );
+    }
+    if (attackBehavior === "terrain-saw" && shotVelocity) {
+      const speed = Math.max(0.001, Math.hypot(shotVelocity.x, shotVelocity.y));
+      const backX = -shotVelocity.x / speed;
+      const backY = -shotVelocity.y / speed;
+      for (let step = 1; step <= 10; step++) {
+        removedCells += terrainSystem.carveCircle(point.x + backX * step * 0.24, point.y + backY * step * 0.24, 0.34);
+      }
+    }
     const damageEvents = [];
     let removedCells = 0;
 
@@ -674,8 +711,10 @@
           size: 0.045 + Math.random() * 0.095
         }))
       });
-      const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35 : 1.7;
-      const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25 : 2.6;
+      const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35
+        : blast.source === "cluster" ? 0.52 : attackBehavior === "terrain-saw" ? 1.15 : 1.7;
+      const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
+        : blast.source === "cluster" ? 1.35 : attackBehavior === "heavy-impact" ? 3.35 : 2.6;
       removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
 
       for (const character of characters) {
@@ -685,11 +724,12 @@
         const dy = p.y - blast.point.y;
         const distance = Math.hypot(dx, dy);
         const isDirectTarget = blast.directHit?.character === character;
-        const damage = CombatRules.damageForHit({
+        const baseDamage = CombatRules.damageForHit({
           direct: isDirectTarget,
           location: isDirectTarget ? blast.directHit.location : "splash",
           distance, blastRadius
         });
+        const damage = attackBehavior === "heavy-impact" ? Math.round(baseDamage * 1.5) : baseDamage;
 
         if (damage > 0) {
           const appliedDamage = Math.min(character.health, damage);
@@ -1618,6 +1658,7 @@
   function changeTurn() {
     if (projectile || pendingTurnChange) return;
     saveActiveAim();
+    WeaponSystem.completeTurn(activeCharacter()?.weaponState);
     held = { left: false, right: false, jump: false };
     jumpBufferTime = 0;
     coyoteTime = 0;
@@ -1787,7 +1828,8 @@
     statusEl.textContent = "Hazards " + (hazardsEnabled ? "enabled" : "disabled") + " for the next game";
   });
   document.getElementById("new-map").addEventListener("click", openDraft);
-  fireButton.addEventListener("click", fire);
+  fireButton.addEventListener("click", () => fire("normal"));
+  specialButton.addEventListener("click", () => fire("special"));
   endTurnButton.addEventListener("click", changeTurn);
   aimModeButton.addEventListener("click", () => {
     aimMode = aimMode === "pullback" ? "precision" : "pullback";
