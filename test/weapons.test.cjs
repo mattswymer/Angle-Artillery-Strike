@@ -35,6 +35,11 @@ test("damage budgets stay within the intended tactical envelope", () => {
   assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.57);
 });
 
+test("reduced projectile range uses the square-root speed multiplier", () => {
+  assert.ok(Math.abs(Weapons.rangeAdjustedPower(70, 0.5) - 49.4974746831) < 1e-8);
+  assert.ok(Math.abs((Weapons.rangeAdjustedPower(70, 0.5) / 70) ** 2 - 0.5) < 1e-10);
+});
+
 test("scatter shot uses five collinear shots with staggered power around aim", () => {
   assert.deepEqual(Weapons.scatterPowers(70), [60, 65, 70, 75, 80]);
   assert.deepEqual(Weapons.scatterPowers(10), [10, 10, 10, 15, 20]);
