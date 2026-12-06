@@ -950,7 +950,8 @@
         x: blast.point.x, y: blast.point.y, started: performance.now(),
         duration: 820, radius: blast.source === "barrel" ? 4.4 : blast.source === "landmine" ? 2.9
           : attackBehavior === "grenade" || attackBehavior === "bunker-buster" ? 5.2
-          : attackBehavior === "blastwave" ? 2.4 : 3.2,
+          : attackBehavior === "blastwave" ? 2.4
+          : attackBehavior === "cluster-bomblet" ? 1.35 : 3.2,
         particles: Array.from({ length: blast.source === "barrel" ? 22 : 15 }, () => ({
           angle: Math.random() * Math.PI * 2,
           speed: 2.2 + Math.random() * (blast.source === "barrel" ? 6.5 : 4.5),
