@@ -16,7 +16,7 @@
     torch:     { name: "Flamethrower", behavior: "flamethrower", cooldown: COOLDOWN_TURNS, implemented: true, damagePerTick: 5, ticks: 5, tickIntervalSeconds: 0.5, range: 3.2, coneDegrees: 55 },
     grenade:   { name: "Grenade", behavior: "grenade", cooldown: COOLDOWN_TURNS, implemented: true, damage: 40, rangeMultiplier: 0.5, blastRadiusMultiplier: 2 },
     fuse:      { name: "Mine", behavior: "mine", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, triggerRadius: 1.05 },
-    tank:      { name: "Bunker Buster", behavior: "bunker-buster", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, penetrationDistance: 2.2, blastRadiusMultiplier: 2.5 },
+    tank:      { name: "Bunker Buster", behavior: "bunker-buster", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, penetrationDistance: 3.0, blastRadiusMultiplier: 2.5 },
     buzzsaw:   { name: "Ricochet", behavior: "ricochet", cooldown: COOLDOWN_TURNS, implemented: true, damage: 40, bounces: 1, bounceSpeedRetention: 0.82 },
     atlas:     { name: "Shockwave", behavior: "shockwave", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, radius: 4.2, knockback: 15, affectsFriendly: true },
     viper:     { name: "Sniper", behavior: "sniper", cooldown: COOLDOWN_TURNS, implemented: true, headDamage: 100, torsoDamage: 50, legDamage: 25, splashDamage: 0 },
@@ -25,8 +25,8 @@
     quarry:    { name: "Cluster", behavior: "cluster", cooldown: COOLDOWN_TURNS, implemented: true, damagePerBomblet: 19, bombletCount: 3, bounceCount: 1, splashDamage: 0 },
     slingshot: { name: "Shotgun", behavior: "shotgun", cooldown: COOLDOWN_TURNS, implemented: true, damage: 30, range: 5, coneDegrees: 60, splashDamage: 0 },
     mortar:    { name: "Machine Gun", behavior: "machine-gun", cooldown: COOLDOWN_TURNS, implemented: true, projectileCount: 5, damagePerProjectile: 10, range: 24, spreadDegrees: 0, splashDamage: 0 },
-    ricochet:  { name: "Blastwave", behavior: "blastwave", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, radius: 2.4, knockback: 11 },
-    eraser:    { name: "Disintegration Ray", behavior: "disintegration-ray", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, range: 4.2, coneDegrees: 60, terrainOnly: true }
+    ricochet:  { name: "Blastwave", behavior: "blastwave", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, radius: 4.2, knockback: 15 },
+    eraser:    { name: "Disintegration Ray", behavior: "disintegration-ray", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, range: 5.2, coneDegrees: 60, terrainOnly: true }
   });
 
   function specialFor(characterId) { return SPECIALS[characterId] || null; }
