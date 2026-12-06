@@ -8,10 +8,10 @@
   // These are behavior identifiers, not final balance values. The simulation
   // owns the actual physics and damage implementation for each behavior.
   const SPECIALS = Object.freeze({
-    butcher:   { name: "Saw", behavior: "terrain-saw", cooldown: 2 },
-    grenade:   { name: "Cluster blast", behavior: "cluster", cooldown: 2 },
-    buzzsaw:   { name: "Ricocheting saw", behavior: "ricochet", cooldown: 2 },
-    slingshot: { name: "High-impact shot", behavior: "heavy-impact", cooldown: 2 },
+    butcher:   { name: "Saw", behavior: "terrain-saw", cooldown: 2, implemented: true },
+    grenade:   { name: "Cluster blast", behavior: "cluster", cooldown: 2, implemented: true },
+    buzzsaw:   { name: "Ricocheting saw", behavior: "ricochet", cooldown: 2, implemented: true },
+    slingshot: { name: "High-impact shot", behavior: "heavy-impact", cooldown: 2, implemented: true },
     flint:     { name: "Mortar burst", behavior: "mortar-burst", cooldown: 2 },
     rook:      { name: "Fortify", behavior: "fortify", cooldown: 2 },
     fuse:      { name: "Delayed charge", behavior: "delayed-charge", cooldown: 2 },
@@ -39,8 +39,12 @@
     };
   }
 
+  function isImplemented(characterId) {
+    return Boolean(SPECIALS[characterId]?.implemented);
+  }
+
   function canUseSpecial(state) {
-    return Boolean(state && SPECIALS[state.characterId] && state.specialCooldown === 0);
+    return Boolean(state && isImplemented(state.characterId) && state.specialCooldown === 0);
   }
 
   function useAttack(state, attackType) {
@@ -67,6 +71,6 @@
   }
 
   return {
-    SPECIALS, specialFor, createState, canUseSpecial, useAttack, completeTurn
+    SPECIALS, specialFor, isImplemented, createState, canUseSpecial, useAttack, completeTurn
   };
 });
