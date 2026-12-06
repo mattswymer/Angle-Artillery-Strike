@@ -67,6 +67,7 @@
   let projectileAttackType = null;
   let projectileAttackBehavior = null;
   let projectileVelocity = null;
+  let projectileBouncesRemaining = 0;
   let projectilePrevious = null;
   let impactPoint = null;
   let projectileHit = null;
@@ -418,6 +419,7 @@
     projectileAttackType = null;
     projectileAttackBehavior = null;
     projectileVelocity = null;
+    projectileBouncesRemaining = 0;
     projectilePrevious = null;
     shotPredictedImpact = null;
     impactPoint = null;
@@ -450,8 +452,11 @@
     fireButton.textContent = "Fire";
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     const special = WeaponSystem.specialFor(active?.characterId);
-    specialButton.textContent = special ? `Special: ${special.name} (${active.weaponState.specialCooldown ? active.weaponState.specialCooldown + " turns" : "Ready"})` : "No special";
-    specialButton.disabled = !special || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
+    const specialReady = special && WeaponSystem.isImplemented(active.characterId);
+    specialButton.textContent = specialReady
+      ? `Special: ${special.name} (${active.weaponState.specialCooldown ? active.weaponState.specialCooldown + " turns" : "Ready"})`
+      : special ? `Special: ${special.name} (Coming soon)` : "No special";
+    specialButton.disabled = !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     endTurnButton.disabled = !canAct(active) || activeAction !== "move" || Boolean(projectile) || pendingTurnChange;
   }
 
@@ -572,8 +577,10 @@
       linearDamping: 0,
       userData: { kind: "projectile" }
     });
+    const isBuzzsaw = special?.behavior === "ricochet";
     const fixture = body.createFixture({
-      shape: new P.Circle(0.105), density: 0.18, restitution: 0.18, friction: 0.2,
+      shape: new P.Circle(isBuzzsaw ? 0.19 : 0.105), density: isBuzzsaw ? 0.28 : 0.18,
+      restitution: isBuzzsaw ? 0.92 : 0.18, friction: isBuzzsaw ? 0.04 : 0.2,
       // Negative group index disables collision with the firing character's
       // own articulated bodies, without making the shot ghost through others.
       filterGroupIndex: character.collisionGroup
@@ -586,6 +593,7 @@
     projectileAttackType = attackType;
     projectileAttackBehavior = special?.behavior || null;
     projectileVelocity = { x: dx * speed, y: dy * speed };
+    projectileBouncesRemaining = isBuzzsaw ? 1 : 0;
     shotCameraStarted = performance.now();
     shotCameraStartZoom = cameraZoom;
     shotPredictedImpact = predictTerrainImpact(start, { x: dx * speed, y: dy * speed });
@@ -677,6 +685,7 @@
     const firstHazard = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
     const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
       : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
+    let removedCells = 0;
     const blasts = [{
       point: firstHazard || point,
       directHit: firstHazard ? null : directHit,
@@ -697,7 +706,6 @@
       }
     }
     const damageEvents = [];
-    let removedCells = 0;
 
     // Iterative processing keeps chain reactions bounded: a barrel is removed
     // from the hazard system the first time it is triggered.
@@ -713,9 +721,11 @@
         }))
       });
       const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35
-        : blast.source === "cluster" ? 0.52 : attackBehavior === "terrain-saw" ? 1.15 : 1.7;
+        : blast.source === "cluster" ? 0.52 : attackBehavior === "terrain-saw" ? 1.15
+        : attackBehavior === "ricochet" ? 0.9 : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
-        : blast.source === "cluster" ? 1.35 : attackBehavior === "heavy-impact" ? 3.35 : 2.6;
+        : blast.source === "cluster" ? 1.35 : attackBehavior === "heavy-impact" ? 3.35
+        : attackBehavior === "ricochet" ? 2.15 : 2.6;
       removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
 
       for (const character of characters) {
@@ -730,7 +740,8 @@
           location: isDirectTarget ? blast.directHit.location : "splash",
           distance, blastRadius
         });
-        const damage = attackBehavior === "heavy-impact" ? Math.round(baseDamage * 1.5) : baseDamage;
+        const damage = attackBehavior === "heavy-impact" ? Math.round(baseDamage * 1.5)
+          : attackBehavior === "ricochet" ? Math.round(baseDamage * 1.2) : baseDamage;
 
         if (damage > 0) {
           const appliedDamage = Math.min(character.health, damage);
@@ -831,6 +842,7 @@
     let fixtureHitTarget = null;
     let fixtureHitLocation = null;
     let fixtureHitHazardId = null;
+    let fixtureHitNormal = null;
 
     // The active movement collider deliberately has no physical head body.
     // Test the rendered head position as a swept circle so headshots work
@@ -890,6 +902,7 @@
           fixtureHitTarget = target;
           fixtureHitLocation = target ? classifyHitLocation(target, fixture, point) : null;
           fixtureHitHazardId = bodyKind === "hazard" ? body.getUserData()?.hazardId : null;
+          fixtureHitNormal = { x: normal.x, y: normal.y };
         }
         hit = true;
         return fraction;
@@ -923,6 +936,26 @@
         : fixtureHitHazardId ? { hazardId: fixtureHitHazardId } : null;
     }
 
+    if (hit && projectileBouncesRemaining > 0 && !projectileHit && !fixtureHitTarget && !fixtureHitHazardId && fixtureHitNormal) {
+      const velocity = projectile.getLinearVelocity();
+      const normal = fixtureHitNormal;
+      const dot = velocity.x * normal.x + velocity.y * normal.y;
+      const reflected = V(
+        (velocity.x - 2 * dot * normal.x) * 0.82,
+        (velocity.y - 2 * dot * normal.y) * 0.82
+      );
+      const bouncePoint = impactPoint || current;
+      const safePosition = V(bouncePoint.x + normal.x * 0.24, bouncePoint.y + normal.y * 0.24);
+      projectile.setPosition(safePosition);
+      projectile.setLinearVelocity(reflected);
+      projectilePrevious = V(safePosition.x, safePosition.y);
+      projectileVelocity = { x: reflected.x, y: reflected.y };
+      projectileBouncesRemaining--;
+      impactPoint = null;
+      hit = false;
+      statusEl.textContent = "Buzzsaw ricochet — one bounce remaining: 0";
+      return;
+    }
     if (hit) {
       pendingImpact = true;
       return;
@@ -1332,13 +1365,36 @@
     if (!projectile) return;
     const p = projectile.getPosition();
     const screen = worldToScreen(p.x, p.y, scale, offsetX);
-    ctx.beginPath();
-    ctx.arc(screen.x, screen.y, Math.max(3, scale * 0.105), 0, Math.PI * 2);
-    ctx.fillStyle = "#202a31";
-    ctx.fill();
-    ctx.strokeStyle = "#fff2c8";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    const buzzsaw = projectileAttackBehavior === "ricochet";
+    const radius = Math.max(3, scale * (buzzsaw ? 0.19 : 0.105));
+    ctx.save();
+    ctx.translate(screen.x, screen.y);
+    if (buzzsaw) {
+      const spin = performance.now() * 0.025;
+      ctx.rotate(spin);
+      ctx.fillStyle = "#303a42";
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#f3d27a";
+      ctx.lineWidth = 2;
+      for (let tooth = 0; tooth < 8; tooth++) {
+        const angle = tooth * Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(angle) * radius * 0.72, Math.sin(angle) * radius * 0.72);
+        ctx.lineTo(Math.cos(angle) * radius * 1.22, Math.sin(angle) * radius * 1.22);
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#202a31";
+      ctx.fill();
+      ctx.strokeStyle = "#fff2c8";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function predictTerrainImpact(position, velocity) {
