@@ -57,6 +57,7 @@
   let activeSpecialEffects = [];
   let projectileLaunchPoint = null;
   let projectileCameraTracking = true;
+  let clusterBombs = [];
   let activeIndex = 0;
   let turnNumber = 0;
   let turnOrder = null;
@@ -919,18 +920,29 @@
       : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
     if (attackBehavior === "cluster" && !firstHazard && !directHit?.character && shotVelocity) {
       const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
-      projectileBurstQueue = [-32, 0, 32].map(offset => ({
-        angle: baseAngle + offset * Math.PI / 180, power: 62, bounces: 1
-      }));
-      projectileBurstOwner = attackOwner;
-      projectileBurstBehavior = "cluster-bomblet";
-      projectileBurstAngle = baseAngle;
-      projectileBurstStart = { x: point.x, y: point.y + 0.32 };
-      statusEl.textContent = "Cluster split — three bouncing bomblets released";
-      if (launchNextBurstProjectile()) return;
-      projectileBurstQueue = [];
-      projectileBurstOwner = null;
-      projectileBurstBehavior = null;
+      const launchVelocity = [
+        { x: -1.25, y: 1.8 },
+        { x: 0, y: 2.25 },
+        { x: 1.25, y: 1.8 }
+      ];
+      for (const velocity of launchVelocity) {
+        const body = world.createBody({
+          type: "dynamic", position: V(point.x, point.y + 0.22),
+          bullet: true, linearDamping: 0.12, gravityScale: 1,
+          userData: { kind: "cluster-bomb" }
+        });
+        body.createFixture({
+          shape: new P.Circle(0.13), density: 0.22,
+          restitution: 0.68, friction: 0.18,
+          filterGroupIndex: attackOwner?.collisionGroup || 0
+        });
+        body.setLinearVelocity(V(velocity.x, velocity.y));
+        clusterBombs.push({ body, owner: attackOwner, expiresAt: performance.now() + 1000 });
+      }
+      statusEl.textContent = "Cluster split — three bomblets bouncing for one second";
+      updateHud();
+      if (!gameOver) changeTurn();
+      return;
     }
     if (attackBehavior === "mine" && !firstHazard) {
       hazards?.addMine(point.x, point.y, attackOwner);
@@ -1693,6 +1705,69 @@
     }
   }
 
+  function tickClusterBombs() {
+    if (!clusterBombs.length) return;
+    const now = performance.now();
+    let terrainChanged = false;
+    for (let index = clusterBombs.length - 1; index >= 0; index--) {
+      const bomb = clusterBombs[index];
+      if (now < bomb.expiresAt) continue;
+      const position = bomb.body.getPosition();
+      world.destroyBody(bomb.body);
+      clusterBombs.splice(index, 1);
+      explosionEffects.push({
+        x: position.x, y: position.y, started: now, duration: 420, radius: 1.05,
+        particles: Array.from({ length: 7 }, () => ({
+          angle: Math.random() * Math.PI * 2, speed: 1.2 + Math.random() * 1.8,
+          size: 0.035 + Math.random() * 0.045
+        }))
+      });
+      terrainChanged = terrainSystem.carveCircle(position.x, position.y, 0.34, true) > 0 || terrainChanged;
+      for (const target of characters) {
+        if (target.eliminated) continue;
+        const p = target.body.getPosition();
+        const dx = p.x - position.x, dy = p.y - position.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 1.05) continue;
+        const damage = Math.max(0, Math.round(12 * (1 - distance / 1.05)));
+        if (damage > 0) {
+          const applied = Math.min(target.health, damage);
+          target.health -= applied;
+          CombatRules.recordDamage(bomb.owner, target, applied);
+          damagePopups.push({ x: p.x, y: p.y + 0.9, damage: applied, direct: false, expires: now + 850 });
+          if (target.health <= 0) {
+            target.eliminated = true;
+            CombatRules.recordElimination(bomb.owner, target);
+            target.destroy();
+          }
+        }
+        if (target.rig) {
+          const impulse = V(dx / Math.max(0.1, distance) * 3, dy / Math.max(0.1, distance) * 3 + 1);
+          target.enterRagdoll(impulse, null);
+        }
+      }
+    }
+    if (terrainChanged) rebuildTerrain();
+    if (!gameOver && clusterBombs.length === 0) {
+      evaluateMatchOutcome();
+      updateHud();
+    }
+  }
+
+  function drawClusterBombs(scale, offsetX) {
+    for (const bomb of clusterBombs) {
+      const p = bomb.body.getPosition();
+      const v = bomb.body.getLinearVelocity();
+      const screen = worldToScreen(p.x, p.y, scale, offsetX);
+      ctx.save();
+      ctx.translate(screen.x, screen.y);
+      ctx.rotate(Math.atan2(v.y, v.x));
+      ctx.fillStyle = "#28323a"; ctx.strokeStyle = "#f3d27a"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.ellipse(0, 0, Math.max(4, scale * 0.14), Math.max(3, scale * 0.09), 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function drawSpecialEffects(scale, offsetX) {
     const now = performance.now();
     activeSpecialEffects = activeSpecialEffects.filter(effect => now - effect.started < effect.duration);
@@ -2002,6 +2077,7 @@
     drawActiveMarker(scale, offsetX);
     drawAim(scale, offsetX);
     drawProjectile(scale, offsetX);
+    drawClusterBombs(scale, offsetX);
     drawDamagePopups(scale, offsetX);
 
     if (characters.some(c => c.eliminated)) {
@@ -2027,6 +2103,7 @@
       for (let substep = 0; substep < 4; substep++) {
         world.step(FIXED_STEP / 4, 90, 30);
       }
+      tickClusterBombs();
       detectProjectileImpact();
       tickFlameEffects(FIXED_STEP);
       if (!projectile && !pendingImpact && !pendingMineBlast) {
