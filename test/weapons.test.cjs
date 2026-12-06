@@ -60,7 +60,8 @@ test("cooldown is independent per character and unknown characters cannot use sp
   const butcher = Weapons.createState("butcher");
   const rook = Weapons.createState("rook");
   assert.equal(Weapons.useAttack(butcher, "special"), true);
-  assert.equal(Weapons.canUseSpecial(rook), false);
+  assert.equal(Weapons.canUseSpecial(butcher), false);
+  assert.equal(Weapons.canUseSpecial(rook), true);
   assert.equal(Weapons.specialFor("unknown"), null);
   assert.equal(Weapons.canUseSpecial(Weapons.createState("unknown")), false);
 });
@@ -73,7 +74,7 @@ test("normal attacks do not consume special cooldown; invalid attack types are r
   assert.equal(state.attacksUsed, 1);
 });
 
-test("only currently integrated special behaviors can be selected", () => {
+test("all sixteen specials are available when their cooldown is clear", () => {
   for (const id of ["butcher", "buzzsaw", "grenade", "quarry"]) {
     assert.equal(Weapons.isImplemented(id), true);
     assert.equal(Weapons.canUseSpecial(Weapons.createState(id)), true);
