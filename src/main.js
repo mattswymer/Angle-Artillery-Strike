@@ -742,8 +742,6 @@
         });
         fixture.setUserData({ kind: "scatter-pellet" });
         fixture.setSensor(true);
-      fixture.setSensor(true);
-        fixture.setSensor(true);
         const speed = POWER_100_SPEED * 4;
         body.setLinearVelocity(V(dx * speed, dy * speed));
         return {
@@ -785,13 +783,13 @@
         pellet.setLinearVelocity(V(pelletDx * speed, pelletDy * speed));
         return {
           body: pellet, previous: V(start.x, start.y), owner: character,
-          damage: scatter ? 10 : 5, style: scatter ? "dot" : "shotgun"
+          damage: scatter ? 10 : 5, style: scatter ? "scatter" : "shotgun"
         };
       });
       if (scatter) machineGunCameraTarget = scatterPellets[Math.floor(scatterPellets.length / 2)]?.body || null;
       statusEl.textContent = scatter
         ? "Scatter Shot — five rounds fired together"
-        : "Shotgun — nine straight pellets fired together";
+        : "Shotgun — nineteen straight pellets fired together";
       updateHud();
       return;
     }
