@@ -716,7 +716,8 @@
     const start = V(muzzle.x + dx * launchDistance, muzzle.y + dy * launchDistance);
     if (special?.behavior === "scatter") {
       activeAction = "attack";
-      scatterPellets = WeaponSystem.scatterPowers(baseAimPower = Number(powerInput.value)).map(power => {
+      const scatterPower = Number(powerInput.value);
+      scatterPellets = WeaponSystem.scatterPowers(scatterPower).map(power => {
         const pellet = world.createBody({
           type: "dynamic", position: start, bullet: true, linearDamping: 0,
           userData: { kind: "scatter-pellet" }
@@ -1748,7 +1749,8 @@
         if (hitTarget && !hitTarget.eliminated) {
           applySpecialDamage(pellet.owner, hitTarget, 10, "scatter");
           const p = hitTarget.body.getPosition();
-          if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dxSafe(p.x - current.x) * 3, 2), null);
+          const dx = p.x - current.x, dy = p.y - current.y, distance = Math.max(0.1, Math.hypot(dx, dy));
+          if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dx / distance * 3, dy / distance * 3 + 1), null);
         }
         if (hitHazard) {
           const triggered = hazards?.trigger(hitHazard);
@@ -1766,8 +1768,6 @@
       if (!gameOver) changeTurn();
     }
   }
-
-  function dxSafe(value) { return value / Math.max(0.1, Math.abs(value)); }
 
   function tickClusterBombs() {
     if (!clusterBombs.length) return;
