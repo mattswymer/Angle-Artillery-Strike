@@ -58,6 +58,7 @@
   let projectileLaunchPoint = null;
   let projectileCameraTracking = true;
   let clusterBombs = [];
+  let scatterPellets = [];
   let activeIndex = 0;
   let turnNumber = 0;
   let turnOrder = null;
@@ -713,6 +714,26 @@
     activeAction = "attack";
     updateHud();
     const start = V(muzzle.x + dx * launchDistance, muzzle.y + dy * launchDistance);
+    if (special?.behavior === "scatter") {
+      activeAction = "attack";
+      scatterPellets = WeaponSystem.scatterPowers(baseAimPower = Number(powerInput.value)).map(power => {
+        const pellet = world.createBody({
+          type: "dynamic", position: start, bullet: true, linearDamping: 0,
+          userData: { kind: "scatter-pellet" }
+        });
+        const fixture = pellet.createFixture({
+          shape: new P.Circle(0.075), density: 0.12, restitution: 0.05, friction: 0.05,
+          filterGroupIndex: character.collisionGroup
+        });
+        fixture.setUserData({ kind: "scatter-pellet" });
+        const speed = POWER_100_SPEED * (power / 100);
+        pellet.setLinearVelocity(V(dx * speed, dy * speed));
+        return { body: pellet, previous: V(start.x, start.y), owner: character };
+      });
+      statusEl.textContent = "Scatter Shot — five rounds fired together";
+      updateHud();
+      return;
+    }
     const straightShot = ["sniper", "shotgun", "machine-gun"].includes(requestedSpecial?.behavior);
     const body = world.createBody({
       type: "dynamic",
@@ -1705,6 +1726,49 @@
     }
   }
 
+  function tickScatterPellets() {
+    if (!scatterPellets.length) return;
+    for (let index = scatterPellets.length - 1; index >= 0; index--) {
+      const pellet = scatterPellets[index], current = pellet.body.getPosition();
+      let hitTarget = null, hitFraction = Infinity, hitHazard = null, terrainHit = false;
+      world.rayCast(pellet.previous, current, (fixture, point, normal, fraction) => {
+        const body = fixture.getBody(), kind = body.getUserData()?.kind;
+        if (kind === "terrain") { terrainHit = true; hitFraction = fraction; return fraction; }
+        if (kind === "character") {
+          const target = characters.find(c => c.body === body || c.rig?.bodies.includes(body));
+          if (target && target !== pellet.owner && fraction < hitFraction) {
+            hitTarget = target; hitFraction = fraction;
+          }
+          return -1;
+        }
+        if (kind === "hazard") { hitHazard = body.getUserData()?.hazardId; hitFraction = fraction; return fraction; }
+        return -1;
+      });
+      if (hitTarget || terrainHit || hitHazard || current.x < 0 || current.x > WORLD_WIDTH || current.y < -TERRAIN_DEPTH) {
+        if (hitTarget && !hitTarget.eliminated) {
+          applySpecialDamage(pellet.owner, hitTarget, 10, "scatter");
+          const p = hitTarget.body.getPosition();
+          if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dxSafe(p.x - current.x) * 3, 2), null);
+        }
+        if (hitHazard) {
+          const triggered = hazards?.trigger(hitHazard);
+          if (triggered?.hazardType === "landmine") pendingMineBlast = { x: triggered.x, y: triggered.y };
+        }
+        world.destroyBody(pellet.body);
+        scatterPellets.splice(index, 1);
+      } else {
+        pellet.previous = V(current.x, current.y);
+      }
+    }
+    if (!scatterPellets.length) {
+      evaluateMatchOutcome();
+      updateHud();
+      if (!gameOver) changeTurn();
+    }
+  }
+
+  function dxSafe(value) { return value / Math.max(0.1, Math.abs(value)); }
+
   function tickClusterBombs() {
     if (!clusterBombs.length) return;
     const now = performance.now();
@@ -1751,6 +1815,14 @@
     if (!gameOver && clusterBombs.length === 0) {
       evaluateMatchOutcome();
       updateHud();
+    }
+  }
+
+  function drawScatterPellets(scale, offsetX) {
+    for (const pellet of scatterPellets) {
+      const p = pellet.body.getPosition(), screen = worldToScreen(p.x, p.y, scale, offsetX);
+      ctx.save(); ctx.fillStyle = "#fff1bd"; ctx.strokeStyle = "#27313a"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(2.5, scale * 0.075), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
     }
   }
 
@@ -2078,6 +2150,7 @@
     drawAim(scale, offsetX);
     drawProjectile(scale, offsetX);
     drawClusterBombs(scale, offsetX);
+    drawScatterPellets(scale, offsetX);
     drawDamagePopups(scale, offsetX);
 
     if (characters.some(c => c.eliminated)) {
@@ -2104,6 +2177,7 @@
         world.step(FIXED_STEP / 4, 90, 30);
       }
       tickClusterBombs();
+      tickScatterPellets();
       detectProjectileImpact();
       tickFlameEffects(FIXED_STEP);
       if (!projectile && !pendingImpact && !pendingMineBlast) {
