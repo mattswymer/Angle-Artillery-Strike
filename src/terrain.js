@@ -348,7 +348,7 @@
       }
     }
 
-    carveCircle(centerX, centerY, radius) {
+    carveCircle(centerX, centerY, radius, ignoreMaterialResistance = false) {
       const minX = Math.max(0, Math.floor((centerX - radius) / this.cellSize));
       const maxX = Math.min(this.columns - 1, Math.ceil((centerX + radius) / this.cellSize));
       const minY = Math.max(0, Math.floor((centerY - radius - this.originY) / this.cellSize));
@@ -365,7 +365,7 @@
           const dx = worldX - centerX;
           const dy = worldY - centerY;
           const material = MATERIALS[this.materialMask[index]] || MATERIALS[0];
-          const effectiveRadius = radius / material.blastResistance;
+          const effectiveRadius = ignoreMaterialResistance ? radius : radius / material.blastResistance;
           if (dx * dx + dy * dy <= effectiveRadius * effectiveRadius) {
             this.mask[index] = 0;
             removed++;
