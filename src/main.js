@@ -418,6 +418,7 @@
     damagePopups = [];
     activeFlames = [];
     explosionEffects = [];
+    activeSpecialEffects = [];
     cameraHoldUntil = 0;
     activeIndex = characters.indexOf(turnOrder.start());
     gameOver = false;
