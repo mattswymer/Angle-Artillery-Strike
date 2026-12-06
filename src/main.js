@@ -59,6 +59,7 @@
   let projectileCameraTracking = true;
   let clusterBombs = [];
   let scatterPellets = [];
+  let machineGunCameraTarget = null;
   let activeIndex = 0;
   let turnNumber = 0;
   let turnOrder = null;
@@ -432,6 +433,7 @@
     activeCanActLastFrame = false;
     projectile = null;
     scatterPellets = [];
+    machineGunCameraTarget = null;
     clusterBombs = [];
     projectileLaunchPoint = null;
     projectileCameraTracking = true;
@@ -745,6 +747,7 @@
         };
       });
       scatterPellets = shots;
+      machineGunCameraTarget = shots[0].body;
       statusEl.textContent = "Machine Gun — five straight rounds fired";
       updateHud();
       return;
@@ -1809,12 +1812,14 @@
           if (triggered?.hazardType === "landmine") pendingMineBlast = { x: triggered.x, y: triggered.y };
         }
         world.destroyBody(pellet.body);
+        if (machineGunCameraTarget === pellet.body) machineGunCameraTarget = null;
         scatterPellets.splice(index, 1);
       } else {
         pellet.previous = V(current.x, current.y);
       }
     }
     if (!scatterPellets.length) {
+      machineGunCameraTarget = null;
       evaluateMatchOutcome();
       updateHud();
       if (!gameOver) changeTurn();
@@ -2088,7 +2093,21 @@
       cameraTargetY = cameraY;
     }
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-    if (projectile && projectileCameraTracking) {
+    if (machineGunCameraTarget && scatterPellets.length) {
+      const p = machineGunCameraTarget.getPosition();
+      const v = machineGunCameraTarget.getLinearVelocity();
+      const scale = baseCameraScale() * cameraZoom;
+      const screenX = canvasWidth * (v.x >= 0 ? 0.42 : 0.58);
+      const screenY = canvasHeight * 0.36;
+      const target = clampShotCamera({
+        x: p.x + (canvasWidth * 0.5 - screenX) / scale,
+        y: p.y + (screenY - canvasHeight * 0.5) / scale
+      }, cameraZoom);
+      cameraX += (target.x - cameraX) * 0.24;
+      cameraY += (target.y - cameraY) * 0.24;
+      cameraTargetX = cameraX; cameraTargetY = cameraY;
+      cameraTransitionPhase = "shot";
+    } else if (projectile && projectileCameraTracking) {
       const p = projectile.getPosition();
       const velocity = projectile.getLinearVelocity();
       const fullArcFrame = shotCameraFrame(p, velocity, shotPredictedImpact);
