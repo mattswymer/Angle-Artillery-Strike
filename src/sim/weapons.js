@@ -14,7 +14,7 @@
     butcher:   { name: "Saw", behavior: "terrain-saw", cooldown: COOLDOWN_TURNS, implemented: true, damage: 5, terrain: "narrow-deep-cut" },
     rook:      { name: "Fortify", behavior: "fortify", cooldown: COOLDOWN_TURNS, implemented: true, bonusHealth: 50, bonusHealthCap: 150 },
     torch:     { name: "Flamethrower", behavior: "flamethrower", cooldown: COOLDOWN_TURNS, implemented: true, damagePerTick: 5, ticks: 5, tickIntervalSeconds: 0.5, range: 3.2, coneDegrees: 55 },
-    grenade:   { name: "Grenade", behavior: "grenade", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, blastRadiusMultiplier: 2 },
+    grenade:   { name: "Grenade", behavior: "grenade", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, rangeMultiplier: 0.5, blastRadiusMultiplier: 2 },
     fuse:      { name: "Mine", behavior: "mine", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, triggerRadius: 1.05 },
     tank:      { name: "Bunker Buster", behavior: "bunker-buster", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, penetrationDistance: 2.2, blastRadiusMultiplier: 2 },
     buzzsaw:   { name: "Ricochet", behavior: "ricochet", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, bounces: 1, bounceSpeedRetention: 0.82 },
