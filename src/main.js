@@ -658,7 +658,7 @@
         : "Shotgun: " + affected + " combatants hit for up to " + damage + " damage";
     } else if (behavior === "disintegration-ray") {
       let removed = 0;
-      const steps = 28;
+      const steps = 34;
       const halfAngle = special.coneDegrees * Math.PI / 360;
       const angularSteps = 20;
       const baseAngle = Math.atan2(direction.y, direction.x);
@@ -739,6 +739,7 @@
           filterGroupIndex: character.collisionGroup
         });
         fixture.setUserData({ kind: "scatter-pellet" });
+        fixture.setSensor(true);
       fixture.setSensor(true);
         fixture.setSensor(true);
         const speed = POWER_100_SPEED * 4;
@@ -759,7 +760,7 @@
       const scatter = special.behavior === "scatter";
       const powers = scatter
         ? WeaponSystem.scatterPowers(Number(powerInput.value))
-        : Array.from({ length: 9 }, () => 100);
+        : Array.from({ length: 19 }, () => 100);
       const spread = scatter ? [0, 0, 0, 0, 0] : powers.map((_, index) =>
         (index / (powers.length - 1) - 0.5) * special.coneDegrees * Math.PI / 180
       );
@@ -777,6 +778,7 @@
           filterGroupIndex: character.collisionGroup
         });
         fixture.setUserData({ kind: "scatter-pellet" });
+        fixture.setSensor(true);
         const speed = POWER_100_SPEED * (power / 100) * (scatter ? 1 : 3.2);
         pellet.setLinearVelocity(V(pelletDx * speed, pelletDy * speed));
         return {
@@ -814,7 +816,7 @@
     const launchPower = scatterPowers ? scatterPowers[0]
       : special?.behavior === "grenade" ? WeaponSystem.rangeAdjustedPower(baseAimPower, special.rangeMultiplier)
       : straightShot ? 100 : baseAimPower;
-    const speedMultiplier = special?.behavior === "sniper" ? 5
+    const speedMultiplier = special?.behavior === "sniper" ? 7
       : special?.behavior === "machine-gun" ? 4
       : special?.behavior === "ricochet" ? 1.25
       : special?.behavior === "shotgun" ? 3.2 : 1;
@@ -1044,10 +1046,10 @@
     }
     if (attackBehavior === "terrain-saw" && shotVelocity && launchPoint) {
       const dx = point.x - launchPoint.x, dy = point.y - launchPoint.y;
-      const distance = Math.hypot(dx, dy), steps = Math.max(1, Math.ceil(distance / 0.12));
+      const distance = Math.hypot(dx, dy), steps = Math.max(1, Math.ceil(distance / 0.07));
       for (let step = 0; step <= steps; step++) {
         const t = step / steps;
-        removedCells += terrainSystem.carveCircle(launchPoint.x + dx * t, launchPoint.y + dy * t, 0.34, true);
+        removedCells += terrainSystem.carveCircle(launchPoint.x + dx * t, launchPoint.y + dy * t, 0.58, true);
       }
     }
     const damageEvents = [];
@@ -1073,7 +1075,7 @@
         : attackBehavior === "bunker-buster" ? 2.8
         : blast.source === "cluster" || attackBehavior === "cluster-bomblet" ? 0.52
         : ["sniper", "blastwave", "scatter", "machine-gun"].includes(attackBehavior) ? 0
-        : attackBehavior === "terrain-saw" ? 0.35
+        : attackBehavior === "terrain-saw" ? 0.7
         : attackBehavior === "ricochet" ? 0.9 : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
         : blast.source === "cluster" || attackBehavior === "cluster-bomblet" ? 1.35
@@ -1366,7 +1368,7 @@
       const samples = Math.max(1, Math.ceil(cut / 0.12));
       for (let step = 0; step <= samples; step++) {
         const distance = cut * step / samples;
-        terrainSystem.carveCircle(entry.x + dx * distance, entry.y + dy * distance, 0.58, true);
+        terrainSystem.carveCircle(entry.x + dx * distance, entry.y + dy * distance, 0.9, true);
       }
       rebuildTerrain();
       const next = V(entry.x + dx * (cut + 0.22), entry.y + dy * (cut + 0.22));
@@ -2008,7 +2010,7 @@
     const radius = Math.max(3, scale * (buzzsaw ? 0.19 : 0.105));
     ctx.save();
     if (straight) {
-      const length = projectileAttackBehavior === "sniper" ? 34 : projectileAttackBehavior === "machine-gun" ? 24 : 6;
+      const length = projectileAttackBehavior === "sniper" ? 48 : projectileAttackBehavior === "machine-gun" ? 24 : 6;
       ctx.translate(screen.x, screen.y); ctx.rotate(angle);
       ctx.strokeStyle = "#e8fbff"; ctx.fillStyle = "#fff4c4";
       ctx.lineWidth = projectileAttackBehavior === "shotgun" ? 0 : 2.4;
