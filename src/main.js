@@ -953,7 +953,7 @@
       projectileBouncesRemaining--;
       impactPoint = null;
       hit = false;
-      statusEl.textContent = "Buzzsaw ricochet — one bounce remaining: 0";
+      statusEl.textContent = "Buzzsaw ricochet — bounced off terrain";
       return;
     }
     if (hit) {
