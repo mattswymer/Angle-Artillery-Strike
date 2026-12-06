@@ -40,6 +40,11 @@ test("Fortify and Bunker Buster use the revised health and damage budgets", () =
   assert.equal(Weapons.SPECIALS.rook.bonusHealthCap, 125);
   assert.equal(Weapons.SPECIALS.tank.damage, 25);
   assert.equal(Weapons.SPECIALS.eraser.coneDegrees, 60);
+  assert.equal(Weapons.SPECIALS.eraser.range, 5.2);
+  assert.equal(Weapons.SPECIALS.ricochet.behavior, "ricochet");
+  assert.equal(Weapons.SPECIALS.ricochet.bounces, 1);
+  assert.equal(Weapons.SPECIALS.atlas.radius, 4.2);
+  assert.equal(Weapons.SPECIALS.tank.penetrationDistance, 3.0);
 });
 
 test("reduced projectile range uses the square-root speed multiplier", () => {
