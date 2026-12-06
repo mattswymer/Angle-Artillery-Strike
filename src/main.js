@@ -723,24 +723,39 @@
     activeAction = "attack";
     updateHud();
     const start = V(muzzle.x + dx * launchDistance, muzzle.y + dy * launchDistance);
-    if (special?.behavior === "scatter") {
+    if (special?.behavior === "scatter" || special?.behavior === "shotgun") {
       activeAction = "attack";
-      const scatterPower = Number(powerInput.value);
-      scatterPellets = WeaponSystem.scatterPowers(scatterPower).map(power => {
+      const scatter = special.behavior === "scatter";
+      const powers = scatter
+        ? WeaponSystem.scatterPowers(Number(powerInput.value))
+        : Array.from({ length: 9 }, () => 100);
+      const spread = scatter ? [0, 0, 0, 0, 0] : powers.map((_, index) =>
+        (index / (powers.length - 1) - 0.5) * special.coneDegrees * Math.PI / 180
+      );
+      scatterPellets = powers.map((power, index) => {
+        const pelletAngle = angle + spread[index];
+        const pelletDx = Math.cos(pelletAngle), pelletDy = Math.sin(pelletAngle);
         const pellet = world.createBody({
           type: "dynamic", position: start, bullet: true, linearDamping: 0,
+          gravityScale: scatter ? 1 : 0,
           userData: { kind: "scatter-pellet" }
         });
         const fixture = pellet.createFixture({
-          shape: new P.Circle(0.075), density: 0.12, restitution: 0.05, friction: 0.05,
+          shape: new P.Circle(special.behavior === "shotgun" ? 0.06 : 0.075),
+          density: 0.12, restitution: 0.05, friction: 0.05,
           filterGroupIndex: character.collisionGroup
         });
         fixture.setUserData({ kind: "scatter-pellet" });
-        const speed = POWER_100_SPEED * (power / 100);
-        pellet.setLinearVelocity(V(dx * speed, dy * speed));
-        return { body: pellet, previous: V(start.x, start.y), owner: character };
+        const speed = POWER_100_SPEED * (power / 100) * (scatter ? 1 : 3.2);
+        pellet.setLinearVelocity(V(pelletDx * speed, pelletDy * speed));
+        return {
+          body: pellet, previous: V(start.x, start.y), owner: character,
+          damage: scatter ? 10 : 30, style: scatter ? "dot" : "shotgun"
+        };
       });
-      statusEl.textContent = "Scatter Shot — five rounds fired together";
+      statusEl.textContent = scatter
+        ? "Scatter Shot — five rounds fired together"
+        : "Shotgun — nine straight pellets fired together";
       updateHud();
       return;
     }
@@ -1758,7 +1773,7 @@
       });
       if (hitTarget || terrainHit || hitHazard || current.x < 0 || current.x > WORLD_WIDTH || current.y < -TERRAIN_DEPTH) {
         if (hitTarget && !hitTarget.eliminated) {
-          applySpecialDamage(pellet.owner, hitTarget, 10, "scatter");
+          applySpecialDamage(pellet.owner, hitTarget, pellet.damage || 10, pellet.style || "scatter");
           const p = hitTarget.body.getPosition();
           const dx = p.x - current.x, dy = p.y - current.y, distance = Math.max(0.1, Math.hypot(dx, dy));
           if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dx / distance * 3, dy / distance * 3 + 1), null);
@@ -1831,9 +1846,15 @@
 
   function drawScatterPellets(scale, offsetX) {
     for (const pellet of scatterPellets) {
-      const p = pellet.body.getPosition(), screen = worldToScreen(p.x, p.y, scale, offsetX);
+      const p = pellet.body.getPosition(), v = pellet.body.getLinearVelocity();
+      const screen = worldToScreen(p.x, p.y, scale, offsetX);
       ctx.save(); ctx.fillStyle = "#fff1bd"; ctx.strokeStyle = "#27313a"; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(2.5, scale * 0.075), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+      if (pellet.style === "shotgun") {
+        ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(2.5, scale * 0.06), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(2.5, scale * 0.075), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
     }
   }
 
