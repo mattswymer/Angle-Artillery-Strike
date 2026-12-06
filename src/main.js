@@ -630,7 +630,7 @@
         affected++;
       }
       statusEl.textContent = "Shockwave: " + affected + " combatants knocked back";
-    } else if (behavior === "flamethrower" || behavior === "shotgun") {
+    } else if (behavior === "flamethrower") {
       const range = special.range;
       const degrees = special.coneDegrees;
       const damage = behavior === "flamethrower" ? special.damagePerTick * special.ticks : special.damage;
@@ -785,7 +785,7 @@
         pellet.setLinearVelocity(V(pelletDx * speed, pelletDy * speed));
         return {
           body: pellet, previous: V(start.x, start.y), owner: character,
-          damage: scatter ? 10 : 30, style: scatter ? "dot" : "shotgun"
+          damage: scatter ? 10 : 5, style: scatter ? "dot" : "shotgun"
         };
       });
       if (scatter) machineGunCameraTarget = scatterPellets[Math.floor(scatterPellets.length / 2)]?.body || null;
@@ -1186,7 +1186,9 @@
     evaluateMatchOutcome();
     updateHud();
 
-    shotRagdollFocus = [...ragdollFocus].filter(character => !character.eliminated);
+    shotRagdollFocus = attackBehavior === "blastwave"
+      ? []
+      : [...ragdollFocus].filter(character => !character.eliminated);
     if (wasShot && projectileBurstQueue.length && !gameOver && launchNextBurstProjectile()) {
       shotRagdollFocus = [];
       turnSettleCharacters = null;
