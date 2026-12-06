@@ -1352,7 +1352,7 @@
         : fixtureHitHazardId ? { hazardId: fixtureHitHazardId } : null;
     }
 
-    if (hit && projectileAttackBehavior === "bunker-buster" && !projectileHit &&
+    if ((hit || pendingImpact) && projectileAttackBehavior === "bunker-buster" && !projectileHit &&
         !fixtureHitTarget && !fixtureHitHazardId && projectilePenetrationRemaining > 0) {
       const velocity = projectile.getLinearVelocity();
       const speed = Math.max(0.001, Math.hypot(velocity.x, velocity.y));
@@ -1374,9 +1374,13 @@
       return;
     }
 
-    if (hit && projectileBouncesRemaining > 0 && !projectileHit && !fixtureHitTarget && !fixtureHitHazardId && fixtureHitNormal) {
+    if ((hit || pendingImpact) && projectileBouncesRemaining > 0 &&
+        !projectileHit && !fixtureHitTarget && !fixtureHitHazardId) {
       const velocity = projectile.getLinearVelocity();
-      const normal = fixtureHitNormal;
+      // The physics contact listener can fire just before the swept ray finds
+      // the terrain face. A ground-normal fallback prevents a missed bounce
+      // from turning the Buzzsaw into an ordinary exploding projectile.
+      const normal = fixtureHitNormal || { x: 0, y: 1 };
       const dot = velocity.x * normal.x + velocity.y * normal.y;
       const reflected = V(
         (velocity.x - 2 * dot * normal.x) * 0.82,
