@@ -723,6 +723,32 @@
     activeAction = "attack";
     updateHud();
     const start = V(muzzle.x + dx * launchDistance, muzzle.y + dy * launchDistance);
+    if (special?.behavior === "machine-gun") {
+      activeAction = "attack";
+      const shots = Array.from({ length: special.projectileCount }, (_, index) => {
+        const body = world.createBody({
+          type: "dynamic",
+          position: V(start.x + dx * index * 0.16, start.y + dy * index * 0.16),
+          bullet: true, linearDamping: 0, gravityScale: 0,
+          userData: { kind: "scatter-pellet" }
+        });
+        const fixture = body.createFixture({
+          shape: new P.Circle(0.055), density: 0.12, restitution: 0.02, friction: 0.02,
+          filterGroupIndex: character.collisionGroup
+        });
+        fixture.setUserData({ kind: "scatter-pellet" });
+        const speed = POWER_100_SPEED * 4;
+        body.setLinearVelocity(V(dx * speed, dy * speed));
+        return {
+          body, previous: V(body.getPosition().x, body.getPosition().y),
+          owner: character, damage: 10, style: "machine-gun"
+        };
+      });
+      scatterPellets = shots;
+      statusEl.textContent = "Machine Gun — five straight rounds fired";
+      updateHud();
+      return;
+    }
     if (special?.behavior === "scatter" || special?.behavior === "shotgun") {
       activeAction = "attack";
       const scatter = special.behavior === "scatter";
@@ -1851,6 +1877,11 @@
       ctx.save(); ctx.fillStyle = "#fff1bd"; ctx.strokeStyle = "#27313a"; ctx.lineWidth = 1.2;
       if (pellet.style === "shotgun") {
         ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(2.5, scale * 0.06), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (pellet.style === "machine-gun") {
+        const angle = Math.atan2(v.y, v.x);
+        ctx.translate(screen.x, screen.y); ctx.rotate(angle);
+        ctx.strokeStyle = "#e8fbff"; ctx.lineWidth = 2.1;
+        ctx.beginPath(); ctx.moveTo(-Math.max(12, scale * 0.25), 0); ctx.lineTo(2, 0); ctx.stroke();
       } else {
         ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(2.5, scale * 0.075), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
