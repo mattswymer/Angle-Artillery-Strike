@@ -84,3 +84,20 @@ test("invalid roster definitions are rejected", () => {
   const duplicateRoster = Array.from({ length: 8 }, (_, index) => ({ id: index === 0 ? "same" : index === 1 ? "same" : "fighter-" + index }));
   assert.throws(() => Draft.create({ roster: duplicateRoster }), /unique/);
 });
+
+
+test("uneven teams draft all selected characters in alternating snake order", () => {
+  const draft = Draft.create({ roster, picksPerTeam: [4, 1], random: seeded(21) });
+  const order = [];
+  while (!draft.complete) { order.push(draft.currentTeam); draft.pickRandom(); }
+  assert.deepEqual(order, [0, 1, 0, 0, 0]);
+  assert.deepEqual(draft.getState().teams.map(team => team.length), [4, 1]);
+});
+
+test("one-versus-one and one-versus-three drafts are supported", () => {
+  for (const sizes of [[1, 1], [1, 3]]) {
+    const draft = Draft.create({ roster, picksPerTeam: sizes, random: seeded(22) });
+    draft.finishRandom();
+    assert.deepEqual(draft.getState().teams.map(team => team.length), sizes);
+  }
+});
