@@ -636,7 +636,19 @@
         const cellY = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
         removed += terrainSystem.carveCircle(x, y, 0.48, true);
       }
+      let sawTarget = null, sawTargetDistance = Infinity;
+      for (const target of characters) {
+        if (target === character || target.eliminated) continue;
+        const p = target.body.getPosition();
+        const tx = p.x - origin.x, ty = p.y - (origin.y + 0.65);
+        const along = tx * direction.x + ty * direction.y;
+        const across = Math.abs(tx * direction.y - ty * direction.x);
+        if (along >= 0 && along <= range && across <= 0.48 && along < sawTargetDistance) {
+          sawTarget = target; sawTargetDistance = along;
+        }
+      }
       if (removed) rebuildTerrain();
+      if (sawTarget) applySpecialDamage(character, sawTarget, special.damage || 5, "terrain-saw");
       activeSpecialEffects.push({ type: "saw", x: origin.x, y: origin.y + 0.65, angle, range, started: performance.now(), duration: 680 });
       statusEl.textContent = "Saw cut through " + removed + " terrain cells";
     } else if (behavior === "fortify") {
