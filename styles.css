@@ -449,3 +449,7 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
 
 .action-buttons #special { min-width: 118px; }
 @media (max-width: 760px) { .action-buttons #special { min-width: 0; } }
+
+.action-buttons .button.is-selected { border-color: #f3c76b; background: #4b3c20; color: #fff3cc; box-shadow: inset 0 0 0 1px #f3c76b66; }
+#cancel-aim[hidden] { display: none !important; }
+@media (orientation: landscape) and (max-height: 600px) { .action-buttons #cancel-aim { padding: 0 8px; } }
