@@ -226,7 +226,7 @@
       return false;
     });
     const safeSlope = x =>
-      Math.abs(terrainAngleAt(x)) <= 35 * Math.PI / 180 && hasGroundSupport(x);
+      Math.abs(terrainAngleAt(x)) <= 15 * Math.PI / 180 && hasGroundSupport(x);
     let attempts = 0;
     while (positions.length < count && attempts++ < 700) {
       const candidate = minX + random() * (maxX - minX);
@@ -318,6 +318,8 @@
       const a = bodyA.getUserData();
       const b = bodyB.getUserData();
       if (a?.kind === "projectile" || b?.kind === "projectile") pendingImpact = true;
+      if (a?.kind === "cluster-bomb") bodyA.setGravityScale(0.45);
+      if (b?.kind === "cluster-bomb") bodyB.setGravityScale(0.45);
     });
     const random = mulberry32(seed);
     generateTerrain(random);
