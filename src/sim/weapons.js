@@ -5,48 +5,38 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  // These are behavior identifiers, not final balance values. The simulation
-  // owns the actual physics and damage implementation for each behavior.
+  // Balance is measured against 100 base health and a normal direct-hit
+  // reference of 40 chest damage. Values are intentionally conservative:
+  // specials should create a tactical advantage, not guarantee a kill.
+  const BASE_HEALTH = 100;
+  const COOLDOWN_TURNS = 2;
   const SPECIALS = Object.freeze({
-    butcher:   { name: "Saw", behavior: "terrain-saw", cooldown: 2, implemented: true },
-    grenade:   { name: "Cluster blast", behavior: "cluster", cooldown: 2, implemented: true },
-    buzzsaw:   { name: "Ricocheting saw", behavior: "ricochet", cooldown: 2, implemented: true },
-    slingshot: { name: "High-impact shot", behavior: "heavy-impact", cooldown: 2, implemented: true },
-    flint:     { name: "Mortar burst", behavior: "mortar-burst", cooldown: 2 },
-    rook:      { name: "Fortify", behavior: "fortify", cooldown: 2 },
-    fuse:      { name: "Delayed charge", behavior: "delayed-charge", cooldown: 2 },
-    tank:      { name: "Bunker buster", behavior: "bunker-buster", cooldown: 2 },
-    ricochet:  { name: "Bank shot", behavior: "bank-shot", cooldown: 2 },
-    quarry:    { name: "Ground breaker", behavior: "ground-breaker", cooldown: 2 },
-    torch:     { name: "Fire burst", behavior: "fire-burst", cooldown: 2 },
-    mortar:    { name: "Heavy mortar", behavior: "heavy-mortar", cooldown: 2 },
-    viper:     { name: "Piercing shot", behavior: "piercing", cooldown: 2 },
-    atlas:     { name: "Shockwave", behavior: "shockwave", cooldown: 2 },
-    sprocket:  { name: "Scatter shot", behavior: "scatter", cooldown: 2 }
+    butcher:   { name: "Saw", behavior: "terrain-saw", cooldown: COOLDOWN_TURNS, implemented: true, damage: 5, terrain: "narrow-deep-cut" },
+    rook:      { name: "Fortify", behavior: "fortify", cooldown: COOLDOWN_TURNS, implemented: false, bonusHealth: 50, bonusHealthCap: 150 },
+    torch:     { name: "Flamethrower", behavior: "flamethrower", cooldown: COOLDOWN_TURNS, implemented: false, damagePerTick: 5, ticks: 5, tickIntervalSeconds: 0.5, range: 3.2, coneDegrees: 55 },
+    grenade:   { name: "Grenade", behavior: "grenade", cooldown: COOLDOWN_TURNS, implemented: false, damage: 25, blastRadiusMultiplier: 2 },
+    fuse:      { name: "Mine", behavior: "mine", cooldown: COOLDOWN_TURNS, implemented: false, damage: 25, triggerRadius: 1.05 },
+    tank:      { name: "Bunker Buster", behavior: "bunker-buster", cooldown: COOLDOWN_TURNS, implemented: false, damage: 25, penetrationDistance: 2.2, blastRadiusMultiplier: 2 },
+    buzzsaw:   { name: "Ricochet", behavior: "ricochet", cooldown: COOLDOWN_TURNS, implemented: true, damage: 25, bounces: 1, bounceSpeedRetention: 0.82 },
+    atlas:     { name: "Shockwave", behavior: "shockwave", cooldown: COOLDOWN_TURNS, implemented: false, damage: 0, radius: 4.2, knockback: 15, affectsFriendly: true },
+    viper:     { name: "Sniper", behavior: "sniper", cooldown: COOLDOWN_TURNS, implemented: false, headDamage: 100, torsoDamage: 50, legDamage: 25, splashDamage: 0 },
+    sprocket:  { name: "Scatter Shot", behavior: "scatter", cooldown: COOLDOWN_TURNS, implemented: false, projectileCount: 5, powerOffsets: [-10, -5, 0, 5, 10], damagePerProjectile: 10, splashDamage: 0 },
+    flint:     { name: "Homing Shot", behavior: "homing", cooldown: COOLDOWN_TURNS, implemented: false, damage: 20, turnRateDegreesPerSecond: 22, acquisitionAtApex: true, terrainBlocksLock: true },
+    quarry:    { name: "Cluster", behavior: "cluster", cooldown: COOLDOWN_TURNS, implemented: true, damagePerBomblet: 17, bombletCount: 3, bounceCount: 1, splashDamage: 0 },
+    slingshot: { name: "Shotgun", behavior: "shotgun", cooldown: COOLDOWN_TURNS, implemented: false, damage: 30, range: 5, coneDegrees: 60, splashDamage: 0 },
+    mortar:    { name: "Machine Gun", behavior: "machine-gun", cooldown: COOLDOWN_TURNS, implemented: false, projectileCount: 5, damagePerProjectile: 10, range: 24, spreadDegrees: 0, splashDamage: 0 },
+    ricochet:  { name: "Blastwave", behavior: "blastwave", cooldown: COOLDOWN_TURNS, implemented: false, damage: 0, radius: 2.4, knockback: 11 },
+    eraser:    { name: "Disintegration Ray", behavior: "disintegration-ray", cooldown: COOLDOWN_TURNS, implemented: false, damage: 0, range: 4.2, coneDegrees: 34, terrainOnly: true }
   });
 
-  function specialFor(characterId) {
-    return SPECIALS[characterId] || null;
-  }
-
+  function specialFor(characterId) { return SPECIALS[characterId] || null; }
   function createState(characterId) {
-    return {
-      characterId,
-      specialCooldown: 0,
-      lastAttack: null,
-      attacksUsed: 0,
-      specialsUsed: 0
-    };
+    return { characterId, specialCooldown: 0, lastAttack: null, attacksUsed: 0, specialsUsed: 0 };
   }
-
-  function isImplemented(characterId) {
-    return Boolean(SPECIALS[characterId]?.implemented);
-  }
-
+  function isImplemented(characterId) { return Boolean(SPECIALS[characterId]?.implemented); }
   function canUseSpecial(state) {
     return Boolean(state && isImplemented(state.characterId) && state.specialCooldown === 0);
   }
-
   function useAttack(state, attackType) {
     if (!state || (attackType !== "normal" && attackType !== "special")) return false;
     if (attackType === "special") {
@@ -58,19 +48,31 @@
     state.attacksUsed++;
     return true;
   }
-
-  // Cooldown advances only after this character completes a later turn.
-  // Setting it to two therefore produces: special, normal, normal, special.
   function completeTurn(state) {
     if (!state) return 0;
-    if (state.lastAttack !== "special" && state.specialCooldown > 0) {
-      state.specialCooldown--;
-    }
+    if (state.lastAttack !== "special" && state.specialCooldown > 0) state.specialCooldown--;
     state.lastAttack = null;
     return state.specialCooldown;
   }
 
+  function scatterPowers(aimPower) {
+    const center = Math.max(10, Math.min(100, Number(aimPower) || 10));
+    return [-10, -5, 0, 5, 10].map(offset => Math.max(10, Math.min(100, center + offset)));
+  }
+
+  function damageBudget(special) {
+    if (!special) return 0;
+    if (special.behavior === "flamethrower") return special.damagePerTick * special.ticks;
+    if (special.behavior === "scatter" || special.behavior === "machine-gun") {
+      return special.damagePerProjectile * special.projectileCount;
+    }
+    if (special.behavior === "cluster") return special.damagePerBomblet * special.bombletCount;
+    if (special.behavior === "sniper") return special.headDamage;
+    return special.damage || 0;
+  }
+
   return {
-    SPECIALS, specialFor, isImplemented, createState, canUseSpecial, useAttack, completeTurn
+    BASE_HEALTH, COOLDOWN_TURNS, SPECIALS, specialFor, createState,
+    isImplemented, canUseSpecial, useAttack, completeTurn, scatterPowers, damageBudget
   };
 });
