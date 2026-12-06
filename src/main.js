@@ -71,6 +71,7 @@
   let projectileBouncesRemaining = 0;
   let projectilePenetrationRemaining = 0;
   let projectileHomingActivated = false;
+  let projectileHomingTarget = null;
   let projectileBurstQueue = [];
   let projectileBurstAngle = 0;
   let projectileBurstOwner = null;
@@ -431,6 +432,7 @@
     projectileBouncesRemaining = 0;
     projectilePenetrationRemaining = 0;
     projectileHomingActivated = false;
+    projectileHomingTarget = null;
     projectileBurstQueue = [];
     projectileBurstOwner = null;
     projectileBurstBehavior = null;
@@ -660,7 +662,7 @@
     }
     evaluateMatchOutcome();
     updateHud();
-    changeTurn();
+    if (!gameOver) changeTurn();
     return true;
   }
 
@@ -743,6 +745,7 @@
     projectileBouncesRemaining = isBuzzsaw ? 1 : 0;
     projectilePenetrationRemaining = special?.behavior === "bunker-buster" ? special.penetrationDistance : 0;
     projectileHomingActivated = false;
+    projectileHomingTarget = null;
     shotCameraStarted = performance.now();
     shotCameraStartZoom = cameraZoom;
     shotPredictedImpact = predictTerrainImpact(start, { x: dx * speed, y: dy * speed });
@@ -1078,7 +1081,6 @@
     const current = projectile.getPosition();
     if (projectileAttackBehavior === "homing" && !projectileHomingActivated &&
         projectile.getLinearVelocity().y <= 0) {
-      projectileHomingActivated = true;
       const target = characters
         .filter(character => !character.eliminated && character !== projectileOwner && character.team !== projectileOwner?.team)
         .sort((a, b) => {
@@ -1097,17 +1099,24 @@
           pendingImpact = true;
           return;
         }
-        const velocity = projectile.getLinearVelocity();
-        const speed = Math.hypot(velocity.x, velocity.y);
-        const desired = Math.atan2(p.y + 0.55 - current.y, p.x - current.x);
-        const currentAngle = Math.atan2(velocity.y, velocity.x);
-        let delta = Math.atan2(Math.sin(desired - currentAngle), Math.cos(desired - currentAngle));
-        const maxTurn = 22 * Math.PI / 180;
-        delta = Math.max(-maxTurn, Math.min(maxTurn, delta));
-        const angle = currentAngle + delta;
-        projectile.setLinearVelocity(V(Math.cos(angle) * speed, Math.sin(angle) * speed));
-        projectileVelocity = { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
+        projectileHomingTarget = target;
+        projectileHomingActivated = true;
+        statusEl.textContent = "Homing Shot acquired " + target.displayName;
       }
+    }
+    if (projectileAttackBehavior === "homing" && projectileHomingActivated &&
+        projectileHomingTarget && !projectileHomingTarget.eliminated) {
+      const p = projectileHomingTarget.body.getPosition();
+      const velocity = projectile.getLinearVelocity();
+      const speed = Math.hypot(velocity.x, velocity.y);
+      const desired = Math.atan2(p.y + 0.55 - current.y, p.x - current.x);
+      const currentAngle = Math.atan2(velocity.y, velocity.x);
+      let delta = Math.atan2(Math.sin(desired - currentAngle), Math.cos(desired - currentAngle));
+      const maxTurn = 22 * Math.PI / 180 * FIXED_STEP;
+      delta = Math.max(-maxTurn, Math.min(maxTurn, delta));
+      const angle = currentAngle + delta;
+      projectile.setLinearVelocity(V(Math.cos(angle) * speed, Math.sin(angle) * speed));
+      projectileVelocity = { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
     }
     let hit = false;
     let fixtureHitFraction = Infinity;
@@ -1222,6 +1231,7 @@
       projectilePrevious = V(next.x, next.y);
       projectilePenetrationRemaining -= cut;
       impactPoint = null;
+      pendingImpact = false;
       return;
     }
 
