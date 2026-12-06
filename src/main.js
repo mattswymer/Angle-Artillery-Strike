@@ -498,8 +498,8 @@
     specialButton.textContent = specialReady
       ? `Special: ${special.name} (${active.weaponState.specialCooldown ? active.weaponState.specialCooldown + " turns" : "Ready"})`
       : special ? `Special: ${special.name} (Coming soon)` : "No special";
-    fireButton.classList.toggle("is-selected", aimMode === "pullback" && selectedAttackType === "normal");
-    specialButton.classList.toggle("is-selected", aimMode === "pullback" && selectedAttackType === "special");
+    fireButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "normal");
+    specialButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "special");
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     specialButton.disabled = !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     cancelAimButton.disabled = aimMode !== "pullback" || pullbackPointer === null;
