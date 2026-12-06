@@ -55,6 +55,10 @@
     return state.specialCooldown;
   }
 
+  function rangeAdjustedPower(aimPower, rangeMultiplier) {
+    return Number(aimPower) * Math.sqrt(Math.max(0, Number(rangeMultiplier) || 1));
+  }
+
   function scatterPowers(aimPower) {
     const center = Math.max(10, Math.min(100, Number(aimPower) || 10));
     return [-10, -5, 0, 5, 10].map(offset => Math.max(10, Math.min(100, center + offset)));
@@ -73,6 +77,6 @@
 
   return {
     BASE_HEALTH, COOLDOWN_TURNS, SPECIALS, specialFor, createState,
-    isImplemented, canUseSpecial, useAttack, completeTurn, scatterPowers, damageBudget
+    isImplemented, canUseSpecial, useAttack, completeTurn, scatterPowers, rangeAdjustedPower, damageBudget
   };
 });
