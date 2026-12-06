@@ -68,6 +68,8 @@
   let projectileAttackBehavior = null;
   let projectileVelocity = null;
   let projectileBouncesRemaining = 0;
+  let projectilePenetrationRemaining = 0;
+  let projectileHomingActivated = false;
   let projectilePrevious = null;
   let impactPoint = null;
   let projectileHit = null;
@@ -420,6 +422,8 @@
     projectileAttackBehavior = null;
     projectileVelocity = null;
     projectileBouncesRemaining = 0;
+    projectilePenetrationRemaining = 0;
+    projectileHomingActivated = false;
     projectilePrevious = null;
     shotPredictedImpact = null;
     impactPoint = null;
@@ -691,6 +695,8 @@
     projectileAttackBehavior = special?.behavior || null;
     projectileVelocity = { x: dx * speed, y: dy * speed };
     projectileBouncesRemaining = isBuzzsaw ? 1 : 0;
+    projectilePenetrationRemaining = special?.behavior === "bunker-buster" ? special.penetrationDistance : 0;
+    projectileHomingActivated = false;
     shotCameraStarted = performance.now();
     shotCameraStartZoom = cameraZoom;
     shotPredictedImpact = predictTerrainImpact(start, { x: dx * speed, y: dy * speed });
@@ -776,6 +782,8 @@
     projectileAttackType = null;
     projectileAttackBehavior = null;
     projectileVelocity = null;
+    projectilePenetrationRemaining = 0;
+    projectileHomingActivated = false;
     projectilePrevious = null;
     impactPoint = null;
     const directHit = mineBlast ? null : projectileHit;
@@ -786,6 +794,13 @@
     const firstHazard = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
     const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
       : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
+    if (attackBehavior === "mine" && !firstHazard) {
+      hazards?.addMine(point.x, point.y);
+      statusEl.textContent = "Mine placed — it will detonate when a combatant approaches";
+      updateHud();
+      if (!gameOver) changeTurn();
+      return;
+    }
     let removedCells = 0;
     const blasts = [{
       point: firstHazard || point,
@@ -955,6 +970,39 @@
   function detectProjectileImpact() {
     if (!projectile || !projectilePrevious) return;
     const current = projectile.getPosition();
+    if (projectileAttackBehavior === "homing" && !projectileHomingActivated &&
+        projectile.getLinearVelocity().y <= 0) {
+      projectileHomingActivated = true;
+      const target = characters
+        .filter(character => !character.eliminated && character !== projectileOwner && character.team !== projectileOwner?.team)
+        .sort((a, b) => {
+          const pa = a.body.getPosition(), pb = b.body.getPosition();
+          return Math.hypot(pa.x - current.x, pa.y - current.y) - Math.hypot(pb.x - current.x, pb.y - current.y);
+        })[0];
+      if (target) {
+        const p = target.body.getPosition();
+        let terrainBlocked = false;
+        world.rayCast(current, V(p.x, p.y + 0.55), fixture => {
+          if (fixture.getBody().getUserData()?.kind === "terrain") { terrainBlocked = true; return 0; }
+          return -1;
+        });
+        if (terrainBlocked) {
+          impactPoint = V(current.x, current.y);
+          pendingImpact = true;
+          return;
+        }
+        const velocity = projectile.getLinearVelocity();
+        const speed = Math.hypot(velocity.x, velocity.y);
+        const desired = Math.atan2(p.y + 0.55 - current.y, p.x - current.x);
+        const currentAngle = Math.atan2(velocity.y, velocity.x);
+        let delta = Math.atan2(Math.sin(desired - currentAngle), Math.cos(desired - currentAngle));
+        const maxTurn = 22 * Math.PI / 180;
+        delta = Math.max(-maxTurn, Math.min(maxTurn, delta));
+        const angle = currentAngle + delta;
+        projectile.setLinearVelocity(V(Math.cos(angle) * speed, Math.sin(angle) * speed));
+        projectileVelocity = { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
+      }
+    }
     let hit = false;
     let fixtureHitFraction = Infinity;
     let fixtureHitTarget = null;
@@ -1052,6 +1100,23 @@
       projectileHit = fixtureHitTarget
         ? { character: fixtureHitTarget, location: fixtureHitLocation }
         : fixtureHitHazardId ? { hazardId: fixtureHitHazardId } : null;
+    }
+
+    if (hit && projectileAttackBehavior === "bunker-buster" && !projectileHit &&
+        !fixtureHitTarget && !fixtureHitHazardId && projectilePenetrationRemaining > 0) {
+      const velocity = projectile.getLinearVelocity();
+      const speed = Math.max(0.001, Math.hypot(velocity.x, velocity.y));
+      const dx = velocity.x / speed, dy = velocity.y / speed;
+      const entry = impactPoint || current;
+      const cut = Math.min(0.38, projectilePenetrationRemaining);
+      terrainSystem.carveCircle(entry.x, entry.y, 0.42);
+      rebuildTerrain();
+      const next = V(entry.x + dx * (cut + 0.16), entry.y + dy * (cut + 0.16));
+      projectile.setPosition(next);
+      projectilePrevious = V(next.x, next.y);
+      projectilePenetrationRemaining -= cut;
+      impactPoint = null;
+      return;
     }
 
     if (hit && projectileBouncesRemaining > 0 && !projectileHit && !fixtureHitTarget && !fixtureHitHazardId && fixtureHitNormal) {
