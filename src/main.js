@@ -751,7 +751,7 @@
     const isBuzzsaw = special?.behavior === "ricochet";
     const fixture = body.createFixture({
       shape: new P.Circle(isBuzzsaw ? 0.19 : 0.105), density: isBuzzsaw ? 0.28 : 0.18,
-      restitution: isBuzzsaw ? 0.92 : 0.18, friction: isBuzzsaw ? 0.04 : 0.2,
+      restitution: isBuzzsaw ? 0.02 : 0.18, friction: isBuzzsaw ? 0.04 : 0.2,
       // Negative group index disables collision with the firing character's
       // own articulated bodies, without making the shot ghost through others.
       filterGroupIndex: character.collisionGroup
@@ -1006,7 +1006,8 @@
       explosionEffects.push({
         x: blast.point.x, y: blast.point.y, started: performance.now(),
         duration: 820, radius: blast.source === "barrel" ? 4.4 : blast.source === "landmine" ? 2.9
-          : attackBehavior === "grenade" || attackBehavior === "bunker-buster" ? 5.2
+          : attackBehavior === "bunker-buster" ? 6.5
+          : attackBehavior === "grenade" ? 5.2
           : attackBehavior === "blastwave" ? 2.4
           : attackBehavior === "cluster-bomblet" ? 1.35 : 3.2,
         particles: Array.from({ length: blast.source === "barrel" ? 22 : 15 }, () => ({
@@ -1023,7 +1024,8 @@
         : attackBehavior === "ricochet" ? 0.9 : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
         : blast.source === "cluster" || attackBehavior === "cluster-bomblet" ? 1.35
-        : attackBehavior === "grenade" || attackBehavior === "bunker-buster" ? 5.2
+        : attackBehavior === "bunker-buster" ? 6.5
+        : attackBehavior === "grenade" ? 5.2
         : attackBehavior === "heavy-impact" ? 3.35
         : attackBehavior === "ricochet" ? 2.15
         : attackBehavior === "blastwave" ? 2.4 : 2.6;
