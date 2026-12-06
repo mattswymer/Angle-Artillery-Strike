@@ -52,6 +52,7 @@
   let draft = null;
   let gameMode = "cpu";
   let damagePopups = [];
+  let activeFlames = [];
   let explosionEffects = [];
   let activeIndex = 0;
   let turnNumber = 0;
@@ -408,6 +409,7 @@
       updateRigStability();
     }
     damagePopups = [];
+    activeFlames = [];
     explosionEffects = [];
     cameraHoldUntil = 0;
     activeIndex = characters.indexOf(turnOrder.start());
@@ -557,6 +559,23 @@
     return applied;
   }
 
+  function tickFlameEffects(deltaSeconds) {
+    for (let index = activeFlames.length - 1; index >= 0; index--) {
+      const flame = activeFlames[index];
+      if (flame.target.eliminated || flame.source.eliminated || flame.ticksRemaining <= 0) {
+        activeFlames.splice(index, 1);
+        continue;
+      }
+      flame.timeToNextTick -= deltaSeconds;
+      while (flame.timeToNextTick <= 0 && flame.ticksRemaining > 0) {
+        applySpecialDamage(flame.source, flame.target, flame.damagePerTick, "flamethrower");
+        flame.ticksRemaining--;
+        flame.timeToNextTick += 0.5;
+      }
+      if (flame.ticksRemaining <= 0) activeFlames.splice(index, 1);
+    }
+  }
+
   function resolveInstantSpecial(character, special, angle) {
     const behavior = special?.behavior;
     if (!["fortify", "flamethrower", "shockwave", "shotgun", "disintegration-ray"].includes(behavior)) return false;
@@ -605,14 +624,20 @@
           return -1;
         });
         if (blocked) continue;
-        applySpecialDamage(character, target, damage, behavior);
-        if (target.rig && !target.eliminated) {
-          target.enterRagdoll(V(direction.x * 5, direction.y * 3 + 1), null);
+        if (behavior === "flamethrower") {
+          activeFlames.push({
+            source: character, target, damagePerTick: special.damagePerTick,
+            ticksRemaining: special.ticks, timeToNextTick: special.tickIntervalSeconds
+          });
+        } else {
+          applySpecialDamage(character, target, damage, behavior);
+          if (target.rig && !target.eliminated) target.enterRagdoll(V(direction.x * 5, direction.y * 3 + 1), null);
         }
         affected++;
       }
-      statusEl.textContent = (behavior === "flamethrower" ? "Flamethrower" : "Shotgun") +
-        ": " + affected + " combatants hit for up to " + damage + " damage";
+      statusEl.textContent = behavior === "flamethrower"
+        ? "Flamethrower: " + affected + " combatants burning for 5 damage every 0.5 seconds"
+        : "Shotgun: " + affected + " combatants hit for up to " + damage + " damage";
     } else if (behavior === "disintegration-ray") {
       let removed = 0;
       const steps = 28;
@@ -966,8 +991,8 @@
         const knockback = attackBehavior === "blastwave"
           ? specialKnockback(distance, blastRadius, 11)
           : 4.5 * Math.max(0, 1 - distance / 3.3);
-        const impactStrength = (attackBehavior === "blastwave" ? 15 : 11) *
-          Math.max(0, 1 - distance / blastRadius);
+        const impactStrength = attackBehavior === "sniper" && !isDirectTarget ? 0
+          : (attackBehavior === "blastwave" ? 15 : 11) * Math.max(0, 1 - distance / blastRadius);
         if (isDirectTarget || impactStrength > 3.5) {
           const length = Math.max(0.1, distance);
           const deltaV = attackBehavior === "blastwave" ? 15 : isDirectTarget ? 12 : 11;
@@ -1882,6 +1907,7 @@
         world.step(FIXED_STEP / 4, 90, 30);
       }
       detectProjectileImpact();
+      tickFlameEffects(FIXED_STEP);
       if (!projectile && !pendingImpact && !pendingMineBlast) {
         pendingMineBlast = hazards?.triggerNearby(characters) || null;
       }
