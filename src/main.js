@@ -1362,15 +1362,12 @@
       const segment = Math.hypot(dx, dy);
       projectileDistanceTravelled += segment;
       const steps = Math.max(1, Math.ceil(segment / 0.035));
+      let removed = 0;
       for (let step = 0; step <= steps; step++) {
         const t = step / steps;
-        terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.19, true);
+        removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.19, true);
       }
-      rebuildTerrain();
-      if (projectileDistanceTravelled >= 12) {
-        impactPoint = V(current.x, current.y);
-        pendingImpact = true;
-      }
+      if (removed > 0) rebuildTerrain();
     }
     if (projectileAttackBehavior === "bunker-buster") {
       const dx = current.x - projectilePrevious.x, dy = current.y - projectilePrevious.y;
@@ -1931,7 +1928,10 @@
           if (triggered?.hazardType === "landmine") pendingMineBlast = { x: triggered.x, y: triggered.y };
         }
         world.destroyBody(pellet.body);
-        if (machineGunCameraTarget === pellet.body && machineGunCameraMode !== "scatter") machineGunCameraTarget = scatterPellets.find(item => item !== pellet)?.body || null;
+        if (machineGunCameraTarget === pellet.body) {
+          const remaining = scatterPellets.filter(item => item !== pellet);
+          machineGunCameraTarget = remaining.length ? remaining[Math.floor(remaining.length / 2)].body : null;
+        }
         scatterPellets.splice(index, 1);
       } else {
         pellet.previous = V(current.x, current.y);
