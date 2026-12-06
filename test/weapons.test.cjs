@@ -20,7 +20,7 @@ test("damage budgets stay within the intended tactical envelope", () => {
   const budgets = Object.fromEntries(Object.entries(Weapons.SPECIALS).map(([id, special]) => [id, Weapons.damageBudget(special)]));
   assert.equal(budgets.torch, 25);
   assert.equal(budgets.grenade, 40);
-  assert.equal(budgets.tank, 40);
+  assert.equal(budgets.tank, 25);
   assert.equal(budgets.atlas, 0);
   assert.equal(budgets.viper, 100);
   assert.equal(budgets.sprocket, 50);
@@ -33,6 +33,13 @@ test("damage budgets stay within the intended tactical envelope", () => {
   assert.ok(budgets.sprocket <= Weapons.BASE_HEALTH * 0.5);
   assert.ok(budgets.mortar <= Weapons.BASE_HEALTH * 0.5);
   assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.58);
+});
+
+test("Fortify and Bunker Buster use the revised health and damage budgets", () => {
+  assert.equal(Weapons.SPECIALS.rook.bonusHealth, 25);
+  assert.equal(Weapons.SPECIALS.rook.bonusHealthCap, 125);
+  assert.equal(Weapons.SPECIALS.tank.damage, 25);
+  assert.equal(Weapons.SPECIALS.eraser.coneDegrees, 60);
 });
 
 test("reduced projectile range uses the square-root speed multiplier", () => {
