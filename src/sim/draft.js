@@ -6,11 +6,11 @@
   "use strict";
 
   function create({ roster, picksPerTeam = 4, firstTeam = 0, random = Math.random } = {}) {
-    if (!Array.isArray(roster) || roster.length < picksPerTeam * 2) {
-      throw new TypeError("Draft requires enough roster entries for both teams");
-    }
-    if (!Number.isInteger(picksPerTeam) || picksPerTeam < 1) {
-      throw new RangeError("picksPerTeam must be a positive integer");
+    const teamPicks = Array.isArray(picksPerTeam) ? picksPerTeam.slice(0, 2) : [picksPerTeam, picksPerTeam];
+    if (!Array.isArray(roster) || teamPicks.length !== 2 ||
+        teamPicks.some(count => !Number.isInteger(count) || count < 1) ||
+        roster.length < teamPicks[0] + teamPicks[1]) {
+      throw new TypeError("Draft requires enough roster entries and a positive pick count for each team");
     }
     if (typeof random !== "function") throw new TypeError("Draft requires a random function");
 
@@ -23,9 +23,11 @@
     const first = firstTeam === 1 ? 1 : 0;
     const second = 1 - first;
     const order = [];
-    for (let round = 0; round < picksPerTeam; round++) {
-      order.push(round % 2 === 0 ? first : second);
-      order.push(round % 2 === 0 ? second : first);
+    for (let round = 0; round < Math.max(...teamPicks); round++) {
+      const firstPick = round % 2 === 0 ? first : second;
+      const secondPick = 1 - firstPick;
+      if (round < teamPicks[firstPick]) order.push(firstPick);
+      if (round < teamPicks[secondPick]) order.push(secondPick);
     }
 
     const teams = [[], []];
