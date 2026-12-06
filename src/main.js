@@ -429,7 +429,7 @@
     projectileAttackType = null;
     projectileAttackBehavior = null;
     projectileVelocity = null;
-    projectileBouncesRemaining = next.bounces || 0;
+    projectileBouncesRemaining = 0;
     projectilePenetrationRemaining = 0;
     projectileHomingActivated = false;
     projectileHomingTarget = null;
@@ -843,7 +843,7 @@
     impactPoint = null;
     projectileHit = null;
     pendingImpact = false;
-    projectileBouncesRemaining = 0;
+    projectileBouncesRemaining = next.bounces || 0;
     projectilePenetrationRemaining = 0;
     projectileHomingActivated = false;
     shotCameraStarted = performance.now();
