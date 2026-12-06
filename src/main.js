@@ -653,7 +653,7 @@
         for (let offset = -2; offset <= 2; offset++) {
           const side = offset * width * 0.45;
           removed += terrainSystem.carveCircle(
-            centerX - direction.y * side, centerY + direction.x * side, width
+            centerX - direction.y * side, centerY + direction.x * side, width, true
           );
         }
       }
@@ -919,7 +919,7 @@
       const backX = -shotVelocity.x / speed;
       const backY = -shotVelocity.y / speed;
       for (let step = 1; step <= 10; step++) {
-        removedCells += terrainSystem.carveCircle(point.x + backX * step * 0.24, point.y + backY * step * 0.24, 0.34);
+        removedCells += terrainSystem.carveCircle(point.x + backX * step * 0.24, point.y + backY * step * 0.24, 0.34, true);
       }
     }
     const damageEvents = [];
@@ -940,7 +940,7 @@
       const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35
         : blast.source === "cluster" ? 0.52
         : ["sniper", "blastwave", "scatter", "machine-gun"].includes(attackBehavior) ? 0
-        : attackBehavior === "terrain-saw" ? 1.15
+        : attackBehavior === "terrain-saw" ? 0.35
         : attackBehavior === "ricochet" ? 0.9 : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
         : blast.source === "cluster" ? 1.35
@@ -948,7 +948,7 @@
         : attackBehavior === "heavy-impact" ? 3.35
         : attackBehavior === "ricochet" ? 2.15
         : attackBehavior === "blastwave" ? 2.4 : 2.6;
-      if (craterRadius > 0) removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius);
+      if (craterRadius > 0) removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius, attackBehavior === "terrain-saw");
 
       for (const character of characters) {
         if (character.eliminated) continue;
@@ -966,6 +966,10 @@
           baseDamage = isDirectTarget
             ? (blast.directHit.location === "head" ? 100 : blast.directHit.location === "legs" ? 25 : 50)
             : 0;
+        } else if (attackBehavior === "terrain-saw") {
+          baseDamage = isDirectTarget ? 5 : 0;
+        } else if (attackBehavior === "mine") {
+          baseDamage = Math.min(baseDamage, 25);
         } else if (attackBehavior === "scatter" || attackBehavior === "machine-gun") {
           baseDamage = isDirectTarget ? specialForDamage(attackBehavior) : 0;
         } else if (attackBehavior === "blastwave") {
@@ -973,8 +977,7 @@
         } else if (attackBehavior === "cluster") {
           baseDamage = Math.round(baseDamage * (2 / 3));
         }
-        const damage = attackBehavior === "heavy-impact" ? Math.round(baseDamage * 1.5)
-          : attackBehavior === "ricochet" ? Math.round(baseDamage * 1.2) : baseDamage;
+        const damage = attackBehavior === "heavy-impact" ? Math.round(baseDamage * 1.5) : baseDamage;
 
         if (damage > 0) {
           const appliedDamage = Math.min(character.health, damage);
@@ -1224,7 +1227,7 @@
       const dx = velocity.x / speed, dy = velocity.y / speed;
       const entry = impactPoint || current;
       const cut = Math.min(0.38, projectilePenetrationRemaining);
-      terrainSystem.carveCircle(entry.x, entry.y, 0.42);
+      terrainSystem.carveCircle(entry.x, entry.y, 0.42, true);
       rebuildTerrain();
       const next = V(entry.x + dx * (cut + 0.16), entry.y + dy * (cut + 0.16));
       projectile.setPosition(next);
