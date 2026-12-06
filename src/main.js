@@ -59,6 +59,7 @@
   let projectileCameraTracking = true;
   let clusterBombs = [];
   let scatterPellets = [];
+  let shotgunDamageByTarget = new Map();
   let machineGunCameraTarget = null;
   let activeIndex = 0;
   let turnNumber = 0;
@@ -413,10 +414,19 @@
     }
     }
     // Settle the simple active colliders before the first frame is rendered.
-    for (let step = 0; step < 12; step++) {
+    for (let step = 0; step < 20; step++) {
       characters.forEach(character => character.active.update(FIXED_STEP, 0));
       world.step(FIXED_STEP, 8, 3);
       updateRigStability();
+    }
+    // Start every combatant from a stationary, actionable footing. A residual
+    // spawn-settling slide must never consume a turn as if the player moved.
+    for (const character of characters) {
+      character.body.setLinearVelocity(V(0, 0));
+      character.body.setAngularVelocity(0);
+      character.active.update(FIXED_STEP, 0);
+      character.body.setLinearVelocity(V(0, 0));
+      character.stableTime = Math.max(character.stableTime || 0, 0.12);
     }
     damagePopups = [];
     activeFlames = [];
@@ -758,6 +768,7 @@
     if (special?.behavior === "scatter" || special?.behavior === "shotgun") {
       activeAction = "attack";
       const scatter = special.behavior === "scatter";
+      if (!scatter) shotgunDamageByTarget = new Map();
       const powers = scatter
         ? WeaponSystem.scatterPowers(Number(powerInput.value))
         : Array.from({ length: 19 }, () => 100);
@@ -1833,7 +1844,12 @@
             if (damage > 0) applySpecialDamage(pellet.owner, target, damage, "scatter");
           }
         } else if (hitTarget && !hitTarget.eliminated) {
-          applySpecialDamage(pellet.owner, hitTarget, pellet.damage || 10, pellet.style || "shotgun");
+          const previousDamage = shotgunDamageByTarget.get(hitTarget) || 0;
+          const damage = Math.min(pellet.damage || 5, Math.max(0, 30 - previousDamage));
+          if (damage > 0) {
+            applySpecialDamage(pellet.owner, hitTarget, damage, "shotgun");
+            shotgunDamageByTarget.set(hitTarget, previousDamage + damage);
+          }
           const p = hitTarget.body.getPosition();
           const dx = p.x - current.x, dy = p.y - current.y, distance = Math.max(0.1, Math.hypot(dx, dy));
           if (hitTarget.rig && !hitTarget.eliminated) hitTarget.enterRagdoll(V(dx / distance * 3, dy / distance * 3 + 1), null);
@@ -1851,6 +1867,7 @@
     }
     if (!scatterPellets.length) {
       machineGunCameraTarget = null;
+      shotgunDamageByTarget.clear();
       evaluateMatchOutcome();
       updateHud();
       if (!gameOver) changeTurn();
