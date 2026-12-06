@@ -141,3 +141,20 @@ test("hazard script parses as a browser script", () => {
     fs.readFileSync(require.resolve("../src/sim/environmental-hazards.js"), "utf8")
   ));
 });
+
+
+test("a newly placed mine does not detonate until a combatant leaves and re-enters its trigger radius", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  const hazards = Hazards.create(planck, world);
+  const owner = { eliminated: false, body: { getPosition: () => ({ x: 4, y: 2 }) } };
+  const mine = hazards.addMine(4.2, 2, owner);
+  const enemy = { eliminated: false, body: { getPosition: () => ({ x: 4.5, y: 2 }) } };
+  assert.equal(hazards.triggerNearby([owner, enemy]), null, "nearby enemy must not trigger on placement");
+  owner.body.getPosition = () => ({ x: 7, y: 2 });
+  enemy.body.getPosition = () => ({ x: 7, y: 2 });
+  assert.equal(hazards.triggerNearby([owner, enemy]), null, "mine arms only after owner clears it");
+  enemy.body.getPosition = () => ({ x: 4.5, y: 2 });
+  const triggered = hazards.triggerNearby([owner, enemy]);
+  assert.equal(triggered.id, mine.id);
+  assert.equal(triggered.triggeredBy, enemy);
+});
