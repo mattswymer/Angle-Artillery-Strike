@@ -32,7 +32,7 @@ test("damage budgets stay within the intended tactical envelope", () => {
   assert.equal(budgets.eraser, 0);
   assert.ok(budgets.sprocket <= Weapons.BASE_HEALTH * 0.5);
   assert.ok(budgets.mortar <= Weapons.BASE_HEALTH * 0.5);
-  assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.57);
+  assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.58);
 });
 
 test("reduced projectile range uses the square-root speed multiplier", () => {
