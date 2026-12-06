@@ -788,7 +788,7 @@
       updateHud();
       return;
     }
-    const straightShot = ["sniper", "shotgun", "machine-gun"].includes(requestedSpecial?.behavior);
+    const straightShot = ["sniper", "shotgun", "machine-gun", "ricochet"].includes(requestedSpecial?.behavior);
     const body = world.createBody({
       type: "dynamic",
       position: start,
@@ -813,6 +813,7 @@
       : straightShot ? 100 : baseAimPower;
     const speedMultiplier = special?.behavior === "sniper" ? 5
       : special?.behavior === "machine-gun" ? 4
+      : special?.behavior === "ricochet" ? 1.25
       : special?.behavior === "shotgun" ? 3.2 : 1;
     const speed = POWER_100_SPEED * (launchPower / 100) * speedMultiplier;
     body.setLinearVelocity(V(dx * speed, dy * speed));
@@ -1003,7 +1004,7 @@
       for (const velocity of launchVelocity) {
         const body = world.createBody({
           type: "dynamic", position: V(point.x, point.y + 0.22),
-          bullet: true, linearDamping: 0.12, gravityScale: 1,
+          bullet: true, linearDamping: 0.12, gravityScale: 0.72,
           userData: { kind: "cluster-bomb" }
         });
         body.createFixture({
@@ -1057,7 +1058,7 @@
         duration: 820, radius: blast.source === "barrel" ? 4.4 : blast.source === "landmine" ? 2.9
           : attackBehavior === "bunker-buster" ? 6.5
           : attackBehavior === "grenade" ? 5.2
-          : attackBehavior === "blastwave" ? 2.4
+          : attackBehavior === "blastwave" ? 4.2
           : attackBehavior === "cluster-bomblet" ? 1.35 : 3.2,
         particles: Array.from({ length: blast.source === "barrel" ? 22 : 15 }, () => ({
           angle: Math.random() * Math.PI * 2,
@@ -1077,7 +1078,7 @@
         : attackBehavior === "grenade" ? 5.2
         : attackBehavior === "heavy-impact" ? 3.35
         : attackBehavior === "ricochet" ? 2.15
-        : attackBehavior === "blastwave" ? 2.4 : 2.6;
+        : attackBehavior === "blastwave" ? 4.2 : 2.6;
       if (craterRadius > 0) removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius, attackBehavior === "terrain-saw");
 
       for (const character of characters) {
@@ -1885,7 +1886,7 @@
       const screen = worldToScreen(p.x, p.y, scale, offsetX);
       ctx.save(); ctx.fillStyle = "#fff1bd"; ctx.strokeStyle = "#27313a"; ctx.lineWidth = 1.2;
       if (pellet.style === "shotgun") {
-        ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(2.5, scale * 0.06), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(1.8, scale * 0.035), 0, Math.PI * 2); ctx.fill();
       } else if (pellet.style === "machine-gun") {
         const angle = Math.atan2(v.y, v.x);
         ctx.translate(screen.x, screen.y); ctx.rotate(angle);
@@ -2099,18 +2100,24 @@
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
     if (machineGunCameraTarget && scatterPellets.length) {
       const p = machineGunCameraTarget.getPosition();
-      const v = machineGunCameraTarget.getLinearVelocity();
       const scale = baseCameraScale() * cameraZoom;
-      const screenX = canvasWidth * (v.x >= 0 ? 0.42 : 0.58);
-      const screenY = canvasHeight * 0.36;
-      const target = clampShotCamera({
-        x: p.x + (canvasWidth * 0.5 - screenX) / scale,
-        y: p.y + (screenY - canvasHeight * 0.5) / scale
-      }, cameraZoom);
-      cameraX += (target.x - cameraX) * 0.24;
-      cameraY += (target.y - cameraY) * 0.24;
-      cameraTargetX = cameraX; cameraTargetY = cameraY;
-      cameraTransitionPhase = "shot";
+      const sx = canvasWidth * 0.5 + (p.x - cameraX) * scale;
+      const sy = canvasHeight * 0.5 - (p.y - cameraY) * scale;
+      if (sx < 0 || sx > canvasWidth || sy < 0 || sy > canvasHeight) {
+        machineGunCameraTarget = null;
+      } else {
+        const v = machineGunCameraTarget.getLinearVelocity();
+        const screenX = canvasWidth * (v.x >= 0 ? 0.42 : 0.58);
+        const screenY = canvasHeight * 0.36;
+        const target = clampShotCamera({
+          x: p.x + (canvasWidth * 0.5 - screenX) / scale,
+          y: p.y + (screenY - canvasHeight * 0.5) / scale
+        }, cameraZoom);
+        cameraX += (target.x - cameraX) * 0.24;
+        cameraY += (target.y - cameraY) * 0.24;
+        cameraTargetX = cameraX; cameraTargetY = cameraY;
+        cameraTransitionPhase = "shot";
+      }
     } else if (projectile && projectileCameraTracking) {
       const p = projectile.getPosition();
       const velocity = projectile.getLinearVelocity();
