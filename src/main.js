@@ -70,6 +70,10 @@
   let projectileBouncesRemaining = 0;
   let projectilePenetrationRemaining = 0;
   let projectileHomingActivated = false;
+  let projectileBurstQueue = [];
+  let projectileBurstAngle = 0;
+  let projectileBurstOwner = null;
+  let projectileBurstBehavior = null;
   let projectilePrevious = null;
   let impactPoint = null;
   let projectileHit = null;
@@ -424,6 +428,9 @@
     projectileBouncesRemaining = 0;
     projectilePenetrationRemaining = 0;
     projectileHomingActivated = false;
+    projectileBurstQueue = [];
+    projectileBurstOwner = null;
+    projectileBurstBehavior = null;
     projectilePrevious = null;
     shotPredictedImpact = null;
     impactPoint = null;
@@ -687,8 +694,19 @@
       filterGroupIndex: character.collisionGroup
     });
     fixture.setUserData({ kind: "projectile" });
-    const speed = POWER_100_SPEED * power;
+    const baseAimPower = Number(powerInput.value);
+    const scatterPowers = special?.behavior === "scatter" ? WeaponSystem.scatterPowers(baseAimPower) : null;
+    const launchPower = scatterPowers ? scatterPowers[0] : baseAimPower;
+    const speed = POWER_100_SPEED * (launchPower / 100);
     body.setLinearVelocity(V(dx * speed, dy * speed));
+    projectileBurstQueue = special?.behavior === "scatter"
+      ? scatterPowers.slice(1).map(value => ({ power: value }))
+      : special?.behavior === "machine-gun"
+        ? Array.from({ length: special.projectileCount - 1 }, () => ({ power: baseAimPower }))
+        : [];
+    projectileBurstAngle = angle;
+    projectileBurstOwner = projectileBurstQueue.length ? character : null;
+    projectileBurstBehavior = projectileBurstQueue.length ? special.behavior : null;
     projectile = body;
     projectileOwner = character;
     projectileAttackType = attackType;
@@ -759,6 +777,61 @@
         (dy / distance * deltaV + 0.5 * falloff) * mass
       ), body === directBody && directPoint ? directPoint : center, true);
     }
+  }
+
+  function launchNextBurstProjectile() {
+    const next = projectileBurstQueue.shift();
+    const owner = projectileBurstOwner;
+    if (!next || !owner || owner.eliminated) {
+      projectileBurstQueue = [];
+      projectileBurstOwner = null;
+      projectileBurstBehavior = null;
+      return false;
+    }
+    const angle = projectileBurstAngle;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const pose = owner.mode === "active" ? owner.pose() : ragdollStickmanPose(owner);
+    if (!pose) return false;
+    const muzzle = muzzleFromPose(pose, angle);
+    const start = V(muzzle.x + dx * 0.22, muzzle.y + dy * 0.22);
+    const body = world.createBody({
+      type: "dynamic", position: start, bullet: true, linearDamping: 0,
+      userData: { kind: "projectile" }
+    });
+    const fixture = body.createFixture({
+      shape: new P.Circle(0.105), density: 0.18, restitution: 0.18, friction: 0.2,
+      filterGroupIndex: owner.collisionGroup
+    });
+    fixture.setUserData({ kind: "projectile" });
+    const speed = POWER_100_SPEED * (next.power / 100);
+    body.setLinearVelocity(V(dx * speed, dy * speed));
+    projectile = body;
+    projectileOwner = owner;
+    projectileAttackType = "special";
+    projectileAttackBehavior = projectileBurstBehavior;
+    projectileVelocity = { x: dx * speed, y: dy * speed };
+    projectilePrevious = V(start.x, start.y);
+    impactPoint = null;
+    projectileHit = null;
+    pendingImpact = false;
+    projectileBouncesRemaining = 0;
+    projectilePenetrationRemaining = 0;
+    projectileHomingActivated = false;
+    shotCameraStarted = performance.now();
+    shotCameraStartZoom = cameraZoom;
+    shotPredictedImpact = predictTerrainImpact(start, projectileVelocity);
+    shotCameraLaunchY = start.y;
+    shotCameraApexY = start.y + (dy * speed > 0 ? dy * dy * speed * speed / (2 * GRAVITY) : 0);
+    shotCameraOverviewZoom = shotCameraFrame(start, projectileVelocity, shotPredictedImpact).zoom;
+    cameraTransitionPhase = "shot";
+    statusEl.textContent = projectileBurstBehavior === "scatter"
+      ? "Scatter Shot — next power " + next.power
+      : "Machine Gun — burst shot " + (6 - projectileBurstQueue.length) + " of 5";
+    return true;
+  }
+
+  function specialForDamage(behavior) {
+    return behavior === "machine-gun" ? 10 : 10;
   }
 
   function specialKnockback(distance, radius, strength) {
@@ -838,7 +911,7 @@
       });
       const craterRadius = blast.source === "barrel" ? 1.95 : blast.source === "landmine" ? 1.35
         : blast.source === "cluster" ? 0.52
-        : attackBehavior === "sniper" || attackBehavior === "blastwave" ? 0
+        : ["sniper", "blastwave", "scatter", "machine-gun"].includes(attackBehavior) ? 0
         : attackBehavior === "terrain-saw" ? 1.15
         : attackBehavior === "ricochet" ? 0.9 : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
@@ -865,6 +938,8 @@
           baseDamage = isDirectTarget
             ? (blast.directHit.location === "head" ? 100 : blast.directHit.location === "legs" ? 25 : 50)
             : 0;
+        } else if (attackBehavior === "scatter" || attackBehavior === "machine-gun") {
+          baseDamage = isDirectTarget ? specialForDamage(attackBehavior) : 0;
         } else if (attackBehavior === "blastwave") {
           baseDamage = 0;
         } else if (attackBehavior === "cluster") {
@@ -941,6 +1016,12 @@
     updateHud();
 
     shotRagdollFocus = [...ragdollFocus].filter(character => !character.eliminated);
+    if (wasShot && projectileBurstQueue.length && !gameOver && launchNextBurstProjectile()) {
+      shotRagdollFocus = [];
+      turnSettleCharacters = null;
+      updateHud();
+      return;
+    }
     if ((wasShot || shotRagdollFocus.length) && !gameOver) {
       turnSettleCharacters = shotRagdollFocus.length ? shotRagdollFocus.slice() : [];
       changeTurn();
