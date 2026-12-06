@@ -56,7 +56,7 @@
         friction: 0.72, restitution: 0.08
       });
       fixture.setUserData({ kind: "hazard", hazardType: type, hazardId: id });
-      const hazard = { id, type, body, radius, owner, armed: type !== "landmine" || !owner };
+      const hazard = { id, type, body, radius, owner, armed: type !== "landmine" || !owner, inside: new Set() };
       hazards.set(id, hazard);
       return hazard;
     }
@@ -116,15 +116,28 @@
         const p = hazard.body.getPosition();
         if (!hazard.armed) {
           const ownerPosition = hazard.owner && !hazard.owner.eliminated ? hazard.owner.body.getPosition() : null;
-          if (ownerPosition && Math.hypot(ownerPosition.x - p.x, ownerPosition.y - p.y) <= MINE_TRIGGER_RADIUS * 1.35) continue;
+          if (ownerPosition && Math.hypot(ownerPosition.x - p.x, ownerPosition.y - p.y) <= MINE_TRIGGER_RADIUS * 1.35) {
+            for (const character of combatants) {
+              if (character.eliminated) continue;
+              const actor = character.body.getPosition();
+              if (Math.hypot(actor.x - p.x, actor.y - p.y) <= MINE_TRIGGER_RADIUS) hazard.inside.add(character);
+            }
+            continue;
+          }
           hazard.armed = true;
         }
-        const target = combatants.find(character => {
-          if (character.eliminated) return false;
+        let enteredTarget = null;
+        for (const character of combatants) {
+          if (character.eliminated) continue;
           const actor = character.body.getPosition();
-          return Math.hypot(actor.x - p.x, actor.y - p.y) <= MINE_TRIGGER_RADIUS;
-        });
-        if (target) return { ...trigger(id), triggeredBy: target };
+          const inside = Math.hypot(actor.x - p.x, actor.y - p.y) <= MINE_TRIGGER_RADIUS;
+          if (!inside) hazard.inside.delete(character);
+          else if (!hazard.inside.has(character)) {
+            hazard.inside.add(character);
+            enteredTarget ||= character;
+          }
+        }
+        if (enteredTarget) return { ...trigger(id), triggeredBy: enteredTarget };
       }
       return null;
     }
