@@ -1894,6 +1894,12 @@
     for (let index = scatterPellets.length - 1; index >= 0; index--) {
       const pellet = scatterPellets[index], current = pellet.body.getPosition();
       let hitTarget = null, hitFraction = Infinity, hitHazard = null, terrainHit = false;
+      if (pellet.impactAt) {
+        if (performance.now() < pellet.impactAt) continue;
+        hitTarget = pellet.impactTarget;
+        terrainHit = pellet.impactTerrain;
+        hitHazard = pellet.impactHazard;
+      } else {
       world.rayCast(pellet.previous, current, (fixture, point, normal, fraction) => {
         const body = fixture.getBody(), kind = body.getUserData()?.kind;
         if (kind === "terrain") { terrainHit = true; hitFraction = fraction; return fraction; }
@@ -1919,6 +1925,7 @@
           );
           if (fraction !== null && fraction < hitFraction) { hitTarget = target; hitFraction = fraction; }
         }
+      }
       }
       if (hitTarget || terrainHit || hitHazard || current.x < 0 || current.x > WORLD_WIDTH || current.y < -TERRAIN_DEPTH) {
         if (pellet.style === "scatter" && !pellet.impactAt) {
