@@ -430,6 +430,10 @@
     blockedTurnTime = 0;
     activeCanActLastFrame = false;
     projectile = null;
+    scatterPellets = [];
+    clusterBombs = [];
+    projectileLaunchPoint = null;
+    projectileCameraTracking = true;
     projectileOwner = null;
     projectileAttackType = null;
     projectileAttackBehavior = null;
