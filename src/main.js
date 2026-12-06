@@ -31,6 +31,7 @@
   const TeamTurnOrder = window.TeamTurnOrder;
   const Draft = window.Draft;
   const CharacterRoster = window.CharacterRoster;
+  const WeaponSystem = window.WeaponSystem;
   const EnvironmentalHazards = window.EnvironmentalHazards;
   const WORLD_WIDTH = 84;
   const WORLD_HEIGHT = 13.5;
