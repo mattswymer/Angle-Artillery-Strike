@@ -719,8 +719,10 @@
       cameraHoldUntil = turnCameraHoldUntil;
       const damage = behavior === "flamethrower" ? special.damagePerTick * special.ticks : special.damage;
       const flameCenter = V(origin.x + direction.x * range * 0.55, origin.y + 0.65 + direction.y * range * 0.55);
-      const ignited = behavior === "flamethrower" ? (hazards?.triggerWithin(flameCenter, range * 0.48) || []) : [];
-      pendingHazardBlasts.push(...ignited.filter(h => h.hazardType === "explosive-barrel"));
+      const ignited = behavior === "flamethrower"
+        ? (hazards?.triggerTypeWithin(flameCenter, range * 0.48, "explosive-barrel") || [])
+        : [];
+      pendingHazardBlasts.push(...ignited);
       if (pendingHazardBlasts.length) pendingImpact = true;
       for (const target of characters) {
         if (target === character || target.eliminated || !inCone(target, range, degrees)) continue;
