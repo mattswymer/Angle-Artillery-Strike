@@ -812,7 +812,7 @@ test("an 8v8 draft starts a match with all sixteen selected combatants", () => {
   const makeElement = id => ({
     id,
     value: id === "angle" ? "45" : id === "power" ? "100"
-      : id === "blue-team-size" || id === "red-team-size" ? "8" : "",
+: id === "blue-team-size" || id === "red-team-size" ? "4" : "",
     textContent: "", innerHTML: "", disabled: false, hidden: false, style: {},
     listeners: {},
     addEventListener(type, callback) { this.listeners[type] = callback; },
@@ -857,6 +857,13 @@ test("an 8v8 draft starts a match with all sixteen selected combatants", () => {
   vm.runInContext(fs.readFileSync("src/sim/roster.js", "utf8"), context, { filename: "src/sim/roster.js" });
   vm.runInContext(fs.readFileSync("src/main.js", "utf8"), context, { filename: "src/main.js" });
 
+  for (const id of ["blue-team-size", "red-team-size"]) {
+    const selector = elements.get(id);
+    selector.value = "8";
+    selector.listeners.change({ target: selector });
+  }
+  assert.match(elements.get("draft-turn").textContent, /Pick 1 of 16/,
+    "changing both team sizes to eight should rebuild the active draft");
   elements.get("draft-finish-random").listeners.click();
   elements.get("draft-start").listeners.click();
 
