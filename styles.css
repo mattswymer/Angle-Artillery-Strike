@@ -619,7 +619,7 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
   gap: 4px;
 }
 .action-buttons #special .special-label {
-  font-size: 10px;
+  font-size: 9px;
   line-height: 1.1;
   text-align: center;
   white-space: nowrap;
