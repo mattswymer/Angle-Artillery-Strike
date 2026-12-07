@@ -268,3 +268,25 @@ test("reference-height surface lookup finds cave floors across varied cave seeds
       "seed " + seed + " should resolve to an exposed floor surface");
   }
 });
+
+
+test("swept-line terrain carving removes a continuous narrow path", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
+  const terrain = new TerrainSystem(
+    Planck, world, 10, 5, 0.05, -1, Array(21).fill(1)
+  );
+  const before = terrain.mask.reduce((sum, value) => sum + value, 0);
+  const removed = terrain.carveLine(3, 0.25, 7, 0.25, 0.16, true);
+  const after = terrain.mask.reduce((sum, value) => sum + value, 0);
+  assert.ok(removed > 0, "the saw path should remove terrain");
+  assert.equal(before - after, removed);
+  for (const x of [3.5, 4.5, 5.5, 6.5]) {
+    const column = Math.floor(x / terrain.cellSize);
+    const row = Math.floor((0.25 - terrain.originY) / terrain.cellSize);
+    assert.equal(terrain.isSolid(column, row), false,
+      "the swept path should remain continuous near x=" + x);
+  }
+  assert.ok(terrain.isSolid(Math.floor(5 / terrain.cellSize),
+    Math.floor((0.8 - terrain.originY) / terrain.cellSize)),
+    "terrain outside the narrow cut should remain intact");
+});
