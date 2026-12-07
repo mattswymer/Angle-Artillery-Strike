@@ -67,6 +67,7 @@
   let sawTerrainDirty = false;
   let shotgunDamageByTarget = new Map();
   let shotgunPelletHits = new Map();
+  let shotgunKnockbackApplied = new Set();
   let shotgunDirection = { x: 1, y: 0 };
   let machineGunCameraTarget = null;
   let machineGunCameraMode = null;
@@ -930,6 +931,7 @@
       if (!scatter) {
         shotgunDamageByTarget = new Map();
         shotgunPelletHits = new Map();
+        shotgunKnockbackApplied = new Set();
         shotgunDirection = { x: dx, y: dy };
       }
       const powers = scatter
@@ -1184,14 +1186,25 @@
     const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
       : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
     if (attackBehavior === "terrain-saw" && directHit?.character && !firstHazard) {
-      applySpecialDamage(attackOwner, directHit.character, 5, "terrain-saw");
+      const target = directHit.character;
+      applySpecialDamage(attackOwner, target, 40, "terrain-saw");
+      if (!target.eliminated) {
+        const speed = Math.max(0.001, Math.hypot(shotVelocity?.x || 0, shotVelocity?.y || 0));
+        target.enterRagdoll(V(
+          (shotVelocity?.x || 1) / speed * 16,
+          (shotVelocity?.y || 0) / speed * 16 + 2.5
+        ), point);
+        if (target.rig) applyBlastToRig(target.rig, point, 9, 1.8);
+        shotRagdollFocus = [target];
+        turnSettleCharacters = [target];
+      }
       activeSpecialEffects.push({
         type: "saw-impact", x: point.x, y: point.y,
         started: performance.now(), duration: 520
       });
       turnCameraHoldUntil = performance.now() + 1500;
       cameraHoldUntil = turnCameraHoldUntil;
-      statusEl.textContent = "Saw struck " + directHit.character.displayName;
+      statusEl.textContent = "Saw struck " + target.displayName;
       updateHud();
       if (!gameOver) changeTurn();
       return;
@@ -1313,7 +1326,7 @@
             : 0;
           if (isDirectTarget) baseDamage = Math.max(25, baseDamage);
         } else if (attackBehavior === "terrain-saw") {
-          baseDamage = isDirectTarget ? 5 : 0;
+          baseDamage = isDirectTarget ? 40 : 0;
         } else if (attackBehavior === "ricochet") {
           baseDamage = isDirectTarget ? Math.max(25, baseDamage) : 0;
         } else if (attackBehavior === "mine") {
@@ -1359,7 +1372,9 @@
           else character.applyImpulse(V(impulse.x * character.body.getMass(), impulse.y * character.body.getMass()));
         } else if (isDirectTarget || impactStrength > 3.5) {
           const length = Math.max(0.1, distance);
-          const deltaV = attackBehavior === "blastwave" ? 15 : attackBehavior === "ricochet" ? 16 : isDirectTarget ? 12 : 11;
+          const deltaV = attackBehavior === "blastwave" ? 15
+            : attackBehavior === "ricochet" || attackBehavior === "terrain-saw" ? 16
+            : isDirectTarget ? 12 : 11;
           const dv = V(
             dx / length * deltaV * Math.max(0.2, 1 - distance / blastRadius),
             dy / length * deltaV * Math.max(0.2, 1 - distance / blastRadius) + 0.5
@@ -1602,6 +1617,34 @@
     if (upperBodyHit &&
         (!characterHit || upperBodyHit.fraction < characterHit.fraction)) {
       characterHit = { ...upperBodyHit, location: "chest" };
+    }
+    if (projectileAttackBehavior === "sniper") {
+      let sniperBodyHit = null;
+      for (const character of characters) {
+        if (character.eliminated || character === projectileOwner) continue;
+        const pose = character.rig ? ragdollStickmanPose(character) : character.pose();
+        if (!pose) continue;
+        const segments = [
+          [pose.neckTop, pose.torsoTop, "chest"],
+          [pose.torsoTop, pose.hips, "chest"],
+          [pose.hips, pose.leftKnee, "legs"],
+          [pose.leftKnee, pose.leftFoot, "legs"],
+          [pose.hips, pose.rightKnee, "legs"],
+          [pose.rightKnee, pose.rightFoot, "legs"]
+        ];
+        for (const [from, to, location] of segments) {
+          const fraction = CombatRules.segmentCapsuleFraction(
+            projectilePrevious, current, from, to, 0.13
+          );
+          if (fraction !== null && (!sniperBodyHit || fraction < sniperBodyHit.fraction)) {
+            sniperBodyHit = { character, fraction, location };
+          }
+        }
+      }
+      if (sniperBodyHit &&
+          (!characterHit || sniperBodyHit.fraction < characterHit.fraction)) {
+        characterHit = sniperBodyHit;
+      }
     }
 
     if (characterHit && characterHit.fraction < fixtureHitFraction) {
@@ -2115,13 +2158,16 @@
           });
           const removed = terrainSystem.carveCircle(current.x, current.y, 0.48, true);
           if (removed) rebuildTerrain();
+          if (hitTarget && !hitTarget.eliminated) {
+            applySpecialDamage(pellet.owner, hitTarget, 18, "scatter");
+          }
           for (const target of characters) {
             if (target.eliminated) continue;
             const p = target.body.getPosition();
             const distance = Math.hypot(p.x - current.x, p.y - current.y);
             if (distance > radius) continue;
             const falloff = Math.max(0, 1 - distance / radius);
-            const damage = Math.max(0, Math.round(15 * 0.85 * falloff));
+            const damage = Math.max(0, Math.round(24 * 0.85 * falloff));
             if (damage > 0) {
               applySpecialDamage(pellet.owner, target, damage, "scatter");
               if (target.rig && falloff > 0.18) {
@@ -2146,6 +2192,15 @@
               applySpecialDamage(pellet.owner, hitTarget, damage, "shotgun");
               shotgunDamageByTarget.set(hitTarget, previousDamage + damage);
               shotgunPelletHits.set(hitTarget, (shotgunPelletHits.get(hitTarget) || 0) + 1);
+              if (!shotgunKnockbackApplied.has(hitTarget) && !hitTarget.eliminated) {
+                shotgunKnockbackApplied.add(hitTarget);
+                const strength = 10;
+                hitTarget.enterRagdoll(V(
+                  shotgunDirection.x * strength,
+                  shotgunDirection.y * strength + 3
+                ), V(current.x, current.y));
+                if (hitTarget.rig) applyBlastToRig(hitTarget.rig, V(current.x, current.y), 7, 1.5);
+              }
             }
           }
         }
@@ -2167,22 +2222,7 @@
       }
     }
     if (!scatterPellets.length) {
-      if (shotgunPelletHits.size) {
-        for (const [target, hits] of shotgunPelletHits) {
-          if (target.eliminated) continue;
-          const totalDamage = shotgunDamageByTarget.get(target) || 0;
-          let strength = 0;
-          if (totalDamage >= 50) strength = 13;
-          else if (totalDamage >= 25) strength = 6.5;
-          else if (totalDamage >= 10) strength = 3.5;
-          if (strength > 0) {
-            target.enterRagdoll(V(
-              shotgunDirection.x * strength,
-              shotgunDirection.y * strength + Math.max(1.5, strength * 0.28)
-            ), null);
-          }
-        }
-      }
+      shotgunKnockbackApplied.clear();
       for (const [target, damage] of machineGunDamageByTarget) {
         if (!target.eliminated && damage > 0) { const strength = Math.min(3.2, 1.5 + damage * 0.035); target.enterRagdoll(V(machineGunDirection.x * strength, machineGunDirection.y * strength + 0.8), null); }
       }
@@ -2921,8 +2961,9 @@
       // Give the impact a proper viewing window, then advance once the
       // affected ragdolls have settled. The cap prevents a physics edge case
       // from locking the match indefinitely.
-      const minimumSettleTime = turnSettleCharacters && turnSettleCharacters.length === 0 ? 0.15 : 1.8;
-      if (turnSettleCharacters?.length && turnTransitionElapsed >= minimumSettleTime && allSlow && !turnSettleHoldStarted) {
+      const hasRagdollSettle = Boolean(turnSettleCharacters?.length);
+      const minimumSettleTime = hasRagdollSettle ? 1.8 : 0.08;
+      if (hasRagdollSettle && turnTransitionElapsed >= minimumSettleTime && allSlow && !turnSettleHoldStarted) {
         turnSettleHoldStarted = true;
         turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + 1000);
       }
@@ -2989,13 +3030,18 @@
     document.getElementById("draft-progress").textContent = `${state.teams[0].length}/${blueTeamSize} Blue · ${state.teams[1].length}/${redTeamSize} Red`;
     for (const team of [0, 1]) {
       const list = document.getElementById(team === 0 ? "blue-roster" : "red-roster");
-      list.innerHTML = state.teams[team].map((character, index) =>
-        `<li><strong>${index + 1}. ${character.name}</strong><span>${character.role}</span></li>`
-      ).join("") || "<li class=\"empty-pick\">No picks yet</li>";
+      list.innerHTML = Array.from({ length: 8 }, (_, index) => {
+        const character = state.teams[team][index];
+        return character
+          ? `<li><strong>${index + 1}. ${character.name}</strong><span>${character.role}</span></li>`
+          : `<li class="empty-pick" aria-hidden="true"></li>`;
+      }).join("");
     }
     const pool = document.getElementById("draft-pool");
-    pool.innerHTML = state.available.map(character =>
-      `<button class=\"draft-character\" type=\"button\" data-character-id=\"${character.id}\"><strong>${character.name}</strong><span>${character.role}</span><small>${character.special}</small></button>`
+    const availableIds = new Set(state.available.map(character => character.id));
+    pool.innerHTML = CharacterRoster.map(character => availableIds.has(character.id)
+      ? `<button class="draft-character" type="button" data-character-id="${character.id}"><strong>${character.name}</strong><span>${character.role}</span><small>${character.special}</small></button>`
+      : `<div class="draft-character draft-character-picked" aria-hidden="true"></div>`
     ).join("");
     pool.querySelectorAll("button").forEach(button => button.addEventListener("click", () => {
       if (gameMode === "cpu" && draft.currentTeam === 1) return;
@@ -3040,6 +3086,8 @@
     gameMode = event.target.value;
     openDraft();
   });
+  document.getElementById("blue-team-size").addEventListener("change", openDraft);
+  document.getElementById("red-team-size").addEventListener("change", openDraft);
   document.getElementById("draft-cpu-pick").addEventListener("click", () => {
     if (draft.complete || (gameMode === "cpu" && draft.currentTeam !== 1)) return;
     draft.pickCpu();
