@@ -811,6 +811,7 @@
         });
         if (blocked) continue;
         if (behavior === "flamethrower") {
+          const distance = Math.hypot(p.x - origin.x, p.y - (origin.y + 0.65));
           activeFlames.push({
             source: character, target,
             damagePerTick: distance <= (special.innerRange || 2.7)
