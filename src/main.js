@@ -62,6 +62,8 @@
   let projectileCameraTracking = true;
   let clusterBombs = [];
   let scatterPellets = [];
+  let scatterVolleyStyle = null;
+  let turnSettleHoldDuration = 1000;
   let scatterCameraPoints = [];
   let sawLastTerrainRebuild = 0;
   let sawTerrainDirty = false;
@@ -928,6 +930,8 @@
         };
       });
       scatterPellets = shots;
+      scatterVolleyStyle = "machine-gun";
+      turnSettleHoldDuration = 1000;
       machineGunCameraTarget = shots[0].body;
       machineGunCameraMode = "machine-gun";
       machineGunDamageByTarget.clear(); machineGunDirection = { x: dx, y: dy };
@@ -958,6 +962,8 @@
         ? WeaponSystem.scatterPowers(Number(powerInput.value))
         : Array.from({ length: 25 }, () => 100);
       const spread = scatter ? [-2, -1, 0, 1, 2].map(v => v * Math.PI / 180) : powers.map((_, index) => (index / (powers.length - 1) - 0.5) * 40 * Math.PI / 180);
+      scatterVolleyStyle = scatter ? "scatter" : "shotgun";
+      turnSettleHoldDuration = scatter ? 1000 : 0;
       scatterPellets = powers.map((power, index) => {
         const pelletAngle = angle + spread[index];
         const pelletDx = Math.cos(pelletAngle), pelletDy = Math.sin(pelletAngle);
@@ -2245,6 +2251,8 @@
       }
     }
     if (!scatterPellets.length) {
+      const completedVolleyStyle = scatterVolleyStyle;
+      scatterVolleyStyle = null;
       shotgunKnockbackApplied.clear();
       for (const [target, damage] of machineGunDamageByTarget) {
         if (!target.eliminated && damage > 0) {
@@ -2267,9 +2275,11 @@
       shotRagdollFocus = shotRagdollFocus.filter(target => !target.eliminated);
       turnSettleCharacters = shotRagdollFocus.slice();
       if (shotRagdollFocus.length) {
-        turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + 1600);
+        const impactHold = completedVolleyStyle === "shotgun" ? 600 : 1600;
+        turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + impactHold);
         cameraHoldUntil = Number.POSITIVE_INFINITY;
       }
+      turnSettleHoldDuration = completedVolleyStyle === "shotgun" ? 0 : 1000;
       evaluateMatchOutcome();
       updateHud();
       if (!gameOver) changeTurn();
@@ -2973,6 +2983,7 @@
       cameraTransitionPhase = null;
     }
     turnSettleHoldStarted = false;
+    turnSettleHoldDuration = 1000;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
     statusEl.textContent = "Turn transition — waiting for the combatants to settle";
@@ -3004,7 +3015,7 @@
       const minimumSettleTime = hasRagdollSettle ? 1.8 : 0.08;
       if (hasRagdollSettle && turnTransitionElapsed >= minimumSettleTime && allSlow && !turnSettleHoldStarted) {
         turnSettleHoldStarted = true;
-        turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + 1000);
+        turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + turnSettleHoldDuration);
       }
       if ((turnTransitionElapsed >= minimumSettleTime && allSlow &&
            performance.now() >= turnCameraHoldUntil) || turnTransitionElapsed >= 12) {
