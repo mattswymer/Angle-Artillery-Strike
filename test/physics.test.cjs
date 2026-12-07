@@ -855,6 +855,8 @@ test("an 8v8 draft starts a match with all sixteen selected combatants", () => {
   });
   vm.runInContext(fs.readFileSync("src/terrain.js", "utf8"), context, { filename: "src/terrain.js" });
   vm.runInContext(fs.readFileSync("src/sim/active-character.js", "utf8"), context, { filename: "src/sim/active-character.js" });
+  vm.runInContext(fs.readFileSync("src/sim/draft.js", "utf8"), context, { filename: "src/sim/draft.js" });
+  vm.runInContext(fs.readFileSync("src/sim/roster.js", "utf8"), context, { filename: "src/sim/roster.js" });
   vm.runInContext(fs.readFileSync("src/main.js", "utf8"), context, { filename: "src/main.js" });
 
   elements.get("draft-finish-random").listeners.click();
