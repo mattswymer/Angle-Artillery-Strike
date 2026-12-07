@@ -326,7 +326,8 @@
       const bodyB = contact.getFixtureB().getBody();
       const a = bodyA.getUserData();
       const b = bodyB.getUserData();
-      if (a?.kind === "projectile" || b?.kind === "projectile") pendingImpact = true;
+      if ((a?.kind === "projectile" || b?.kind === "projectile") &&
+          projectileAttackBehavior !== "terrain-saw") pendingImpact = true;
       if (a?.kind === "cluster-bomb") bodyA.setGravityScale(0.78);
       if (b?.kind === "cluster-bomb") bodyB.setGravityScale(0.78);
     });
@@ -1071,6 +1072,17 @@
     const firstHazard = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
     const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
       : firstHazard ? "barrel" : mineBlast ? "landmine" : "projectile";
+    if (attackBehavior === "terrain-saw" && directHit?.character && !firstHazard) {
+      applySpecialDamage(attackOwner, directHit.character, 5, "terrain-saw");
+      activeSpecialEffects.push({
+        type: "saw-impact", x: point.x, y: point.y,
+        started: performance.now(), duration: 520
+      });
+      statusEl.textContent = "Saw struck " + directHit.character.displayName;
+      updateHud();
+      if (!gameOver) changeTurn();
+      return;
+    }
     if (attackBehavior === "cluster" && !firstHazard && shotVelocity) {
       const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
       const launchVelocity = Array.from({ length: 5 }, (_, index) => {
@@ -1385,6 +1397,8 @@
         removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.68, true);
       }
       if (removed > 0) rebuildTerrain();
+      // A terrain-saw is deliberately non-colliding with soil; it only ends
+      // when the swept path finds a combatant or a hazard.
     }
     if (projectileAttackBehavior === "ricochet" && fixtureHitFraction === Infinity) {
       const dx = current.x - projectilePrevious.x, dy = current.y - projectilePrevious.y;
