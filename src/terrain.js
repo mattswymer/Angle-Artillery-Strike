@@ -35,26 +35,19 @@
           Math.floor((referenceY - this.originY) / this.cellSize)));
         // Recover on the nearest exposed floor, whether the reference point
         // is just above it or has drifted slightly below it during a collision.
-        let nearestRow = -1;
-        let nearestDistance = Infinity;
+        // Prefer a floor below the reference point, as before. If the
+        // reference has drifted below a cave floor, search upward only when
+        // no exposed surface exists beneath it.
         for (let row = startRow; row >= 0; row--) {
           if (this.isSolid(column, row) && !this.isSolid(column, row + 1)) {
-            nearestRow = row;
-            nearestDistance = Math.abs(this.originY + (row + 1) * this.cellSize - referenceY);
-            break;
+            return this.originY + (row + 1) * this.cellSize;
           }
         }
         for (let row = startRow + 1; row < this.rows; row++) {
           if (this.isSolid(column, row) && !this.isSolid(column, row + 1)) {
-            const distance = Math.abs(this.originY + (row + 1) * this.cellSize - referenceY);
-            if (distance < nearestDistance) {
-              nearestRow = row;
-              nearestDistance = distance;
-            }
-            break;
+            return this.originY + (row + 1) * this.cellSize;
           }
         }
-        if (nearestRow >= 0) return this.originY + (nearestRow + 1) * this.cellSize;
       }
       const position = Math.max(0, Math.min(this.surfaceHeights.length - 1,
         x / this.width * (this.surfaceHeights.length - 1)));
