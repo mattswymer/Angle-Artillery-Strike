@@ -553,7 +553,7 @@
     specialButton.disabled = !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     cancelAimButton.disabled = aimMode !== "pullback" || pullbackPointer === null;
     endTurnButton.disabled = !canAct(active) || Boolean(projectile) || scatterPellets.length > 0 || clusterBombs.length > 0 || pendingTurnChange;
-    fitButtonLabels(document.querySelector(".action-buttons"));
+    fitButtonLabels(document.querySelector?.(".action-buttons"));
   }
 
   function evaluateMatchOutcome() {
@@ -1656,7 +1656,7 @@
     canvas.height = Math.round(canvasHeight * pixelRatio);
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     fitButtonLabels(document.querySelector(".action-buttons"));
-    fitButtonLabels(document.querySelector(".draft-actions"));
+    fitButtonLabels(document.querySelector?.(".draft-actions"));
   }
 
   function baseCameraScale() {
