@@ -844,6 +844,8 @@ test("an 8v8 draft starts a match with all sixteen selected combatants", () => {
     WeaponSystem: require("../src/sim/weapons.js"),
     EnvironmentalHazards: require("../src/sim/environmental-hazards.js"),
     LandscapeGenerator: require("../src/sim/landscape-generator.js"),
+    Draft: require("../src/sim/draft.js"),
+    CharacterRoster: require("../src/sim/roster.js"),
     devicePixelRatio: 1,
     addEventListener() {}
   };
