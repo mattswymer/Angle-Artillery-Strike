@@ -33,6 +33,29 @@
     return "Draw";
   }
 
+  function sniperHitSegments(pose) {
+    if (!pose) return [];
+    const segments = [
+      [pose.neckTop, pose.torsoTop, "chest"],
+      [pose.torsoTop, pose.hips, "chest"],
+      [pose.hips, pose.leftKnee, "legs"],
+      [pose.leftKnee, pose.leftFoot, "legs"],
+      [pose.hips, pose.rightKnee, "legs"],
+      [pose.rightKnee, pose.rightFoot, "legs"]
+    ];
+    // Sniper rounds must collide with the visible stickman, not just the
+    // compact torso collider. Arms are part of the rendered target too.
+    if (pose.leftElbow && pose.leftHand) {
+      segments.push([pose.torsoTop, pose.leftElbow, "chest"]);
+      segments.push([pose.leftElbow, pose.leftHand, "chest"]);
+    }
+    if (pose.rightElbow && pose.rightHand) {
+      segments.push([pose.torsoTop, pose.rightElbow, "chest"]);
+      segments.push([pose.rightElbow, pose.rightHand, "chest"]);
+    }
+    return segments.filter(([from, to]) => from && to);
+  }
+
   function segmentCircleFraction(start, end, center, radius) {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
@@ -98,7 +121,7 @@
 
   return {
     DIRECT_DAMAGE, MAX_SPLASH_DAMAGE, damageForHit, resolveMatchOutcome,
-    segmentCircleFraction, segmentCapsuleFraction,
+    segmentCircleFraction, segmentCapsuleFraction, sniperHitSegments,
     recordDamage, recordElimination
   };
 });
