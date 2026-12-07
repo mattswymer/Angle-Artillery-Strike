@@ -2954,6 +2954,7 @@
     turnCameraHoldUntil = 0;
     cameraHoldUntil = 0;
     turnSettleHoldStarted = false;
+    turnSettleHoldDuration = 1000;
     shotRagdollFocus = [];
     turnSettleCharacters = null;
     blockedTurnTime = 0;
@@ -2983,7 +2984,6 @@
       cameraTransitionPhase = null;
     }
     turnSettleHoldStarted = false;
-    turnSettleHoldDuration = 1000;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
     statusEl.textContent = "Turn transition — waiting for the combatants to settle";
