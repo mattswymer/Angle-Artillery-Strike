@@ -605,3 +605,22 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
 .draft-character:disabled {
   cursor: default;
 }
+
+
+/* The ability name is the button label; preserve the same visible affordance as Fire. */
+.action-buttons #special:not(.is-selected) {
+  border: 1px solid #425663 !important;
+  background: #243743 !important;
+  color: #e1e9ee !important;
+}
+.action-buttons #special {
+  min-width: 82px;
+  padding-inline: 7px;
+  gap: 4px;
+}
+.action-buttons #special .special-label {
+  font-size: 10px;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+}
