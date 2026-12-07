@@ -442,6 +442,76 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
   .draft-settings span { width: 100%; margin-left: 0; }
 }
 
+/* Keep action controls in fixed slots; long labels shrink rather than moving neighbors. */
+.action-buttons {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 360px;
+  min-width: 0;
+  gap: 6px;
+}
+.action-buttons .button {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+  padding: 2px 4px;
+  line-height: 1.1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#cancel-aim[hidden] {
+  display: block !important;
+  visibility: hidden !important;
+}
+.draft-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+}
+.draft-actions .button {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding: 3px 6px;
+  line-height: 1.1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Reserve the full 8-player roster and character-pool footprint while drafting. */
+.draft-team ol {
+  height: 176px;
+  min-height: 176px;
+  max-height: 176px;
+  overflow-y: auto;
+  align-content: start;
+}
+.draft-pool {
+  min-height: 336px;
+  align-content: start;
+  grid-auto-rows: 78px;
+}
+.draft-character {
+  height: 78px;
+  min-height: 78px;
+  overflow: hidden;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .action-buttons { width: 174px; }
+  .action-buttons .button { padding-inline: 2px; }
+}
+@media (max-width: 760px) {
+  .action-buttons { width: 100%; }
+  .draft-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .draft-pool { min-height: 504px; }
+}
+@media (max-width: 420px) {
+  .draft-pool { min-height: 672px; }
+}
 /* Desktop camera drag affordance. */
 #game { cursor: grab; }
 #game:active { cursor: grabbing; }
