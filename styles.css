@@ -624,3 +624,50 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
   text-align: center;
   white-space: nowrap;
 }
+
+
+/* Give the five action controls real room; long special names wrap instead of
+   forcing their minimum width outside the grid and colliding with Cancel. */
+.action-buttons {
+  width: 428px;
+  min-width: 0;
+  grid-template-columns: 64px 104px 82px 72px 82px;
+  gap: 6px;
+}
+.action-buttons #special {
+  min-width: 0;
+  padding: 2px 5px;
+}
+.action-buttons #special .special-label {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: normal;
+  text-wrap: balance;
+  max-width: 100%;
+  font-size: 9px;
+}
+.action-buttons #cancel-aim {
+  padding-inline: 4px;
+  white-space: normal;
+  text-wrap: balance;
+}
+.action-buttons #end-turn,
+.action-buttons #aim-mode {
+  padding-inline: 4px;
+  white-space: normal;
+  text-wrap: balance;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .action-buttons {
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 5px;
+  }
+  .action-buttons .button {
+    min-width: 0;
+    padding-inline: 3px;
+    white-space: normal;
+  }
+}
