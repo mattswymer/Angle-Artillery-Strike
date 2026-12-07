@@ -590,17 +590,25 @@
     hazardsButton?.setAttribute?.("aria-pressed", String(hazardsEnabled));
     const special = WeaponSystem.specialFor(active?.characterId);
     const specialReady = special && WeaponSystem.isImplemented(active.characterId);
+    const cooldown = active?.weaponState?.specialCooldown || 0;
+    const availableCharges = Math.max(0, 2 - cooldown);
     fireButton.textContent = "Fire";
-    specialButton.textContent = specialReady
-      ? `Special: ${special.name} (${active.weaponState.specialCooldown ? active.weaponState.specialCooldown + " turns" : "Ready"})`
-      : special ? `Special: ${special.name} (Coming soon)` : "No special";
+    if (special) {
+      specialButton.innerHTML = `<span class="special-label">Special</span><span class="special-charge-dots" aria-hidden="true"><i class="special-charge ${availableCharges >= 1 ? "is-ready" : ""}"></i><i class="special-charge ${availableCharges >= 2 ? "is-ready" : ""}"></i></span>`;
+      const stateLabel = !specialReady ? "Coming soon" : cooldown ? `Ready in ${cooldown} turns` : "Ready";
+      specialButton.setAttribute("aria-label", `Special: ${special.name}. ${stateLabel}`);
+      specialButton.title = `Special: ${special.name} — ${stateLabel}`;
+    } else {
+      specialButton.textContent = "No special";
+      specialButton.setAttribute("aria-label", "No special ability");
+      specialButton.removeAttribute("title");
+    }
     fireButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "normal");
     specialButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "special");
     fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     specialButton.disabled = !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     cancelAimButton.disabled = aimMode !== "pullback" || pullbackPointer === null;
     endTurnButton.disabled = !canAct(active) || Boolean(projectile) || scatterPellets.length > 0 || clusterBombs.length > 0 || pendingTurnChange;
-    fitButtonLabels(document.querySelector?.(".action-buttons"));
   }
 
   function evaluateMatchOutcome() {
@@ -2348,8 +2356,8 @@
             continue;
           }
         }
-        if (target.rig) {
-          const strength = 11.5 * falloff;
+        const strength = 11.5 * falloff;
+        if (strength > 0.5) {
           const impulse = V(
             dx / Math.max(0.1, distance) * strength,
             dy / Math.max(0.1, distance) * strength + 2.2
@@ -3070,15 +3078,25 @@
     }
     const pool = document.getElementById("draft-pool");
     const availableIds = new Set(state.available.map(character => character.id));
-    pool.innerHTML = CharacterRoster.map(character => availableIds.has(character.id)
-      ? `<button class="draft-character" type="button" data-character-id="${character.id}"><strong>${character.name}</strong><span>${character.role}</span><small>${character.special}</small></button>`
-      : `<div class="draft-character draft-character-picked" aria-hidden="true"></div>`
-    ).join("");
-    pool.querySelectorAll("button").forEach(button => button.addEventListener("click", () => {
-      if (gameMode === "cpu" && draft.currentTeam === 1) return;
-      draft.pick(button.dataset.characterId);
-      advanceCpuPicks();
-    }));
+    if (pool.dataset.initialized !== "true") {
+      pool.innerHTML = CharacterRoster.map(character =>
+        `<button class="draft-character" type="button" data-character-id="${character.id}"><strong>${character.name}</strong><span>${character.role}</span><small>${character.special}</small></button>`
+      ).join("");
+      pool.dataset.initialized = "true";
+      pool.addEventListener("click", event => {
+        const button = event.target.closest("button[data-character-id]");
+        if (!button || button.disabled || !draft) return;
+        if (gameMode === "cpu" && draft.currentTeam === 1) return;
+        draft.pick(button.dataset.characterId);
+        advanceCpuPicks();
+      });
+    }
+    pool.querySelectorAll("button[data-character-id]").forEach(button => {
+      const available = availableIds.has(button.dataset.characterId);
+      button.classList.toggle("draft-character-picked", !available);
+      button.disabled = !available;
+      button.setAttribute("aria-hidden", String(!available));
+    });
     document.getElementById("draft-cpu-pick").disabled = state.complete || (gameMode === "cpu" && currentTeam !== 1);
     document.getElementById("draft-random-pick").disabled = state.complete;
     document.getElementById("draft-finish-random").disabled = state.complete;
