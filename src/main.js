@@ -1669,17 +1669,10 @@
         if (character.eliminated || character === projectileOwner) continue;
         const pose = character.rig ? ragdollStickmanPose(character) : character.pose();
         if (!pose) continue;
-        const segments = [
-          [pose.neckTop, pose.torsoTop, "chest"],
-          [pose.torsoTop, pose.hips, "chest"],
-          [pose.hips, pose.leftKnee, "legs"],
-          [pose.leftKnee, pose.leftFoot, "legs"],
-          [pose.hips, pose.rightKnee, "legs"],
-          [pose.rightKnee, pose.rightFoot, "legs"]
-        ];
+        const segments = CombatRules.sniperHitSegments(pose);
         for (const [from, to, location] of segments) {
           const fraction = CombatRules.segmentCapsuleFraction(
-            projectilePrevious, current, from, to, 0.13
+            projectilePrevious, current, from, to, 0.15
           );
           if (fraction !== null && (!sniperBodyHit || fraction < sniperBodyHit.fraction)) {
             sniperBodyHit = { character, fraction, location };
@@ -2321,9 +2314,13 @@
       const travel = Math.hypot(dx, dy);
       const samples = Math.max(1, Math.ceil(travel / 0.045));
       let terrainContact = false;
-      for (let sample = 0; sample <= samples && !terrainContact; sample++) {
+      const contactedHazards = [];
+      for (let sample = 0; sample <= samples && !terrainContact && !contactedHazards.length; sample++) {
         const t = sample / samples;
         const x = previous.x + dx * t, y = previous.y + dy * t;
+        // Sweep the full bomblet path for barrels and mines as well as terrain.
+        // A fast bomblet can cross a small hazard between physics frames.
+        contactedHazards.push(...(hazards?.triggerWithin({ x, y }, 0.14) || []));
         const column = Math.floor(x / terrainSystem.cellSize);
         const row = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
         const radiusCells = Math.ceil(0.14 / terrainSystem.cellSize);
@@ -2346,7 +2343,11 @@
           break;
         }
       }
-      if (characterContact) {
+      if (contactedHazards.length) {
+        pendingHazardBlasts.push(...contactedHazards);
+        pendingImpact = true;
+        bomb.detonate = true;
+      } else if (characterContact) {
         bomb.detonate = true;
       } else if (terrainContact && now >= (bomb.nextTerrainBounceAt || 0)) {
         bomb.bounces = (bomb.bounces || 0) + 1;
