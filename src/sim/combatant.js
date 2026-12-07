@@ -76,6 +76,29 @@
       return center;
     }
 
+    function hasOtherCharacterSupport(rig) {
+      if (!rig) return false;
+      const ownBodies = new Set(rig.bodies);
+      for (const body of rig.bodies) {
+        for (let edge = body.getContactList(); edge; edge = edge.next) {
+          const contact = edge.contact;
+          if (!contact.isTouching()) continue;
+          const fixtureA = contact.getFixtureA().getBody();
+          const fixtureB = contact.getFixtureB().getBody();
+          const other = fixtureA === body ? fixtureB : fixtureA;
+          if (!other || ownBodies.has(other)) continue;
+          const otherData = other.getUserData() || {};
+          const ownData = body.getUserData() || {};
+          if (otherData.kind !== "character" ||
+              (otherData.team === ownData.team && otherData.number === ownData.number)) continue;
+          // Only count a different combatant beneath this segment as support;
+          // side-by-side contact must not keep a falling ragdoll suspended.
+          if (other.getPosition().y < body.getPosition().y - 0.05) return true;
+        }
+      }
+      return false;
+    }
+
     function poseFromRig(rig) {
       const joint = name => {
         const point = rig.jointMap[name].getAnchorA();
@@ -325,7 +348,13 @@
       }
       if (state.ragdollElapsed >= maxRecoverySeconds) {
         const hasTerrainSupport = CharacterRig.hasRigGroundContact(rig);
-        if (!hasTerrainSupport && !state.relocatedOnce && relocateRigToTerrain(rig)) {
+        const hasCharacterSupport = hasOtherCharacterSupport(rig);
+        if (!hasTerrainSupport && hasCharacterSupport) {
+          // Another combatant can temporarily catch a falling ragdoll. Do not
+          // mistake that support for a fall through the map and teleport it
+          // to the highest terrain; let it resume falling if that player moves.
+          state.ragdollElapsed = 0;
+        } else if (!hasTerrainSupport && !state.relocatedOnce && relocateRigToTerrain(rig)) {
           state.ragdollElapsed = 0;
           state.relocatedOnce = true;
           state.recoveryReason = "terrain-relocation";
@@ -347,6 +376,7 @@
 
     return Object.assign(state, {
       enterRagdoll, recover, update, destroy,
+      hasOtherCharacterSupport: () => hasOtherCharacterSupport(state.rig),
       setMove(direction, dt) {
         if (state.active) return state.active.setMove(direction, dt);
         return false;
