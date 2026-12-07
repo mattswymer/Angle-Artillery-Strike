@@ -2407,7 +2407,7 @@
                    canvasHeight / (baseCameraScale() * spanY)) * 0.82));
         const target = clampShotCamera({
           x: (minX + maxX) * 0.5,
-          y: (minY + maxY) * 0.5
+          y: (framedMinY + maxY) * 0.5
         }, fitZoom);
         cameraZoom += (fitZoom - cameraZoom) * 0.12;
         cameraX += (target.x - cameraX) * 0.22;
