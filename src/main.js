@@ -516,6 +516,22 @@
     return characters[activeIndex];
   }
 
+  function fitButtonLabels(container) {
+    if (!container) return;
+    const buttons = Array.from(container.querySelectorAll("button:not([hidden])"))
+      .sort((a, b) => b.textContent.trim().length - a.textContent.trim().length);
+    for (const button of buttons) {
+      button.style.fontSize = "";
+      const baseSize = Number.parseFloat(getComputedStyle(button).fontSize) || 12;
+      let size = baseSize;
+      while (size > 8 && (button.scrollWidth > button.clientWidth + 1 ||
+             button.scrollHeight > button.clientHeight + 1)) {
+        size -= 0.5;
+        button.style.fontSize = size + "px";
+      }
+    }
+  }
+
   function updateHud() {
     const active = activeCharacter();
     activeNameEl.textContent = gameOver
@@ -537,6 +553,7 @@
     specialButton.disabled = !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     cancelAimButton.disabled = aimMode !== "pullback" || pullbackPointer === null;
     endTurnButton.disabled = !canAct(active) || Boolean(projectile) || scatterPellets.length > 0 || clusterBombs.length > 0 || pendingTurnChange;
+    fitButtonLabels(document.querySelector(".action-buttons"));
   }
 
   function evaluateMatchOutcome() {
@@ -2928,6 +2945,7 @@
     document.getElementById("draft-finish-random").disabled = state.complete;
     document.getElementById("draft-start").disabled = !state.complete;
     document.getElementById("draft-cpu-pick").textContent = gameMode === "cpu" ? "CPU pick" : "Auto pick";
+    fitButtonLabels(document.querySelector(".draft-actions"));
   }
 
   function advanceCpuPicks() {
