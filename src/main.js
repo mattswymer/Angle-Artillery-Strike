@@ -705,7 +705,7 @@
       while (flame.timeToNextTick <= 0 && flame.ticksRemaining > 0) {
         applySpecialDamage(flame.source, flame.target, flame.damagePerTick, "flamethrower");
         flame.ticksRemaining--;
-        flame.timeToNextTick += 0.5;
+        flame.timeToNextTick += flame.tickIntervalSeconds || 0.5;
       }
       if (flame.ticksRemaining <= 0) activeFlames.splice(index, 1);
     }
@@ -812,7 +812,10 @@
         if (blocked) continue;
         if (behavior === "flamethrower") {
           activeFlames.push({
-            source: character, target, damagePerTick: special.damagePerTick,
+            source: character, target,
+            damagePerTick: distance <= (special.innerRange || 2.7)
+              ? (special.innerDamagePerTick || 10) : special.damagePerTick,
+            tickIntervalSeconds: special.tickIntervalSeconds,
             ticksRemaining: special.ticks, timeToNextTick: special.tickIntervalSeconds
           });
         } else {
@@ -822,7 +825,7 @@
         affected++;
       }
       statusEl.textContent = behavior === "flamethrower"
-        ? "Flamethrower: " + affected + " combatants burning for 5 damage every 0.5 seconds"
+        ? "Flamethrower: " + affected + " targets — 10 damage per tick up close, 5 farther away"
         : "Shotgun: " + affected + " combatants hit for up to " + damage + " damage";
     } else if (behavior === "disintegration-ray") {
       let removed = 0;
@@ -919,6 +922,10 @@
       machineGunCameraTarget = shots[0].body;
       machineGunCameraMode = "machine-gun";
       machineGunDamageByTarget.clear(); machineGunDirection = { x: dx, y: dy };
+      shotRagdollFocus = [];
+      turnSettleCharacters = null;
+      turnCameraHoldUntil = performance.now() + 1600;
+      cameraHoldUntil = turnCameraHoldUntil;
       activeSpecialEffects.push({ type: "machine-gun-burst", x: start.x, y: start.y, angle, started: performance.now(), duration: 620 });
       statusEl.textContent = "Machine Gun — five straight rounds fired";
       updateHud();
@@ -934,6 +941,10 @@
         shotgunKnockbackApplied = new Set();
         shotgunDirection = { x: dx, y: dy };
       }
+      shotRagdollFocus = [];
+      turnSettleCharacters = null;
+      turnCameraHoldUntil = performance.now() + 1600;
+      cameraHoldUntil = turnCameraHoldUntil;
       const powers = scatter
         ? WeaponSystem.scatterPowers(Number(powerInput.value))
         : Array.from({ length: 25 }, () => 100);
@@ -2149,7 +2160,7 @@
           hitHazard = pellet.impactHazard;
         }
         if (pellet.style === "scatter") {
-          const radius = 1.65;
+          const radius = 2.35;
           explosionEffects.push({
             x: current.x, y: current.y, started: performance.now(), duration: 420, radius,
             particles: Array.from({ length: 9 }, () => ({
@@ -2160,7 +2171,7 @@
           const removed = terrainSystem.carveCircle(current.x, current.y, 0.48, true);
           if (removed) rebuildTerrain();
           if (hitTarget && !hitTarget.eliminated) {
-            applySpecialDamage(pellet.owner, hitTarget, 18, "scatter");
+            applySpecialDamage(pellet.owner, hitTarget, 24, "scatter");
           }
           for (const target of characters) {
             if (target.eliminated) continue;
@@ -2168,17 +2179,18 @@
             const distance = Math.hypot(p.x - current.x, p.y - current.y);
             if (distance > radius) continue;
             const falloff = Math.max(0, 1 - distance / radius);
-            const damage = Math.max(0, Math.round(24 * 0.85 * falloff));
+            const damage = Math.max(0, Math.round(34 * 0.9 * falloff));
             if (damage > 0) {
               applySpecialDamage(pellet.owner, target, damage, "scatter");
-              if (target.rig && falloff > 0.18) {
-                const strength = 7.5 * falloff;
+              if (falloff > 0.12) {
+                const strength = 15 * falloff;
                 const impulse = V(
                   (p.x - current.x) / Math.max(0.1, distance) * strength,
-                  (p.y - current.y) / Math.max(0.1, distance) * strength + 1.4
+                  (p.y - current.y) / Math.max(0.1, distance) * strength + 2.2
                 );
                 target.enterRagdoll(impulse, null);
                 if (target.rig) applyBlastToRig(target.rig, current, strength, radius);
+                if (!shotRagdollFocus.includes(target)) shotRagdollFocus.push(target);
               }
             }
           }
@@ -2200,7 +2212,8 @@
                   shotgunDirection.x * strength,
                   shotgunDirection.y * strength + 3
                 ), V(current.x, current.y));
-                if (hitTarget.rig) applyBlastToRig(hitTarget.rig, V(current.x, current.y), 7, 1.5);
+                if (hitTarget.rig) applyBlastToRig(hitTarget.rig, V(current.x, current.y), 9, 1.9);
+                if (!shotRagdollFocus.includes(hitTarget)) shotRagdollFocus.push(hitTarget);
               }
             }
           }
@@ -2225,13 +2238,29 @@
     if (!scatterPellets.length) {
       shotgunKnockbackApplied.clear();
       for (const [target, damage] of machineGunDamageByTarget) {
-        if (!target.eliminated && damage > 0) { const strength = Math.min(3.2, 1.5 + damage * 0.035); target.enterRagdoll(V(machineGunDirection.x * strength, machineGunDirection.y * strength + 0.8), null); }
+        if (!target.eliminated && damage > 0) {
+          const strength = Math.min(6.5, 3.5 + damage * 0.06);
+          target.enterRagdoll(V(machineGunDirection.x * strength, machineGunDirection.y * strength + 1.8), null);
+          if (!shotRagdollFocus.includes(target)) shotRagdollFocus.push(target);
+        }
       }
       machineGunDamageByTarget.clear();
+      shotRagdollFocus = shotRagdollFocus.filter(target => !target.eliminated);
+      turnSettleCharacters = shotRagdollFocus.slice();
+      if (shotRagdollFocus.length) {
+        turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + 1600);
+        cameraHoldUntil = Number.POSITIVE_INFINITY;
+      }
       machineGunCameraTarget = null;
       machineGunCameraMode = null;
       shotgunDamageByTarget.clear();
       shotgunPelletHits.clear();
+      shotRagdollFocus = shotRagdollFocus.filter(target => !target.eliminated);
+      turnSettleCharacters = shotRagdollFocus.slice();
+      if (shotRagdollFocus.length) {
+        turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + 1600);
+        cameraHoldUntil = Number.POSITIVE_INFINITY;
+      }
       evaluateMatchOutcome();
       updateHud();
       if (!gameOver) changeTurn();
