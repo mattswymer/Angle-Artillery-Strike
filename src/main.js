@@ -1205,6 +1205,7 @@
       turnCameraHoldUntil = performance.now() + 1500;
       cameraHoldUntil = turnCameraHoldUntil;
       statusEl.textContent = "Saw struck " + target.displayName;
+      evaluateMatchOutcome();
       updateHud();
       if (!gameOver) changeTurn();
       return;
