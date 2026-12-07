@@ -1346,6 +1346,8 @@
           });
         }
 
+        if (character.eliminated) continue;
+
         const knockback = attackBehavior === "blastwave"
           ? specialKnockback(distance, blastRadius, 11)
           : 4.5 * Math.max(0, 1 - distance / 3.3);
