@@ -708,7 +708,7 @@
       const range = special.range;
       const degrees = special.coneDegrees;
       activeSpecialEffects.push({ type: "flamethrower", x: origin.x, y: origin.y + 0.65, angle, range, coneDegrees: degrees, started: performance.now(), duration: 1500 });
-      cameraHoldUntil = performance.now() + 2600;
+      cameraHoldUntil = performance.now() + 3200;
       const damage = behavior === "flamethrower" ? special.damagePerTick * special.ticks : special.damage;
       for (const target of characters) {
         if (target === character || target.eliminated || !inCone(target, range, degrees)) continue;
@@ -1411,12 +1411,10 @@
       const dx = current.x - projectilePrevious.x, dy = current.y - projectilePrevious.y;
       const segment = Math.hypot(dx, dy);
       projectileDistanceTravelled += segment;
-      const steps = Math.max(1, Math.ceil(segment / 0.14));
-      let removed = 0;
-      for (let step = 0; step <= steps; step++) {
-        const t = step / steps;
-        removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.62, true);
-      }
+      const removed = terrainSystem.carveLine(
+        projectilePrevious.x, projectilePrevious.y,
+        current.x, current.y, 0.62, true
+      );
       if (removed > 0) {
         sawTerrainDirty = true;
         const now = performance.now();
