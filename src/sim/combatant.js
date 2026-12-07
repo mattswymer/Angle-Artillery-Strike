@@ -207,7 +207,6 @@
       if (!state.rig) return false;
       const rig = state.rig;
       const currentX = rig.hull.getPosition().x;
-      const stable = CharacterRig.rigIsStable(rig);
       const fromPose = poseFromRig(rig);
       let lowestY = Infinity;
       for (const piece of rig.pieces) {
