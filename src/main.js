@@ -62,6 +62,7 @@
   let projectileCameraTracking = true;
   let clusterBombs = [];
   let scatterPellets = [];
+  let scatterCameraPoints = [];
   let shotgunDamageByTarget = new Map();
   let shotgunPelletHits = new Map();
   let shotgunDirection = { x: 1, y: 0 };
@@ -454,6 +455,7 @@
     activeCanActLastFrame = false;
     projectile = null;
     scatterPellets = [];
+    scatterCameraPoints = [];
     machineGunCameraTarget = null;
     machineGunCameraMode = null;
     clusterBombs = [];
@@ -820,6 +822,7 @@
     if (special?.behavior === "scatter" || special?.behavior === "shotgun") {
       activeAction = "attack";
       const scatter = special.behavior === "scatter";
+      if (scatter) scatterCameraPoints = [];
       if (!scatter) {
         shotgunDamageByTarget = new Map();
         shotgunPelletHits = new Map();
@@ -1998,6 +2001,9 @@
           const triggered = hazards?.trigger(hitHazard);
           if (triggered?.hazardType === "landmine") pendingMineBlast = { x: triggered.x, y: triggered.y };
         }
+        if (pellet.style === "scatter") {
+          scatterCameraPoints.push({ x: current.x, y: current.y });
+        }
         world.destroyBody(pellet.body);
         if (machineGunCameraTarget === pellet.body) {
           const remaining = scatterPellets.filter(item => item !== pellet);
@@ -2052,7 +2058,7 @@
         const distance = Math.hypot(dx, dy);
         if (distance > blastRadius) continue;
         const falloff = Math.max(0, 1 - distance / blastRadius);
-        const damage = Math.max(0, Math.round(30 * falloff));
+        const damage = Math.max(0, Math.round(28 * falloff));
         if (damage > 0) {
           const applied = Math.min(target.health, damage);
           target.health -= applied;
@@ -2349,7 +2355,10 @@
       const sx = canvasWidth * 0.5 + (p.x - cameraX) * scale;
       const sy = canvasHeight * 0.5 - (p.y - cameraY) * scale;
       if (machineGunCameraMode === "scatter" && scatterPellets.length) {
-        const positions = scatterPellets.map(item => item.body.getPosition());
+        const positions = [
+          ...scatterCameraPoints,
+          ...scatterPellets.map(item => item.body.getPosition())
+        ];
         const minX = Math.min(...positions.map(point => point.x));
         const maxX = Math.max(...positions.map(point => point.x));
         const minY = Math.min(...positions.map(point => point.y));
