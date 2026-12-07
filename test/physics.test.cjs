@@ -798,3 +798,69 @@ test("shared joint driver moves a revolute joint toward a positive target angle"
     `positive target should produce positive joint angle, got ${joint.getJointAngle()}`);
 });
 
+
+
+test("an 8v8 draft starts a match with all sixteen selected combatants", () => {
+  const worlds = [];
+  const P = Object.assign({}, planck);
+  P.World = function (...args) {
+    const world = new planck.World(...args);
+    worlds.push(world);
+    return world;
+  };
+  const elements = new Map();
+  const makeElement = id => ({
+    id,
+    value: id === "angle" ? "45" : id === "power" ? "100"
+      : id === "blue-team-size" || id === "red-team-size" ? "8" : "",
+    textContent: "", innerHTML: "", disabled: false, hidden: false, style: {},
+    listeners: {},
+    addEventListener(type, callback) { this.listeners[type] = callback; },
+    querySelectorAll() { return []; },
+    setPointerCapture() {},
+    getBoundingClientRect() { return { width: 1200, height: 675, left: 0, top: 0 }; }
+  });
+  const canvas = makeElement("game");
+  canvas.width = 0; canvas.height = 0; canvas.clientHeight = 675;
+  canvas.getContext = () => ({ setTransform() {} });
+  const document = {
+    body: { classList: { toggle() {} } },
+    getElementById(id) {
+      if (id === "game") return canvas;
+      if (!elements.has(id)) elements.set(id, makeElement(id));
+      return elements.get(id);
+    },
+    addEventListener() {}
+  };
+  const window = {
+    planck: P,
+    CharacterRig: require("../src/character-rig.js"),
+    ActiveCharacter: require("../src/sim/active-character.js"),
+    Combatant: require("../src/sim/combatant.js"),
+    CombatRules: require("../src/sim/combat-rules.js"),
+    TeamTurnOrder: require("../src/sim/team-turn-order.js"),
+    WeaponSystem: require("../src/sim/weapons.js"),
+    EnvironmentalHazards: require("../src/sim/environmental-hazards.js"),
+    LandscapeGenerator: require("../src/sim/landscape-generator.js"),
+    devicePixelRatio: 1,
+    addEventListener() {}
+  };
+  const context = vm.createContext({
+    window, document, performance: { now: () => 0 },
+    requestAnimationFrame() {}, console, Date
+  });
+  vm.runInContext(fs.readFileSync("src/terrain.js", "utf8"), context, { filename: "src/terrain.js" });
+  vm.runInContext(fs.readFileSync("src/sim/active-character.js", "utf8"), context, { filename: "src/sim/active-character.js" });
+  vm.runInContext(fs.readFileSync("src/main.js", "utf8"), context, { filename: "src/main.js" });
+
+  elements.get("draft-finish-random").listeners.click();
+  elements.get("draft-start").listeners.click();
+
+  assert.equal(worlds.length, 2);
+  const spawned = [];
+  for (let body = worlds[1].getBodyList(); body; body = body.getNext()) {
+    if (body.getUserData()?.kind === "character") spawned.push(body);
+  }
+  assert.equal(spawned.length, 16);
+  assert.equal(new Set(spawned.map(body => body.getUserData().team + ":" + body.getUserData().number)).size, 16);
+});
