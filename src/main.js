@@ -598,12 +598,12 @@
     if (special) {
       specialButton.innerHTML = `<span class="special-label">Special</span><span class="special-charge-dots" aria-hidden="true"><i class="special-charge ${availableCharges >= 1 ? "is-ready" : ""}"></i><i class="special-charge ${availableCharges >= 2 ? "is-ready" : ""}"></i></span>`;
       const stateLabel = !specialReady ? "Coming soon" : cooldown ? `Ready in ${cooldown} turns` : "Ready";
-      specialButton.setAttribute("aria-label", `Special: ${special.name}. ${stateLabel}`);
+      specialButton.setAttribute?.("aria-label", `Special: ${special.name}. ${stateLabel}`);
       specialButton.title = `Special: ${special.name} — ${stateLabel}`;
     } else {
       specialButton.textContent = "No special";
-      specialButton.setAttribute("aria-label", "No special ability");
-      specialButton.removeAttribute("title");
+      specialButton.setAttribute?.("aria-label", "No special ability");
+      specialButton.removeAttribute?.("title");
     }
     fireButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "normal");
     specialButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "special");
