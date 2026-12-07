@@ -596,7 +596,7 @@
     const availableCharges = Math.max(0, 2 - cooldown);
     fireButton.textContent = "Fire";
     if (special) {
-      specialButton.innerHTML = `<span class="special-label">Special</span><span class="special-charge-dots" aria-hidden="true"><i class="special-charge ${availableCharges >= 1 ? "is-ready" : ""}"></i><i class="special-charge ${availableCharges >= 2 ? "is-ready" : ""}"></i></span>`;
+      specialButton.innerHTML = `<span class="special-label">${special.name}</span><span class="special-charge-dots" aria-hidden="true"><i class="special-charge ${availableCharges >= 1 ? "is-ready" : ""}"></i><i class="special-charge ${availableCharges >= 2 ? "is-ready" : ""}"></i></span>`;
       const stateLabel = !specialReady ? "Coming soon" : cooldown ? `Ready in ${cooldown} turns` : "Ready";
       specialButton.setAttribute?.("aria-label", `Special: ${special.name}. ${stateLabel}`);
       specialButton.title = `Special: ${special.name} — ${stateLabel}`;
@@ -859,6 +859,8 @@
       }
       if (removed) rebuildTerrain();
       activeSpecialEffects.push({ type: "disintegration", x: origin.x, y: origin.y + 0.65, angle, range: special.range, coneDegrees: special.coneDegrees, started: performance.now(), duration: 720 });
+      turnCameraHoldUntil = performance.now() + 1000;
+      cameraHoldUntil = turnCameraHoldUntil;
       statusEl.textContent = "Disintegration Ray erased " + removed + " terrain cells";
     }
     evaluateMatchOutcome();
@@ -1070,6 +1072,14 @@
     pendingImpact = false;
     statusEl.textContent = "Projectile in flight — turn advances after impact";
     fireButton.disabled = true;
+  }
+
+  function applyDirectionalImpulseToRig(rig, direction, strength) {
+    for (const piece of rig.pieces) {
+      const body = piece.body;
+      const mass = body.getMass();
+      body.applyLinearImpulse(V(direction.x * strength * mass, direction.y * strength * mass), body.getWorldCenter(), true);
+    }
   }
 
   function applyBlastToRig(rig, origin, strength, radius, skipBody = null, directBody = null, directPoint = null) {
@@ -1387,12 +1397,22 @@
         }
 
         if (character.health > 0) {
+        const blastwaveSpeed = Math.hypot(shotVelocity?.x || 0, shotVelocity?.y || 0);
+        const blastwaveCenterHit = attackBehavior === "blastwave" && distance < 0.2;
+        const blastwaveDirection = blastwaveCenterHit && blastwaveSpeed > 0.001
+          ? { x: -(shotVelocity.x / blastwaveSpeed), y: -(shotVelocity.y / blastwaveSpeed) }
+          : { x: dx / Math.max(0.1, distance), y: dy / Math.max(0.1, distance) };
         const knockback = attackBehavior === "blastwave"
           ? specialKnockback(distance, blastRadius, 11)
           : 4.5 * Math.max(0, 1 - distance / 3.3);
         const impactStrength = attackBehavior === "sniper" && !isDirectTarget ? 0
           : (attackBehavior === "blastwave" ? 15 : 11) * Math.max(0, 1 - distance / blastRadius);
-        if (attackBehavior === "scatter" && isDirectTarget) {
+        if (attackBehavior === "blastwave" && blastwaveCenterHit) {
+          const dv = V(blastwaveDirection.x * 15, blastwaveDirection.y * 15 + 0.5);
+          character.enterRagdoll(dv, null);
+          if (character.rig) applyDirectionalImpulseToRig(character.rig, blastwaveDirection, 15);
+          ragdollFocus.add(character);
+        } else if (attackBehavior === "scatter" && isDirectTarget) {
           const speed = Math.max(0.001, Math.hypot(shotVelocity?.x || 0, shotVelocity?.y || 0));
           const impulse = V((shotVelocity?.x || 1) / speed * 4.2, (shotVelocity?.y || 0) / speed * 4.2 + 0.6);
           if (character.rig) applyBlastToRig(character.rig, blast.point, 3.2, 1.7);
@@ -1447,9 +1467,7 @@
     evaluateMatchOutcome();
     updateHud();
 
-    shotRagdollFocus = attackBehavior === "blastwave"
-      ? []
-      : [...ragdollFocus].filter(character => !character.eliminated);
+    shotRagdollFocus = [...ragdollFocus].filter(character => !character.eliminated);
     if (wasShot && projectileBurstQueue.length && !gameOver && launchNextBurstProjectile()) {
       shotRagdollFocus = [];
       turnSettleCharacters = null;
@@ -1669,12 +1687,15 @@
         }
       }
       if (sniperBodyHit &&
-          (!characterHit || sniperBodyHit.fraction < characterHit.fraction)) {
+          (!characterHit || sniperBodyHit.fraction < characterHit.fraction ||
+           fixtureHitTarget === sniperBodyHit.character)) {
         characterHit = sniperBodyHit;
       }
     }
 
-    if (characterHit && characterHit.fraction < fixtureHitFraction) {
+    const sniperFixtureMatchesCharacter = projectileAttackBehavior === "sniper" &&
+      characterHit && fixtureHitTarget === characterHit.character;
+    if (characterHit && (characterHit.fraction < fixtureHitFraction || sniperFixtureMatchesCharacter)) {
       const x = projectilePrevious.x + (current.x - projectilePrevious.x) * characterHit.fraction;
       const y = projectilePrevious.y + (current.y - projectilePrevious.y) * characterHit.fraction;
       impactPoint = V(x, y);
@@ -2325,7 +2346,14 @@
           break;
         }
       }
-      if (terrainContact || characterContact) bomb.detonate = true;
+      if (characterContact) {
+        bomb.detonate = true;
+      } else if (terrainContact && now >= (bomb.nextTerrainBounceAt || 0)) {
+        bomb.bounces = (bomb.bounces || 0) + 1;
+        bomb.nextTerrainBounceAt = now + 260;
+        const bounceLimit = WeaponSystem.specialFor("quarry")?.bounceCount || 3;
+        if (bomb.bounces >= bounceLimit) bomb.detonate = true;
+      }
       bomb.previous = V(position.x, position.y);
       if (now < bomb.expiresAt && !bomb.detonate) continue;
       world.destroyBody(bomb.body);
