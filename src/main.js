@@ -1346,8 +1346,7 @@
           });
         }
 
-        if (character.eliminated) continue;
-
+        if (character.health > 0) {
         const knockback = attackBehavior === "blastwave"
           ? specialKnockback(distance, blastRadius, 11)
           : 4.5 * Math.max(0, 1 - distance / 3.3);
@@ -1375,6 +1374,7 @@
           const mass = character.body.getMass();
           character.applyImpulse(V(dx / Math.max(0.1, distance) * knockback * mass,
             (dy / Math.max(0.1, distance) * knockback + 0.4) * mass));
+        }
         }
 
         if (character.health <= 0) {
