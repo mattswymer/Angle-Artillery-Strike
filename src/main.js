@@ -2940,7 +2940,7 @@
       draft.pick(button.dataset.characterId);
       advanceCpuPicks();
     }));
-    document.getElementById("draft-cpu-pick").disabled = state.complete || (gameMode === "cpu" && currentTeam === 1);
+    document.getElementById("draft-cpu-pick").disabled = state.complete || (gameMode === "cpu" && currentTeam !== 1);
     document.getElementById("draft-random-pick").disabled = state.complete;
     document.getElementById("draft-finish-random").disabled = state.complete;
     document.getElementById("draft-start").disabled = !state.complete;
@@ -2979,7 +2979,7 @@
     openDraft();
   });
   document.getElementById("draft-cpu-pick").addEventListener("click", () => {
-    if (draft.complete) return;
+    if (draft.complete || (gameMode === "cpu" && draft.currentTeam !== 1)) return;
     draft.pickCpu();
     advanceCpuPicks();
   });
