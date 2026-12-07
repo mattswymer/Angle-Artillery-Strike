@@ -22,7 +22,7 @@
     viper:     { name: "Sniper", behavior: "sniper", cooldown: COOLDOWN_TURNS, implemented: true, headDamage: 100, torsoDamage: 50, legDamage: 25, splashDamage: 0 },
     sprocket:  { name: "Scatter Shot", behavior: "scatter", cooldown: COOLDOWN_TURNS, implemented: true, projectileCount: 5, powerOffsets: [-10, -5, 0, 5, 10], damagePerProjectile: 10, splashDamage: 0 },
     flint:     { name: "Homing Shot", behavior: "homing", cooldown: COOLDOWN_TURNS, implemented: true, damage: 20, turnRateDegreesPerSecond: 85, acquisitionAtApex: true, terrainBlocksLock: false },
-    quarry:    { name: "Cluster", behavior: "cluster", cooldown: COOLDOWN_TURNS, implemented: true, damagePerBomblet: 19, bombletCount: 5, bounceCount: 3, splashDamage: 0 },
+    quarry:    { name: "Cluster", behavior: "cluster", cooldown: COOLDOWN_TURNS, implemented: true, damagePerBomblet: 28, bombletCount: 5, bounceCount: 3, blastRadius: 2.35, knockback: 9.5, splashDamage: 0 },
     slingshot: { name: "Shotgun", behavior: "shotgun", cooldown: COOLDOWN_TURNS, implemented: true, damage: 50, range: 5, coneDegrees: 40, pelletCount: 25, damagePerPellet: 2, splashDamage: 0 },
     mortar:    { name: "Machine Gun", behavior: "machine-gun", cooldown: COOLDOWN_TURNS, implemented: true, projectileCount: 5, damagePerProjectile: 10, range: 24, spreadDegrees: 0.8, splashDamage: 0 },
     ricochet:  { name: "Blastwave", behavior: "blastwave", cooldown: COOLDOWN_TURNS, implemented: true, damage: 0, radius: 4.2, knockback: 15 },
