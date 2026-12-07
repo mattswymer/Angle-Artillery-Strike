@@ -387,14 +387,14 @@
           projectileAttackBehavior !== "terrain-saw") pendingImpact = true;
       if (a?.kind === "cluster-bomb") {
         bodyA.setGravityScale(0.78);
-        if (b?.kind !== "cluster-bomb") {
+        if (b?.kind === "character" || b?.kind === "hazard") {
           const bomb = clusterBombs.find(item => item.body === bodyA);
           if (bomb) bomb.detonate = true;
         }
       }
       if (b?.kind === "cluster-bomb") {
         bodyB.setGravityScale(0.78);
-        if (a?.kind !== "cluster-bomb") {
+        if (a?.kind === "character" || a?.kind === "hazard") {
           const bomb = clusterBombs.find(item => item.body === bodyB);
           if (bomb) bomb.detonate = true;
         }
