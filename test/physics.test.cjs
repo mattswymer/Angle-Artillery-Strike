@@ -536,8 +536,6 @@ test("browser entry point creates eight articulated combatants before its first 
     WeaponSystem: require("../src/sim/weapons.js"),
     EnvironmentalHazards: require("../src/sim/environmental-hazards.js"),
     LandscapeGenerator: require("../src/sim/landscape-generator.js"),
-    Draft: require("../src/sim/draft.js"),
-    CharacterRoster: require("../src/sim/roster.js"),
     devicePixelRatio: 1,
     addEventListener() {}
   };
