@@ -39,6 +39,36 @@ test("generated terrain supports dynamic bodies on its solid top surface", () =>
 });
 
 
+test("reference-height surface lookup finds the nearest cave floor even when the reference is below it", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
+  const width = 10, height = 5, cellSize = 0.1, originY = -1;
+  const columns = Math.ceil(width / cellSize), rows = Math.ceil(height / cellSize);
+  const mask = new Uint8Array(columns * rows).fill(1);
+  const caveColumn = Math.floor(5 / cellSize);
+  for (let y = 16; y <= 22; y++) mask[y * columns + caveColumn] = 0;
+  const terrain = new TerrainSystem(
+    Planck, world, width, height, cellSize, originY, Array(11).fill(1), mask
+  );
+  assert.ok(Math.abs(terrain.surfaceAt(5, 0.45) - 0.6) < 0.051,
+    "recovery should select the exposed cave floor rather than the upper surface");
+});
+
+test("initial terrain edges vary by height to form irregular island cliffs", () => {
+  const world = new Planck.World({ gravity: Planck.Vec2(0, 0) });
+  const width = 10, height = 5, cellSize = 0.1, originY = -1;
+  const columns = Math.ceil(width / cellSize), rows = Math.ceil(height / cellSize);
+  const mask = new Uint8Array(columns * rows).fill(1);
+  const terrain = new TerrainSystem(
+    Planck, world, width, height, cellSize, originY, Array(11).fill(1), mask
+  );
+  const leftEdges = [10, 25, 40].map(row => {
+    for (let x = 0; x < columns; x++) if (terrain.isSolid(x, row)) return x;
+    return -1;
+  });
+  assert.ok(new Set(leftEdges).size > 1,
+    "the island cliff should not be a perfectly straight vertical wall");
+});
+
 test("terrain blocks fast bullet bodies without one-sided chain gaps", () => {
   const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
   const terrain = new TerrainSystem(
