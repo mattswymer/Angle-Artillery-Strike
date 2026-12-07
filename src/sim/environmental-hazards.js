@@ -110,6 +110,19 @@
       return triggered;
     }
 
+    function triggerTypeWithin(center, radius, type) {
+      const triggered = [];
+      for (const [id, hazard] of hazards) {
+        if (hazard.type !== type) continue;
+        const p = hazard.body.getPosition();
+        if (Math.hypot(p.x - center.x, p.y - center.y) <= radius + hazard.radius) {
+          const result = trigger(id);
+          if (result) triggered.push(result);
+        }
+      }
+      return triggered;
+    }
+
     function triggerNearby(combatants) {
       for (const [id, hazard] of hazards) {
         if (hazard.type !== "landmine") continue;
@@ -232,7 +245,7 @@
       add: (x, y) => addType("explosive-barrel", x, y),
       addMine: (x, y, owner = null) => addType("landmine", x, y, owner),
       addFire, tickFire,
-      get, trigger, triggerWithin, triggerNearby, draw,
+      get, trigger, triggerWithin, triggerTypeWithin, triggerNearby, draw,
       get count() { return hazards.size; },
       get barrelCount() { return [...hazards.values()].filter(h => h.type === "explosive-barrel").length; },
       get mineCount() { return [...hazards.values()].filter(h => h.type === "landmine").length; },
