@@ -3088,13 +3088,14 @@
       }).join("");
     }
     const pool = document.getElementById("draft-pool");
+    pool.dataset ||= {};
     const availableIds = new Set(state.available.map(character => character.id));
     if (pool.dataset.initialized !== "true") {
       pool.innerHTML = CharacterRoster.map(character =>
         `<button class="draft-character" type="button" data-character-id="${character.id}"><strong>${character.name}</strong><span>${character.role}</span><small>${character.special}</small></button>`
       ).join("");
       pool.dataset.initialized = "true";
-      pool.addEventListener("click", event => {
+      pool.addEventListener?.("click", event => {
         const button = event.target.closest("button[data-character-id]");
         if (!button || button.disabled || !draft) return;
         if (gameMode === "cpu" && draft.currentTeam === 1) return;
