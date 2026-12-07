@@ -1,0 +1,264 @@
+# Combat AI Design
+
+## Purpose
+
+Build a credible opponent for Player vs CPU without changing the established weapon set, combat rules, or physics. Difficulty should come primarily from strategic priorities, information quality, and decision consistency—not hidden knowledge or perfect aim.
+
+The AI must use the same movement, aiming, firing, cooldown, hazard, and turn-resolution rules as a human player.
+
+## Current repository audit
+
+### Existing foundations
+
+- `src/main.js` owns the live match, active character, turn transitions, projectile firing, terrain, hazards, camera, and UI.
+- `src/sim/active-character.js` exposes the same walk/jump behavior used by human movement.
+- `src/sim/combatant.js` exposes character health, active/ragdoll state, recovery, and physics bodies.
+- `src/sim/combat-rules.js` centralizes hit damage, match outcomes, damage records, and elimination records.
+- `src/sim/environmental-hazards.js` manages barrels, mines, and fire. It currently exposes trigger/query operations but not a complete read-only hazard snapshot.
+- `src/sim/terrain.js` provides the occupancy mask, solid-cell queries, surface lookup, terrain materials, and terrain carving.
+- `src/sim/weapons.js` describes special behavior, cooldown state, and weapon-specific parameters.
+- `src/sim/roster.js` defines character roles and archetypes.
+- `src/sim/team-turn-order.js` advances the living combatants through alternating team turns.
+- The draft has a simple CPU picker that balances archetypes. This is draft logic only.
+- The current `gameMode === "cpu"` path automates the Red team's draft picks. It does not yet automate combat turns.
+
+### Missing capabilities
+
+There is no combat AI controller, candidate-action evaluator, enemy-information model, difficulty profile, movement planner, shot predictor, or AI-specific scenario test suite. The AI can therefore be built as a separate simulation layer rather than retrofitted into an existing combat bot.
+
+### Integration constraints
+
+- Keep `src/main.js` as the owner of the real game state and action execution.
+- Do not let the AI read live opponent coordinates directly during planning.
+- Provide the AI a deliberately restricted snapshot: its own team, terrain, hazards, game settings, and enemy tracks supplied by the information model.
+- The tactical planner should be pure or close to pure: it evaluates a snapshot and returns a proposed action. It should not mutate Planck bodies or the live match.
+- The live game adapter executes the selected action through the same movement and firing functions used by a human.
+- Add a read-only hazard snapshot API. The current hazard manager does not expose all mine, barrel, and fire positions in a form the planner can inspect.
+- Keep the first implementation browser-native JavaScript and consistent with the existing CommonJS/browser-global module pattern.
+
+## Core decision model
+
+The AI has three cooperating layers.
+
+### 1. Information model — what the AI believes
+
+Maintains one track per opposing character:
+
+- Last observed position and observation turn.
+- Estimated movement direction and distance, when known.
+- Confidence and uncertainty radius.
+- Whether the target is currently observable.
+- Last known health/state only when legitimately observed by the model.
+
+The planner receives only these tracks—not live enemy objects or their true coordinates.
+
+An observation gate controls when a track can be refreshed. Candidate observation conditions include an unobstructed line of sight from an AI teammate, a clearly visible enemy action, or a deliberately noisy initial battlefield observation. The exact observation rules should be finalized before implementation so that all three difficulty levels share the same rules and differ only in information quality.
+
+When an enemy moves without being observed, uncertainty expands based on elapsed turns, plausible movement distance, and terrain/visibility. A fresh observation contracts uncertainty again. A stationary enemy should remain easier to estimate than one that has moved repeatedly.
+
+The information model must not infer exact enemy positions from hidden physics contacts, collision callbacks, health changes, or other engine state that a human player could not reasonably know.
+
+### 2. Tactical planner — what would be a good move
+
+Evaluates possible attacks, movement destinations, and defensive choices using the information tracks. It knows the terrain and hazard layout, but not hidden enemy positions.
+
+It should return ranked candidate actions with an explanation of their estimated benefit and risk. It should not execute actions.
+
+### 3. Decision and execution layer — what the AI actually chooses
+
+Applies the difficulty profile, controlled imperfections, and a small amount of bounded variation to the ranked candidates. It then passes one selected action to the live game adapter.
+
+The AI should not recalculate its decision every animation frame. It chooses once per turn, commits to that action, and lets the game resolve it.
+
+## Tactical facets
+
+The evaluator considers five primary facets. Survival, friendly-fire risk, and hazard safety are cross-cutting constraints that affect every facet.
+
+### Knock-offs
+
+Estimate whether an attack can push an enemy beyond a lethal left, right, or bottom boundary. Consider:
+
+- Estimated target position and uncertainty.
+- Direction and magnitude of knockback.
+- Distance and direction to the nearest lethal boundary.
+- Terrain support and likely fall path.
+- Whether the shot also damages or endangers teammates.
+
+A plausible elimination should often outweigh ordinary damage, especially at Hard difficulty. Do not award a knockout score merely because a target is near an edge; estimate whether the attack can actually produce the fall.
+
+### Direct damage
+
+Estimate direct-hit probability and expected damage by hit region. Account for:
+
+- Weapon behavior, cooldown, range, and projectile speed.
+- Gravity, wind, terrain obstruction, and launch clearance.
+- Target-position uncertainty.
+- Whether the target is active, ragdolled, protected, or likely to move before impact.
+- Friendly fire and self-damage.
+
+A low-probability long shot should not automatically outrank a reliable useful shot.
+
+### Indirect damage
+
+Estimate splash damage, terrain carving, explosive chain reactions, and damage caused by hazards or falling terrain. Evaluate the likely result rather than treating every terrain impact as valuable.
+
+For early implementation, support only effects that can be predicted reliably. Complex multi-step terrain collapse and chain-reaction forecasts can be added after the basic evaluator is validated.
+
+### Movement
+
+Movement is a full turn cost, not a free adjustment. It should be selected only when the expected positional improvement justifies giving up an attack.
+
+Valid reasons include:
+
+- Escaping immediate danger.
+- Avoiding a mine or leaving fire.
+- Reaching meaningful cover.
+- Creating a materially better firing angle or range.
+- Moving away from a credible knock-off threat.
+- Reaching a location that creates a strong future attack opportunity.
+
+Do not move simply because the current shot is imperfect. If a useful attack already exists, prefer attacking unless movement provides a clear strategic advantage.
+
+### Protection
+
+Evaluate actual protection, not just proximity to terrain. Consider line-of-sight obstruction, cover thickness/material, exposed approach angles, nearby hazards, proximity to lethal edges, and whether the position creates a trap.
+
+Protection is always relevant, but its relative priority changes by difficulty.
+
+## Difficulty profiles
+
+Difficulty changes priorities and error budgets, not the rules of the game.
+
+| Facet | Easy | Medium | Hard |
+|---|---|---|---|
+| Protection | First priority | Important | Important, but may accept calculated risk |
+| Direct damage | High priority | First priority | Very high priority |
+| Knock-offs | Usually overlooked | Actively considered | First priority |
+| Indirect damage | Rarely selected | Situational | Actively evaluated |
+| Movement | Mostly defensive | Used for better angles and position | More deliberate setup and escape |
+| Information | Coarse, stale estimates | Moderate precision | More precise, still imperfect |
+| Aim and execution | Larger error range | Moderate error range | Smaller error range, never zero |
+
+The priorities are relative preferences, not rigid rules. A clearly available lethal opportunity can override a normal priority order at any difficulty. All difficulties must avoid obviously suicidal actions and respect the same hazard rules.
+
+Personality is separate from difficulty and is deferred. The first release should have one coherent baseline style so that difficulty can be tuned independently.
+
+## Controlled imperfection
+
+Avoid a flat random-miss percentage. Imperfection should arise from several independent, bounded sources:
+
+1. **Aim error:** The executed angle and power deviate from the selected estimate within a difficulty-dependent range.
+2. **Information error:** The planner aims at an uncertain enemy track rather than a guaranteed live position.
+3. **Choice error:** The decision layer sometimes selects a lower-ranked but still reasonable candidate.
+4. **Evaluation error:** The AI occasionally misjudges the value of a complicated terrain or hazard interaction.
+5. **Consistency limits:** Even Hard makes occasional imperfect choices and never has zero aim error or perfect information.
+
+Apply variation once when the action is selected, not continuously while aiming. Use a reproducible per-turn random seed so a poor decision can be replayed and debugged. Keep the error ranges narrow enough that the AI still feels competent.
+
+## Candidate action generation
+
+### Attacks
+
+Generate a bounded set of angle/power candidates for the normal attack and any available special. Use a non-mutating trajectory predictor that follows the game's projectile launch speed, gravity, wind, terrain collision, and relevant weapon parameters.
+
+The predictor should use the same constants and behavior definitions as the live simulation. Avoid a second set of weapon damage/range values. If exact prediction is too expensive, use a coarse pass to shortlist shots followed by a more precise evaluation of the best candidates.
+
+Score each candidate for expected knock-off value, direct damage, indirect damage, collateral risk, and self-risk.
+
+### Movement
+
+Generate a small set of meaningful destinations to the left and right, including short and moderate distances. Validate the path and destination against terrain support, slopes, other characters, mines, fire, and lethal boundaries.
+
+Score destinations by danger reduction, cover improvement, future firing opportunities, distance from useful targets, and the attack opportunity being surrendered.
+
+A destination in fire or beyond a mine's trigger area is invalid when a safer viable alternative exists. The planner must consider the path, not just the final point.
+
+### Special abilities
+
+Use the existing weapon behavior identifiers and cooldown state. Add explicit tactical evaluators for special effects rather than assuming every special is simply a stronger projectile.
+
+## Cross-cutting safety and risk
+
+- Never intentionally end a move in a fire patch when a safe alternative exists.
+- Treat mine trigger radius as a danger zone; path planning must not walk through it.
+- Account for explosive barrels and chain reactions, including risk to the acting character and teammates.
+- Penalize friendly fire and self-damage.
+- Avoid ending close to lethal edges without a clear tactical benefit.
+- Do not assume terrain cover is permanent; consider material and likely blast exposure.
+- If no candidate action has positive strategic value, prefer a low-risk defensive action over a pointless attack or pointless movement.
+
+## Turn execution
+
+The AI should have a small turn state machine:
+
+1. Wait until the character is active and able to act.
+2. Build the restricted observation/planning snapshot.
+3. Generate and score candidate actions.
+4. Select one action using the difficulty profile and controlled imperfection.
+5. Execute movement or attack through the existing human action path.
+6. Let the existing projectile, damage, ragdoll, hazard, and turn-transition systems resolve the result.
+7. Record a compact decision trace in development mode.
+
+Do not let AI actions bypass cooldowns, action limits, movement constraints, physics, or turn transitions. Keep a short visible thinking/aiming delay so the AI turn is readable, but do not stall the match for lengthy calculations.
+
+## Development logging
+
+Provide optional structured decision traces, disabled during normal play. A trace should record:
+
+- Difficulty and acting character.
+- Enemy track confidence/uncertainty, not hidden true positions.
+- Candidate actions and their score components.
+- Rejected actions and the reason for rejection.
+- Selected action and applied aim/decision variation.
+
+Example:
+
+> Selected direct attack: estimated hit probability 0.68, expected damage 31, low self-risk. Rejected movement: no meaningful improvement in cover or firing angle.
+
+Never log hidden enemy coordinates as if they were known to the AI.
+
+## Implementation sequence
+
+1. **Read-only game adapter and hazard snapshot.** Define exactly what the planner may inspect. Add tests proving that enemy live positions are not included in its input.
+2. **Information model.** Implement observation, last-known positions, uncertainty growth, confidence, and refresh behavior. Test stationary, moving, hidden, and newly observed targets.
+3. **Tactical evaluator.** Start with direct shots, knock-off estimates, immediate hazard danger, and useful movement. Add indirect damage and special-effect reasoning only after the first cases are reliable.
+4. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
+5. **AI turn integration.** Connect the selected action to the same live movement and firing functions used by humans.
+6. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
+
+## Test plan
+
+Unit and scenario tests should cover:
+
+- Enemy tracks never expose live positions to the planner.
+- Uncertainty increases after unobserved movement and decreases after a valid observation.
+- Easy, Medium, and Hard produce distinct tactical priorities.
+- A credible lethal knock-off is valued above ordinary damage at Hard.
+- Easy prefers protection when exposed and threatened.
+- A reliable direct hit beats a low-probability speculative shot when priorities are otherwise comparable.
+- Movement is rejected when it does not improve safety, cover, or attack opportunity.
+- Movement avoids mine trigger zones and fire paths/destinations.
+- Friendly-fire and self-damage risk reduce candidate scores.
+- Terrain obstruction and projectile physics are reflected in shot evaluation.
+- Special cooldowns are respected.
+- The same seed produces the same decision trace.
+- AI execution consumes exactly one action and uses the normal turn-resolution path.
+
+After unit/scenario tests, run seeded matches at each difficulty and review decision traces. Hard should be noticeably more tactically aware than Medium, but it must still miss, misjudge, and occasionally choose a merely good action over the best one.
+
+## Deferred
+
+- Multiple AI personalities.
+- Learning from previous matches.
+- Online multiplayer or remote inference.
+- Sophisticated long-horizon search across multiple future turns.
+- Perfect simulation of every possible terrain collapse and chain reaction.
+- Difficulty-specific cheats or access to hidden live enemy state.
+
+## Initial design guardrails
+
+- Freeze weapon and mechanic scope during the first AI milestone.
+- Do not implement all tactical facets simultaneously.
+- Do not add arbitrary randomness to compensate for weak evaluation.
+- Do not expose live enemy positions to the tactical planner.
+- Do not let AI use actions or information unavailable to a human under the same rules.
