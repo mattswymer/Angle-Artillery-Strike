@@ -77,3 +77,22 @@ test("swept head hit detection ignores shots that miss the head", () => {
     { x: 0, y: 0 }, { x: 2, y: 0 }, { x: 1, y: 1 }, 0.24
   ), null);
 });
+
+test("sniper swept hit segments include both visible arms", () => {
+  const pose = {
+    neckTop: { x: 0, y: 1.4 }, torsoTop: { x: 0, y: 1.2 },
+    hips: { x: 0, y: 0.8 },
+    leftKnee: { x: -0.1, y: 0.4 }, leftFoot: { x: -0.1, y: 0.1 },
+    rightKnee: { x: 0.1, y: 0.4 }, rightFoot: { x: 0.1, y: 0.1 },
+    leftElbow: { x: 0.55, y: 1.35 }, leftHand: { x: 1.05, y: 1.2 },
+    rightElbow: { x: -0.55, y: 1.35 }, rightHand: { x: -1.05, y: 1.2 }
+  };
+  const segments = require("../src/sim/combat-rules.js").sniperHitSegments(pose);
+  assert.equal(segments.length, 10);
+  const armHit = segments
+    .filter(([, , location]) => location === "chest")
+    .some(([from, to]) => segmentCapsuleFraction(
+      { x: 0.7, y: 0.9 }, { x: 0.7, y: 1.6 }, from, to, 0.15
+    ) !== null);
+  assert.equal(armHit, true, "a projectile crossing a visible forearm should register");
+});
