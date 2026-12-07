@@ -33,14 +33,28 @@
           Math.floor(x / this.cellSize)));
         const startRow = Math.max(0, Math.min(this.rows - 1,
           Math.floor((referenceY - this.originY) / this.cellSize)));
-        // Find the nearest exposed solid surface at or below the supplied
-        // height. This lets a character recover on a crater floor or cave
-        // floor instead of being placed on the roof/upper landscape profile.
+        // Recover on the nearest exposed floor, whether the reference point
+        // is just above it or has drifted slightly below it during a collision.
+        let nearestRow = -1;
+        let nearestDistance = Infinity;
         for (let row = startRow; row >= 0; row--) {
           if (this.isSolid(column, row) && !this.isSolid(column, row + 1)) {
-            return this.originY + (row + 1) * this.cellSize;
+            nearestRow = row;
+            nearestDistance = Math.abs(this.originY + (row + 1) * this.cellSize - referenceY);
+            break;
           }
         }
+        for (let row = startRow + 1; row < this.rows; row++) {
+          if (this.isSolid(column, row) && !this.isSolid(column, row + 1)) {
+            const distance = Math.abs(this.originY + (row + 1) * this.cellSize - referenceY);
+            if (distance < nearestDistance) {
+              nearestRow = row;
+              nearestDistance = distance;
+            }
+            break;
+          }
+        }
+        if (nearestRow >= 0) return this.originY + (nearestRow + 1) * this.cellSize;
       }
       const position = Math.max(0, Math.min(this.surfaceHeights.length - 1,
         x / this.width * (this.surfaceHeights.length - 1)));
@@ -88,12 +102,22 @@
       if (initialMask && initialMask.length === this.mask.length) {
         this.mask.set(initialMask);
         for (let y = 0; y < this.rows; y++) {
+          const leftInset = 0.48 + 0.17 * Math.sin(y * 0.071) + 0.09 * Math.sin(y * 0.193);
+          const rightInset = 0.48 + 0.18 * Math.sin(y * 0.063 + 1.3) + 0.08 * Math.sin(y * 0.171 + 0.8);
           for (let x = 0; x < this.columns; x++) {
             const index = this.index(x, y);
+            const worldX = (x + 0.5) * this.cellSize;
+            // Carve a subtly jagged profile into both island edges. The
+            // exposed sides read as cliffs instead of perfectly straight cuts.
+            if (worldX < leftInset || worldX > this.width - rightInset) {
+              this.mask[index] = 0;
+              continue;
+            }
             if (!this.mask[index]) continue;
             const worldY = this.originY + (y + 0.5) * this.cellSize;
-            const surfaceY = this.surfaceAt((x + 0.5) * this.cellSize);
-            this.materialMask[index] = surfaceY - worldY > 0.85 ? 1 : 0;
+            const surfaceY = this.surfaceAt(worldX);
+            const edgeDistance = Math.min(worldX - leftInset, this.width - rightInset - worldX);
+            this.materialMask[index] = surfaceY - worldY > 0.85 || edgeDistance < 0.72 ? 1 : 0;
           }
         }
         return;
