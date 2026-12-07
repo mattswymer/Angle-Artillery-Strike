@@ -1118,7 +1118,7 @@
     }
     if (attackBehavior === "cluster" && !firstHazard && shotVelocity) {
       clusterCameraActive = true; clusterCameraHoldUntil = performance.now() + 1000;
-      turnCameraHoldUntil = performance.now() + 6500; cameraHoldUntil = turnCameraHoldUntil;
+      turnCameraHoldUntil = performance.now() + 1000; cameraHoldUntil = turnCameraHoldUntil;
       const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
       const launchVelocity = Array.from({ length: 5 }, (_, index) => {
         const fanOffset = (index - 2) * 0.48 + (Math.random() - 0.5) * 0.18;
@@ -2101,6 +2101,8 @@
   function tickClusterBombs() {
     if (!clusterBombs.length) return;
     const now = performance.now();
+    turnCameraHoldUntil = now + 1000;
+    cameraHoldUntil = Math.max(cameraHoldUntil, turnCameraHoldUntil);
     let terrainChanged = false;
     for (let index = clusterBombs.length - 1; index >= 0; index--) {
       const bomb = clusterBombs[index];
