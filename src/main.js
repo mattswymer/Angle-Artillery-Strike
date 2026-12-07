@@ -137,6 +137,7 @@
   let cameraHoldUntil = 0;
   let turnCameraHoldUntil = 0;
   let clusterCameraActive = false, clusterCameraHoldUntil = 0;
+  let turnSettleHoldStarted = false;
   let machineGunDamageByTarget = new Map(), machineGunDirection = { x: 1, y: 0 };
   let pendingHazardBlasts = [];
   let cameraPanPointer = null;
@@ -463,6 +464,7 @@
     cameraHoldUntil = 0;
     turnCameraHoldUntil = 0;
     clusterCameraActive = false; clusterCameraHoldUntil = 0;
+    turnSettleHoldStarted = false;
     machineGunDamageByTarget.clear(); pendingHazardBlasts = [];
     activeIndex = characters.indexOf(turnOrder.start());
     gameOver = false;
@@ -686,6 +688,8 @@
       if (removed) rebuildTerrain();
       if (sawTarget) applySpecialDamage(character, sawTarget, special.damage || 5, "terrain-saw");
       activeSpecialEffects.push({ type: "saw", x: origin.x, y: origin.y + 0.65, angle, range, started: performance.now(), duration: 680 });
+      turnCameraHoldUntil = performance.now() + 1680;
+      cameraHoldUntil = turnCameraHoldUntil;
       statusEl.textContent = "Saw cut through " + removed + " terrain cells";
     } else if (behavior === "fortify") {
       const before = character.health;
@@ -694,9 +698,12 @@
       const gained = character.health - before;
       if (gained > 0) damagePopups.push({ x: origin.x, y: origin.y + 1.1, damage: gained, positive: true, expires: performance.now() + 1100 });
       activeSpecialEffects.push({ type: "fortify", x: origin.x, y: origin.y, started: performance.now(), duration: 950 });
+      turnCameraHoldUntil = performance.now() + 1950;
+      cameraHoldUntil = turnCameraHoldUntil;
       statusEl.textContent = character.displayName + " fortified: +" + gained + " health";
     } else if (behavior === "shockwave") {
       activeSpecialEffects.push({ type: "shockwave", x: origin.x, y: origin.y, started: performance.now(), duration: 780 });
+      const shockwaveFocus = [];
       for (const target of characters) {
         if (target === character || target.eliminated) continue;
         const p = target.body.getPosition();
@@ -708,8 +715,13 @@
           dy / Math.max(0.1, distance) * special.knockback * falloff + 1.2);
         target.enterRagdoll(impulse, null);
         if (target.rig) applyBlastToRig(target.rig, origin, special.knockback * falloff, special.radius);
+        shockwaveFocus.push(target);
         affected++;
       }
+      shotRagdollFocus = shockwaveFocus.filter(target => !target.eliminated);
+      turnSettleCharacters = shotRagdollFocus.slice();
+      turnCameraHoldUntil = performance.now() + 1000;
+      cameraHoldUntil = Number.POSITIVE_INFINITY;
       statusEl.textContent = "Shockwave: " + affected + " combatants knocked back";
     } else if (behavior === "flamethrower") {
       const range = special.range;
@@ -1102,7 +1114,8 @@
     const directHit = mineBlast ? null : projectileHit;
     projectileHit = null;
 
-    cameraHoldUntil = performance.now() + 1800;
+    turnCameraHoldUntil = performance.now() + 1500;
+    cameraHoldUntil = turnCameraHoldUntil;
     const ragdollFocus = new Set();
     const firstHazard = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
     const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
@@ -1113,12 +1126,23 @@
         type: "saw-impact", x: point.x, y: point.y,
         started: performance.now(), duration: 520
       });
+      turnCameraHoldUntil = performance.now() + 1500;
+      cameraHoldUntil = turnCameraHoldUntil;
       statusEl.textContent = "Saw struck " + directHit.character.displayName;
       updateHud();
       if (!gameOver) changeTurn();
       return;
     }
     if (attackBehavior === "cluster" && !firstHazard && shotVelocity) {
+      if (directHit?.character && !directHit.character.eliminated) {
+        const target = directHit.character;
+        applySpecialDamage(attackOwner, target, 8, "cluster");
+        if (!target.eliminated) {
+          const speed = Math.max(0.001, Math.hypot(shotVelocity.x, shotVelocity.y));
+          target.enterRagdoll(V(shotVelocity.x / speed * 4.2, shotVelocity.y / speed * 4.2 + 0.8), point);
+          if (target.rig) applyBlastToRig(target.rig, point, 3.2, 1.8);
+        }
+      }
       clusterCameraActive = true; clusterCameraHoldUntil = performance.now() + 1000;
       turnCameraHoldUntil = performance.now() + 1000; cameraHoldUntil = turnCameraHoldUntil;
       const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
@@ -1224,8 +1248,11 @@
           baseDamage = isDirectTarget
             ? (blast.directHit.location === "head" ? 100 : blast.directHit.location === "legs" ? 25 : 50)
             : 0;
+          if (isDirectTarget) baseDamage = Math.max(25, baseDamage);
         } else if (attackBehavior === "terrain-saw") {
           baseDamage = isDirectTarget ? 5 : 0;
+        } else if (attackBehavior === "ricochet") {
+          baseDamage = isDirectTarget ? Math.max(25, baseDamage) : 0;
         } else if (attackBehavior === "mine") {
           baseDamage = Math.min(baseDamage, 25);
         } else if (attackBehavior === "homing") {
@@ -1261,7 +1288,7 @@
           : (attackBehavior === "blastwave" ? 15 : 11) * Math.max(0, 1 - distance / blastRadius);
         if (isDirectTarget || impactStrength > 3.5) {
           const length = Math.max(0.1, distance);
-          const deltaV = attackBehavior === "blastwave" ? 15 : isDirectTarget ? 12 : 11;
+          const deltaV = attackBehavior === "blastwave" ? 15 : attackBehavior === "ricochet" ? 16 : isDirectTarget ? 12 : 11;
           const dv = V(
             dx / length * deltaV * Math.max(0.2, 1 - distance / blastRadius),
             dy / length * deltaV * Math.max(0.2, 1 - distance / blastRadius) + 0.5
@@ -1317,10 +1344,6 @@
     }
     if ((wasShot || shotRagdollFocus.length) && !gameOver) {
       turnSettleCharacters = shotRagdollFocus.length ? shotRagdollFocus.slice() : [];
-      if (attackBehavior === "sniper") {
-        turnCameraHoldUntil = performance.now() + 1200;
-        cameraHoldUntil = turnCameraHoldUntil;
-      }
       changeTurn();
       if (shotRagdollFocus.length) {
         cameraTransitionPhase = "ragdoll";
@@ -2785,7 +2808,13 @@
     jumpQueued = false;
     activeAction = null;
     pendingTurnChange = true;
-    if (!shotRagdollFocus.length) cameraTransitionPhase = null;
+    if (shotRagdollFocus.length) {
+      cameraTransitionPhase = "ragdoll";
+      cameraHoldUntil = Number.POSITIVE_INFINITY;
+    } else {
+      cameraTransitionPhase = null;
+    }
+    turnSettleHoldStarted = false;
     turnTransitionElapsed = 0;
     blockedTurnTime = 0;
     statusEl.textContent = "Turn transition — waiting for the combatants to settle";
@@ -2814,6 +2843,10 @@
       // affected ragdolls have settled. The cap prevents a physics edge case
       // from locking the match indefinitely.
       const minimumSettleTime = turnSettleCharacters && turnSettleCharacters.length === 0 ? 0.15 : 1.8;
+      if (turnSettleCharacters?.length && turnTransitionElapsed >= minimumSettleTime && allSlow && !turnSettleHoldStarted) {
+        turnSettleHoldStarted = true;
+        turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + 1000);
+      }
       if ((turnTransitionElapsed >= minimumSettleTime && allSlow &&
            performance.now() >= turnCameraHoldUntil) || turnTransitionElapsed >= 8) {
         finishTurnChange();
