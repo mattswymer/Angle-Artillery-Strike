@@ -1655,7 +1655,7 @@
     canvas.width = Math.round(canvasWidth * pixelRatio);
     canvas.height = Math.round(canvasHeight * pixelRatio);
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    fitButtonLabels(document.querySelector(".action-buttons"));
+    fitButtonLabels(document.querySelector?.(".action-buttons"));
     fitButtonLabels(document.querySelector?.(".draft-actions"));
   }
 
@@ -2952,7 +2952,7 @@
     document.getElementById("draft-finish-random").disabled = state.complete;
     document.getElementById("draft-start").disabled = !state.complete;
     document.getElementById("draft-cpu-pick").textContent = gameMode === "cpu" ? "CPU pick" : "Auto pick";
-    fitButtonLabels(document.querySelector(".draft-actions"));
+    fitButtonLabels(document.querySelector?.(".draft-actions"));
   }
 
   function advanceCpuPicks() {
