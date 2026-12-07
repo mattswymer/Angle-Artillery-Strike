@@ -135,6 +135,7 @@
   let shotCameraApexY = 0;
   let shotPredictedImpact = null;
   let cameraHoldUntil = 0;
+  let turnCameraHoldUntil = 0;
   let cameraPanPointer = null;
   let cameraPanLast = null;
   let panKeys = { left: false, right: false, up: false, down: false };
@@ -457,6 +458,7 @@
     explosionEffects = [];
     activeSpecialEffects = [];
     cameraHoldUntil = 0;
+    turnCameraHoldUntil = 0;
     activeIndex = characters.indexOf(turnOrder.start());
     gameOver = false;
     matchResult = null;
@@ -1126,7 +1128,10 @@
           filterGroupIndex: attackOwner?.collisionGroup || 0
         });
         body.setLinearVelocity(V(velocity.x, velocity.y));
-        clusterBombs.push({ body, owner: attackOwner, expiresAt: performance.now() + 1450, detonate: false });
+        clusterBombs.push({
+          body, owner: attackOwner, expiresAt: performance.now() + 4200,
+          detonate: false, previous: V(point.x, point.y + 0.22)
+        });
       }
       statusEl.textContent = "Cluster split — five bomblets released";
       updateHud();
@@ -1303,6 +1308,10 @@
     }
     if ((wasShot || shotRagdollFocus.length) && !gameOver) {
       turnSettleCharacters = shotRagdollFocus.length ? shotRagdollFocus.slice() : [];
+      if (attackBehavior === "sniper") {
+        turnCameraHoldUntil = performance.now() + 1200;
+        cameraHoldUntil = turnCameraHoldUntil;
+      }
       changeTurn();
       if (shotRagdollFocus.length) {
         cameraTransitionPhase = "ragdoll";
@@ -2005,8 +2014,20 @@
             const p = target.body.getPosition();
             const distance = Math.hypot(p.x - current.x, p.y - current.y);
             if (distance > radius) continue;
-            const damage = Math.max(0, Math.round(10 * 0.75 * (1 - distance / radius)));
-            if (damage > 0) applySpecialDamage(pellet.owner, target, damage, "scatter");
+            const falloff = Math.max(0, 1 - distance / radius);
+            const damage = Math.max(0, Math.round(15 * 0.85 * falloff));
+            if (damage > 0) {
+              applySpecialDamage(pellet.owner, target, damage, "scatter");
+              if (target.rig && falloff > 0.18) {
+                const strength = 7.5 * falloff;
+                const impulse = V(
+                  (p.x - current.x) / Math.max(0.1, distance) * strength,
+                  (p.y - current.y) / Math.max(0.1, distance) * strength + 1.4
+                );
+                target.enterRagdoll(impulse, null);
+                if (target.rig) applyBlastToRig(target.rig, current, strength, radius);
+              }
+            }
           }
         } else if (hitTarget && !hitTarget.eliminated) {
           if (pellet.style === "machine-gun") {
@@ -2041,9 +2062,18 @@
     if (!scatterPellets.length) {
       if (shotgunPelletHits.size) {
         for (const [target, hits] of shotgunPelletHits) {
-          if (target.eliminated || hits < 13 || !target.rig) continue;
-          const strength = hits >= 25 ? 9 : 4.5;
-          target.enterRagdoll(V(shotgunDirection.x * strength, shotgunDirection.y * strength + 1.2), null);
+          if (target.eliminated || !target.rig) continue;
+          const totalDamage = shotgunDamageByTarget.get(target) || 0;
+          let strength = 0;
+          if (totalDamage >= 50) strength = 13;
+          else if (totalDamage >= 25) strength = 6.5;
+          else if (totalDamage >= 10) strength = 3.5;
+          if (strength > 0) {
+            target.enterRagdoll(V(
+              shotgunDirection.x * strength,
+              shotgunDirection.y * strength + Math.max(1.5, strength * 0.28)
+            ), null);
+          }
         }
       }
       machineGunCameraTarget = null;
@@ -2062,8 +2092,40 @@
     let terrainChanged = false;
     for (let index = clusterBombs.length - 1; index >= 0; index--) {
       const bomb = clusterBombs[index];
-      if (now < bomb.expiresAt && !bomb.detonate) continue;
       const position = bomb.body.getPosition();
+      const previous = bomb.previous || position;
+      const dx = position.x - previous.x, dy = position.y - previous.y;
+      const travel = Math.hypot(dx, dy);
+      const samples = Math.max(1, Math.ceil(travel / 0.045));
+      let terrainContact = false;
+      for (let sample = 0; sample <= samples && !terrainContact; sample++) {
+        const t = sample / samples;
+        const x = previous.x + dx * t, y = previous.y + dy * t;
+        const column = Math.floor(x / terrainSystem.cellSize);
+        const row = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
+        const radiusCells = Math.ceil(0.14 / terrainSystem.cellSize);
+        for (let oy = -radiusCells; oy <= radiusCells && !terrainContact; oy++) {
+          for (let ox = -radiusCells; ox <= radiusCells; ox++) {
+            if (ox * ox + oy * oy > radiusCells * radiusCells) continue;
+            if (terrainSystem.isSolid(column + ox, row + oy)) {
+              terrainContact = true;
+              break;
+            }
+          }
+        }
+      }
+      let characterContact = false;
+      for (const target of characters) {
+        if (target.eliminated || target === bomb.owner) continue;
+        const p = target.body.getPosition();
+        if (Math.hypot(p.x - position.x, p.y - position.y) <= 0.52) {
+          characterContact = true;
+          break;
+        }
+      }
+      if (terrainContact || characterContact) bomb.detonate = true;
+      bomb.previous = V(position.x, position.y);
+      if (now < bomb.expiresAt && !bomb.detonate) continue;
       world.destroyBody(bomb.body);
       clusterBombs.splice(index, 1);
       explosionEffects.push({
@@ -2073,7 +2135,7 @@
           size: 0.045 + Math.random() * 0.06
         }))
       });
-      const blastRadius = 2.35;
+      const blastRadius = 2.7;
       terrainChanged = terrainSystem.carveCircle(position.x, position.y, 0.82, true) > 0 || terrainChanged;
       for (const target of characters) {
         if (target.eliminated) continue;
@@ -2082,7 +2144,7 @@
         const distance = Math.hypot(dx, dy);
         if (distance > blastRadius) continue;
         const falloff = Math.max(0, 1 - distance / blastRadius);
-        const damage = Math.max(0, Math.round(28 * falloff));
+        const damage = Math.max(0, Math.round(34 * falloff));
         if (damage > 0) {
           const applied = Math.min(target.health, damage);
           target.health -= applied;
@@ -2100,7 +2162,7 @@
           }
         }
         if (target.rig) {
-          const strength = 9.5 * falloff;
+          const strength = 11.5 * falloff;
           const impulse = V(
             dx / Math.max(0.1, distance) * strength,
             dy / Math.max(0.1, distance) * strength + 2.2
@@ -2729,7 +2791,8 @@
       // affected ragdolls have settled. The cap prevents a physics edge case
       // from locking the match indefinitely.
       const minimumSettleTime = turnSettleCharacters && turnSettleCharacters.length === 0 ? 0.15 : 1.8;
-      if ((turnTransitionElapsed >= minimumSettleTime && allSlow) || turnTransitionElapsed >= 8) {
+      if ((turnTransitionElapsed >= minimumSettleTime && allSlow &&
+           performance.now() >= turnCameraHoldUntil) || turnTransitionElapsed >= 8) {
         finishTurnChange();
       }
       return;
