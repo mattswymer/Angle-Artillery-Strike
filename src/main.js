@@ -1420,7 +1420,7 @@
       if (removed > 0) {
         sawTerrainDirty = true;
         const now = performance.now();
-        if (now - sawLastTerrainRebuild >= 100) {
+        if (now - sawLastTerrainRebuild >= 180) {
           rebuildTerrain();
           sawLastTerrainRebuild = now;
           sawTerrainDirty = false;
@@ -2258,7 +2258,8 @@
     const buzzsaw = projectileAttackBehavior === "ricochet" || projectileAttackBehavior === "terrain-saw";
     const straight = ["sniper", "machine-gun", "shotgun"].includes(projectileAttackBehavior);
     const velocity = projectile.getLinearVelocity();
-    const angle = Math.atan2(velocity.y, velocity.x);
+    // Canvas Y increases downward, so invert the world-space vertical velocity.
+    const angle = Math.atan2(-velocity.y, velocity.x);
     const radius = Math.max(3, scale * (buzzsaw ? 0.19 : 0.105));
     ctx.save();
     if (straight) {
