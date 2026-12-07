@@ -252,15 +252,49 @@
       }
     }
     if (positions.length < count) {
-      const candidates = Array.from({ length: 161 }, (_, index) =>
-        minX + (index + 0.5) / 161 * (maxX - minX)
-      ).filter(safeSlope);
-      for (const candidate of shuffle(candidates, random)) {
+      // Larger teams cannot always find eight gentle-slope spawn points on a
+      // single half of a randomly generated map. Expand the candidate pool
+      // and relax slope/spacing gradually rather than silently spawning a
+      // smaller team than the draft selected.
+      const supportedCandidates = Array.from({ length: 401 }, (_, index) =>
+        minX + (index + 0.5) / 401 * (maxX - minX)
+      ).filter(hasGroundSupport);
+      for (const maxSlopeDegrees of [25, 40, 60, 90]) {
         if (positions.length >= count) break;
-        if (positions.every(x => Math.abs(x - candidate) >= 1.35)) positions.push(candidate);
+        const slopeLimit = maxSlopeDegrees * Math.PI / 180;
+        const candidates = shuffle(
+          supportedCandidates.filter(x => Math.abs(terrainAngleAt(x)) <= slopeLimit),
+          random
+        );
+        for (const minimumSpacing of [1.25, 1.05, 0.85, 0.65]) {
+          for (const candidate of candidates) {
+            if (positions.length >= count) break;
+            if (positions.every(x => Math.abs(x - candidate) >= minimumSpacing)) {
+              positions.push(candidate);
+            }
+          }
+          if (positions.length >= count) break;
+        }
+      }
+      // Last-resort placement still uses the supported surface. This keeps
+      // the selected roster size intact even on unusually rugged seeds.
+      if (positions.length < count && supportedCandidates.length) {
+        const targets = Array.from({ length: count * 3 }, (_, index) =>
+          minX + (index + 0.5) / (count * 3) * (maxX - minX)
+        );
+        for (const target of targets) {
+          if (positions.length >= count) break;
+          const candidate = supportedCandidates
+            .slice()
+            .sort((a, b) => Math.abs(a - target) - Math.abs(b - target))[0];
+          if (candidate !== undefined &&
+              positions.every(x => Math.abs(x - candidate) >= 0.45)) {
+            positions.push(candidate);
+          }
+        }
       }
     }
-    return shuffle(positions, random);
+    return shuffle(positions.slice(0, count), random);
   }
 
   function makeCharacter(team, number, x, definition = null) {
