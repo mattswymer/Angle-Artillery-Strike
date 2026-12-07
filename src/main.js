@@ -2943,7 +2943,7 @@
   function updateTurnTransition() {
     if (pendingTurnChange) {
       turnTransitionElapsed += FIXED_STEP;
-      const settling = turnSettleCharacters || characters;
+      const settling = turnSettleCharacters || [];
       const allSlow = settling.every(character => {
         if (character.eliminated) return true;
         if (character.mode === "active") {
