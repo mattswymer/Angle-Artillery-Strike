@@ -219,7 +219,10 @@
             Math.abs(Math.cos(body.getAngle())) * piece.halfHeight;
         lowestY = Math.min(lowestY, position.y - extentY);
       }
-      const x = forceRelocate || !stable ? findStandableX(currentX) : currentX;
+      // A natural get-up stays on the floor where the ragdoll settled,
+      // including cave floors. Only the explicit timeout recovery relocates
+      // to the upper surface of a standable area.
+      const x = forceRelocate ? findStandableX(currentX) : currentX;
       for (const body of rig.bodies) world.destroyBody(body);
       // For ordinary get-ups, look for the floor below the fallen character.
       // Forced recovery remains a deliberate relocation to the upper surface.
