@@ -348,6 +348,39 @@
       }
     }
 
+    carveLine(x1, y1, x2, y2, radius, ignoreMaterialResistance = false) {
+      const minX = Math.max(0, Math.floor((Math.min(x1, x2) - radius) / this.cellSize));
+      const maxX = Math.min(this.columns - 1, Math.ceil((Math.max(x1, x2) + radius) / this.cellSize));
+      const minY = Math.max(0, Math.floor((Math.min(y1, y2) - radius - this.originY) / this.cellSize));
+      const maxY = Math.min(this.rows - 1, Math.ceil((Math.max(y1, y2) + radius - this.originY) / this.cellSize));
+      const dx = x2 - x1, dy = y2 - y1;
+      const lengthSquared = dx * dx + dy * dy;
+      let removed = 0;
+
+      for (let y = minY; y <= maxY; y++) {
+        const worldY = this.originY + (y + 0.5) * this.cellSize;
+        for (let x = minX; x <= maxX; x++) {
+          const index = this.index(x, y);
+          if (!this.mask[index]) continue;
+          const worldX = (x + 0.5) * this.cellSize;
+          const t = lengthSquared > 0
+            ? Math.max(0, Math.min(1, ((worldX - x1) * dx + (worldY - y1) * dy) / lengthSquared))
+            : 0;
+          const nearestX = x1 + dx * t;
+          const nearestY = y1 + dy * t;
+          const offsetX = worldX - nearestX;
+          const offsetY = worldY - nearestY;
+          const material = MATERIALS[this.materialMask[index]] || MATERIALS[0];
+          const effectiveRadius = ignoreMaterialResistance ? radius : radius / material.blastResistance;
+          if (offsetX * offsetX + offsetY * offsetY <= effectiveRadius * effectiveRadius) {
+            this.mask[index] = 0;
+            removed++;
+          }
+        }
+      }
+      return removed;
+    }
+
     carveCircle(centerX, centerY, radius, ignoreMaterialResistance = false) {
       const minX = Math.max(0, Math.floor((centerX - radius) / this.cellSize));
       const maxX = Math.min(this.columns - 1, Math.ceil((centerX + radius) / this.cellSize));
