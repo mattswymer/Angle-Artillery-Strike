@@ -14,7 +14,7 @@ The game should prioritize satisfying physics, readable combat, tactical terrain
 - Teams draft in snake order.
 - During a human-controlled draft pick, the player can choose a character, ask the CPU to choose, choose randomly, or delegate all remaining picks to random selection.
 - The CPU should consider team composition rather than blindly choosing the same character archetypes.
-- Turn order is randomized at match start, alternates teams, and remains fixed for the match. Eliminated characters are skipped.
+- Turn order is randomized at match start and alternates teams for the entire match. Each team has its own randomized player order; after each team turn, that team advances to its next living character and wraps around when needed. A team with one survivor therefore takes every other turn. Eliminated characters are skipped. The match ends when one team has no living characters.
 - On a character's turn, the active player chooses exactly one action: move or attack.
 - The turn timer, if enabled, applies to the entire turn.
 - No respawns. A team wins when all opposing characters are eliminated.
@@ -23,7 +23,7 @@ The game should prioritize satisfying physics, readable combat, tactical terrain
 
 - Every character has a standard attack and a unique special attack.
 - Special attacks use character-specific cooldowns; no ammunition limits.
-- Do not tune or finalize weapon damage until the physics/combat prototype can be tested.
+- Weapon damage remains provisional until playtesting. Current prototype tuning: direct head 50, body 40, legs 30; splash 29 at the blast center, falling to 1 at the outer edge.
 - Team health is adjustable per match and applies equally to all characters. Individual character health adjustments are not planned.
 - Friendly fire is enabled, including self-damage.
 - Damage score tracks damage dealt to opponents, not friendly-fire damage.
@@ -39,10 +39,11 @@ The game should prioritize satisfying physics, readable combat, tactical terrain
 - The generator must validate reasonable starting separation, accessible ground, and fair initial conditions.
 - Random maps should use a reproducible seed for debugging and replay.
 - Terrain and environmental objects are destructible. Detached terrain chunks do not automatically fall due to gravity.
+- The current terrain prototype uses a shallow dirt layer over a more blast-resistant rock foundation; materials can vary in friction and blast resistance.
 - Any fall beyond the left, right, or bottom world boundary is fatal. The top is open and has no lethal boundary. A character launched above the camera remains alive; camera visibility is not a death condition.
 - Destroying terrain beneath a character can cause a fatal fall through the bottom boundary.
 - Environmental hazards are an optional match setting. When enabled, hazards appear on every generated map in randomized, validated positions.
-- Initial hazard candidates: explosive barrels, land mines, and flammable objects. Start with the simplest reliable implementations.
+- Initial hazard candidates: explosive barrels, land mines, and flammable objects. The prototype currently spawns three explosive barrels away from starting combatants; direct hits and nearby blasts trigger chain reactions.
 - Hazard placement must not unfairly decide the match before the first turn.
 
 ## Movement

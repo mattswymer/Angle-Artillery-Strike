@@ -20,8 +20,13 @@ h1 { margin: 0; font-size: clamp(20px, 3vw, 28px); letter-spacing: -.035em; }
 canvas { display: block; width: 100%; height: 100%; }
 .orientation-lock { display: none; }
 .hud { position: absolute; inset: 12px 12px auto; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.hud-actions { display: flex; gap: 8px; pointer-events: auto; }
+.hud-actions .button { min-height: 38px; padding: 0 12px; }
 .turn-card { display: grid; gap: 3px; min-width: 120px; padding: 10px 12px; border: 1px solid #ffffff26; border-radius: 9px; background: #101820d9; box-shadow: 0 4px 16px #0002; }
-.turn-card strong { font-size: 15px; }
+.turn-card strong { font-size: 17px; letter-spacing: .015em; }
+.turn-card strong[data-team="blue"] { color: #76baff; text-shadow: 0 0 14px #287bd166; }
+.turn-card strong[data-team="red"] { color: #ff8982; text-shadow: 0 0 14px #d64d4d66; }
+.turn-card { min-width: 190px; border-color: #ffffff42; }
 .hud-help { padding: 9px 11px; border-radius: 8px; color: #e8f0f4; background: #101820c9; font-size: 11px; }
 .control-panel { display: grid; grid-template-columns: auto minmax(150px, 1fr) minmax(150px, 1fr) auto auto; gap: 14px; align-items: end; padding: 14px; border: 1px solid #2b3d48; border-radius: 12px; background: #182630; }
 .control-group { display: grid; gap: 8px; min-width: 0; }
@@ -59,6 +64,8 @@ input[type="range"] { width: 100%; accent-color: #f2b84b; cursor: pointer; }
   .status { font-size: 10px; }
   .game-frame { min-height: 220px; border-radius: 9px; }
   .hud { inset: 7px; }
+  .hud-actions { gap: 5px; }
+  .hud-actions .button { min-height: 34px; padding: 0 9px; font-size: 10px; }
   .turn-card { min-width: 0; padding: 7px 9px; }
   .hud-help { max-width: 52%; font-size: 9px; text-align: right; }
   .control-panel { grid-template-columns: 1fr 1fr; gap: 12px; padding: 11px; }
@@ -371,3 +378,298 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
   .movement-buttons .button { min-height: 40px; }
   .jump-button { height: 46px; min-height: 46px; }
 }
+
+.draft-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 12px;
+  background: #0b1219ed;
+  backdrop-filter: blur(10px);
+}
+.draft-screen[hidden] { display: none; }
+.draft-panel {
+  display: grid;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  width: min(1080px, 100%);
+  height: calc(100vh - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: hidden;
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid #405461;
+  border-radius: 16px;
+  background: #172630;
+  box-shadow: 0 24px 80px #0008;
+}
+.draft-heading h1 { margin: 0; font-size: clamp(25px, 4vw, 36px); }
+.draft-heading > p:last-child { margin: 6px 0 8px; color: #a9bac4; font-size: 12px; }
+.draft-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; color: #c8d4da; font-size: 12px; }
+.draft-settings select { min-height: 34px; padding: 0 28px 0 9px; border: 1px solid #526875; border-radius: 7px; color: #edf2f5; background: #223642; }
+.draft-settings span { margin-left: auto; color: #a9bac4; font-variant-numeric: tabular-nums; }
+.draft-turn { padding: 9px 12px; border: 1px solid #526875; border-radius: 8px; color: #f5c66b; background: #223642; font-size: 13px; font-weight: 800; }
+.draft-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.draft-team { min-width: 0; padding: 9px; border: 1px solid #405461; border-radius: 9px; background: #1d303b; }
+.draft-team h2, .draft-pool-heading h2 { margin: 0; font-size: 13px; }
+.blue-team h2 { color: #76baff; }
+.red-team h2 { color: #ff8982; }
+.draft-team ol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  height: 132px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.draft-team li { min-width: 0; overflow: hidden; padding: 5px 6px; border: 1px solid #405461; border-radius: 5px; color: #edf2f5; background: #223642; font-size: 11px; }
+.draft-team li strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft-team li span { display: block; margin-top: 2px; overflow: hidden; color: #91a5b2; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.draft-team li.empty-pick { border-style: dashed; color: transparent; background: transparent; }
+.draft-pool-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0; }
+.draft-pool-heading span { color: #91a5b2; font-size: 10px; }
+.draft-pool {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+.draft-character { display: grid; align-content: center; gap: 3px; min-width: 0; min-height: 0; height: 100%; overflow: hidden; padding: 7px; border: 1px solid #405461; border-radius: 8px; color: #edf2f5; background: #223642; text-align: left; cursor: pointer; touch-action: manipulation; }
+.draft-character:hover { border-color: #f2bd57; background: #2a414e; }
+.draft-character strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.draft-character span, .draft-character small { overflow: hidden; color: #a9bac4; font-size: 9px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.draft-character-picked { visibility: hidden; pointer-events: none; }
+.draft-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; gap: 8px; margin: 0; padding-top: 10px; border-top: 1px solid #405461; }
+.draft-actions .button { min-width: 0; width: 100%; height: 42px; min-height: 42px; max-height: 42px; padding: 3px 6px; line-height: 1.1; white-space: normal; overflow-wrap: anywhere; touch-action: manipulation; }
+@media (max-width: 720px) {
+  .draft-screen { padding: 6px; }
+  .draft-panel { height: calc(100vh - 12px); max-height: calc(100vh - 12px); gap: 6px; padding: 9px; border-radius: 11px; }
+  .draft-heading h1 { font-size: 24px; }
+  .draft-heading > p:last-child { margin: 4px 0 5px; font-size: 10px; }
+  .draft-settings { gap: 5px 8px; font-size: 10px; }
+  .draft-settings select { min-height: 30px; padding-inline: 7px 20px; }
+  .draft-teams { gap: 6px; }
+  .draft-team { padding: 6px; }
+  .draft-team ol { height: 112px; gap: 3px; }
+  .draft-team li { padding: 4px; font-size: 9px; }
+  .draft-team li span { font-size: 8px; }
+  .draft-pool { gap: 4px; }
+  .draft-character { padding: 4px; }
+  .draft-character strong { font-size: 10px; }
+  .draft-character span, .draft-character small { font-size: 8px; }
+  .draft-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding-top: 6px; }
+  .draft-actions .button { height: 38px; min-height: 38px; max-height: 38px; font-size: 10px; }
+}
+@media (max-height: 620px) {
+  .draft-panel { gap: 5px; padding-block: 8px; }
+  .draft-heading > p:last-child { margin-block: 3px 4px; }
+  .draft-team ol { height: 92px; }
+  .draft-actions { padding-top: 5px; }
+}
+/* Keep action controls in fixed slots; long labels shrink rather than moving neighbors. */
+.action-buttons {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 360px;
+  min-width: 0;
+  gap: 6px;
+}
+.action-buttons .button {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+  padding: 2px 4px;
+  line-height: 1.1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#cancel-aim[hidden] {
+  display: block !important;
+  visibility: hidden !important;
+}
+.draft-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+}
+.draft-actions .button {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding: 3px 6px;
+  line-height: 1.1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Reserve the full 8-player roster and character-pool footprint while drafting. */
+.draft-team ol {
+  height: 176px;
+  min-height: 176px;
+  max-height: 176px;
+  overflow-y: auto;
+  align-content: start;
+}
+.draft-pool {
+  min-height: 336px;
+  align-content: start;
+  grid-auto-rows: 78px;
+}
+.draft-character {
+  height: 78px;
+  min-height: 78px;
+  overflow: hidden;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .action-buttons { width: 174px; }
+  .action-buttons .button { padding-inline: 2px; }
+}
+@media (max-width: 760px) {
+  .action-buttons { width: 100%; }
+  .draft-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .draft-pool { min-height: 504px; }
+}
+@media (max-width: 420px) {
+  .draft-pool { min-height: 672px; }
+}
+/* Desktop camera drag affordance. */
+#game { cursor: grab; }
+#game:active { cursor: grabbing; }
+.draft-error { margin: 12px 0 0; color: #ff9b8f; font-size: 13px; }
+
+.action-buttons #special { min-width: 0; }
+@media (max-width: 760px) { .action-buttons #special { min-width: 0; } }
+
+.action-buttons .button.is-selected { border-color: #f3c76b; background: #4b3c20; color: #fff3cc; box-shadow: inset 0 0 0 1px #f3c76b66; }
+#cancel-aim[hidden] { display: block !important; visibility: hidden !important; pointer-events: none; }
+@media (orientation: landscape) and (max-height: 600px) { .action-buttons #cancel-aim { padding: 0 8px; } }
+
+#fire.is-selected, #special.is-selected { border-color: #f3c76b !important; background: #4b3c20 !important; color: #fff3cc !important; box-shadow: inset 0 0 0 1px #f3c76b66 !important; }
+#fire:not(.is-selected), #special:not(.is-selected) { border-color: transparent !important; background: transparent !important; color: #b9c5ce !important; box-shadow: none !important; }
+
+
+/* Compact special control: the two pips show cooldown progress without wrapping labels. */
+.action-buttons #special {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+.action-buttons #special .special-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.special-charge-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 6px;
+}
+.special-charge {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border: 1px solid #84949d;
+  border-radius: 50%;
+  background: transparent;
+}
+.special-charge.is-ready {
+  border-color: #f3c76b;
+  background: #f3c76b;
+  box-shadow: 0 0 5px #f3c76b88;
+}
+.draft-character-picked {
+  visibility: hidden;
+  pointer-events: none;
+}
+.draft-character:disabled {
+  cursor: default;
+}
+
+
+/* The ability name is the button label; preserve the same visible affordance as Fire. */
+.action-buttons #special:not(.is-selected) {
+  border: 1px solid #425663 !important;
+  background: #243743 !important;
+  color: #e1e9ee !important;
+}
+.action-buttons #special {
+  min-width: 82px;
+  padding-inline: 7px;
+  gap: 4px;
+}
+.action-buttons #special .special-label {
+  font-size: 9px;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+
+/* Give the five action controls real room; long special names wrap instead of
+   forcing their minimum width outside the grid and colliding with Cancel. */
+.action-buttons {
+  width: 428px;
+  min-width: 0;
+  grid-template-columns: 64px 104px 82px 72px 82px;
+  gap: 6px;
+}
+.action-buttons #special {
+  min-width: 0;
+  padding: 2px 5px;
+}
+.action-buttons #special .special-label {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: normal;
+  text-wrap: balance;
+  max-width: 100%;
+  font-size: 9px;
+}
+.action-buttons #cancel-aim {
+  padding-inline: 4px;
+  white-space: normal;
+  text-wrap: balance;
+}
+.action-buttons #end-turn,
+.action-buttons #aim-mode {
+  padding-inline: 4px;
+  white-space: normal;
+  text-wrap: balance;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .action-buttons {
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 5px;
+  }
+  .action-buttons .button {
+    min-width: 0;
+    padding-inline: 3px;
+    white-space: normal;
+  }
+}
+
+.draft-help { margin: 5px 0 0; color: #9eabb4; font-size: 11px; line-height: 1.35; text-align: center; }

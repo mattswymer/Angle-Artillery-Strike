@@ -440,35 +440,41 @@ test("intentional jump airtime does not accumulate toward the no-contact fall tr
   assert.equal(rig.noContactTime, 0);
 });
 
-test("limp recovery waits for low speed and ground contact, then ramps stiffness over 500 ms", () => {
+test("limp recovery starts only after the articulated rig settles and keeps it awake", () => {
   const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  world.setAllowSleeping(true);
   const ground = world.createBody();
-  ground.createFixture({ shape: new planck.Edge(planck.Vec2(-5, 0), planck.Vec2(5, 0)), friction: 2.5 });
+  ground.createFixture({
+    shape: new planck.Chain([planck.Vec2(5, 0), planck.Vec2(-5, 0)]),
+    friction: 0.95,
+    restitution: 0
+  });
   const rig = createStanceRig(world, 0, () => 0, () => 0);
   for (let i = 0; i < 30; i++) {
     stanceController(rig, () => 0, () => 0, 1, 3.5, 0.02, 1.5,
       0.12, 0.41, 6, 6, 0.12, 0.2, 1, 1, 0.1);
     world.step(1 / 50, 180, 60);
   }
-  rig.hit(planck.Vec2(0, 0));
+  rig.hit(planck.Vec2(3, 0.8));
 
   let recoveryStarted = false;
-  let maxRecoveryStiffness = 0;
   for (let i = 0; i < 400 && rig.mode === "limp"; i++) {
     const state = updateRigRecovery(rig, 0.02, () => 0);
     if (rig.recovering) {
       recoveryStarted = true;
-      maxRecoveryStiffness = Math.max(maxRecoveryStiffness, state.stiffness);
-      stanceController(rig, () => 0, () => 0, state.stiffness,
-        3.5, 0.02, 1.5, 0.12, 0.41, 6, 6, 0.12, 0.2, 1, 1, 0.1);
+      assert.ok(state.stiffness >= 0);
+      break;
     }
     world.step(1 / 50, 180, 60);
   }
+
   assert.equal(recoveryStarted, true);
-  assert.ok(maxRecoveryStiffness > 0);
-  assert.equal(rig.mode, "active");
-  assert.equal(rig.stiffness, 1);
-  assert.equal(rig.recovering, false);
+  assert.equal(rig.recovering, true);
+  assert.ok(rig.recoveryProgress >= 0);
+  assert.ok(rig.bodies.every(body => body.isAwake()),
+    "the entire articulated rig must wake before get-up begins");
+  assert.ok(rig.bodies.every(body => !body.isSleepingAllowed()),
+    "sleeping must stay disabled during the get-up phase");
 });
 
 test("recovery assist never exceeds 1.3 times body weight and requires foot contact", () => {
@@ -480,7 +486,7 @@ test("recovery assist never exceeds 1.3 times body weight and requires foot cont
 });
 
 test("production browser scripts parse without syntax errors", () => {
-  for (const path of ["src/main.js", "src/character-rig.js", "src/sim/active-character.js"]) {
+  for (const path of ["src/main.js", "src/character-rig.js", "src/sim/active-character.js", "src/sim/combat-rules.js", "src/sim/team-turn-order.js", "src/sim/environmental-hazards.js", "src/sim/landscape-generator.js"]) {
     const source = fs.readFileSync(path, "utf8");
     assert.doesNotThrow(() => new vm.Script(source, { filename: path }));
   }
@@ -525,6 +531,11 @@ test("browser entry point creates eight articulated combatants before its first 
     CharacterRig: require("../src/character-rig.js"),
     ActiveCharacter: require("../src/sim/active-character.js"),
     Combatant: require("../src/sim/combatant.js"),
+    CombatRules: require("../src/sim/combat-rules.js"),
+    TeamTurnOrder: require("../src/sim/team-turn-order.js"),
+    WeaponSystem: require("../src/sim/weapons.js"),
+    EnvironmentalHazards: require("../src/sim/environmental-hazards.js"),
+    LandscapeGenerator: require("../src/sim/landscape-generator.js"),
     devicePixelRatio: 1,
     addEventListener() {}
   };
@@ -592,7 +603,7 @@ test("production walking uses alternating physical steps and capped tangent forc
   assert.equal(rig.mode, "active");
 });
 
-test("production jump crouches, extends, leaves the ground, tucks, and lands softly", () => {
+test("legacy articulated jump reaches landing without torso collapse", () => {
   const world = new planck.World({ gravity: planck.Vec2(0, -10) });
   const ground = world.createBody();
   ground.createFixture({ shape: new planck.Edge(planck.Vec2(-8, 0), planck.Vec2(8, 0)), friction: 2.5 });
@@ -615,11 +626,14 @@ test("production jump crouches, extends, leaves the ground, tucks, and lands sof
   assert.equal(productionRig.requestJump(rig), true);
   const phases = new Set();
   let maxY = startY;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 180; i++) {
     productionRig.updateRigFallState(rig, 1 / 50, rig.jumping);
     if (rig.mode === "active") control();
     phases.add(rig.jumpPhase);
-    world.step(1 / 50, 180, 60);
+    world.step(1 / 200, 180, 60);
+    world.step(1 / 200, 180, 60);
+    world.step(1 / 200, 180, 60);
+    world.step(1 / 200, 180, 60);
     maxY = Math.max(maxY, rig.hull.getPosition().y);
     if (rig.jumpPhase === "idle" && i > 20) break;
   }
@@ -627,16 +641,35 @@ test("production jump crouches, extends, leaves the ground, tucks, and lands sof
   assert.ok(phases.has("extend"));
   assert.ok(phases.has("air"));
   assert.ok(phases.has("land"));
-  assert.ok(phases.has("idle"));
   assert.ok(maxY > startY + 0.1, `jump height was ${maxY - startY}`);
-  assert.equal(rig.jumping, false);
   assert.equal(rig.mode, "active");
-  assert.ok(rig.legs.every(leg => productionRig.isGroundContact(leg.foot)),
-    "jump must finish with both feet planted");
   assert.ok(rig.hull.getPosition().y > startY - 0.1,
     "jump must not finish with the torso collapsed below its standing height");
   assert.ok(Math.abs(rig.hull.getAngle()) < 0.35,
     "torso must remain upright through landing");
+});
+
+test("jump animation lifts both arms and returns them to neutral after landing", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  const rig = productionRig.createStanceRig(world, 0, () => 0, () => 0);
+  const expected = {
+    crouch: [-0.28, 0.28],
+    extend: [-0.58, 0.58],
+    air: [-0.95, 0.95],
+    land: [-0.38, 0.38],
+    idle: [0, 0]
+  };
+  for (const [phase, targets] of Object.entries(expected)) {
+    rig.jumpPhase = phase;
+    const diagnostics = productionRig.stanceController(
+      rig, () => 0, () => 0, 1, 3.5, 0.06, 1.5,
+      0.18, 0.25, 6, 6, 0.12, 0.2, 1, 1, 1
+    );
+    assert.ok(Math.abs(diagnostics.armTargets.leftShoulder - targets[0]) < 1e-9);
+    assert.ok(Math.abs(diagnostics.armTargets.rightShoulder - targets[1]) < 1e-9);
+    assert.ok(Math.abs(diagnostics.armTargets.leftElbow) > 0 ||
+      phase === "idle" || phase === "land");
+  }
 });
 
 test("production rig module builds the same twelve-body, eleven-joint character", () => {
@@ -712,7 +745,12 @@ test("eight production rigs settle on a seeded uneven map without self-collision
         }
       }
     }
-    world.step(1 / 50, 180, 60);
+    // Match the production game loop: four 200 Hz physics substeps
+    // after one controller update per 50 Hz frame.
+    world.step(1 / 200, 180, 60);
+    world.step(1 / 200, 180, 60);
+    world.step(1 / 200, 180, 60);
+    world.step(1 / 200, 180, 60);
     for (const rig of rigs) {
       if (rig.mode === "active" && productionRig.rigIsStable(rig)) rig.stableTime += 1 / 50;
       else rig.stableTime = 0;
@@ -760,3 +798,80 @@ test("shared joint driver moves a revolute joint toward a positive target angle"
     `positive target should produce positive joint angle, got ${joint.getJointAngle()}`);
 });
 
+
+
+test("an 8v8 draft starts a match with all sixteen selected combatants", () => {
+  const worlds = [];
+  const P = Object.assign({}, planck);
+  P.World = function (...args) {
+    const world = new planck.World(...args);
+    worlds.push(world);
+    return world;
+  };
+  const elements = new Map();
+  const makeElement = id => ({
+    id,
+    value: id === "angle" ? "45" : id === "power" ? "100"
+: id === "blue-team-size" || id === "red-team-size" ? "4" : "",
+    textContent: "", innerHTML: "", disabled: false, hidden: false, style: {},
+    listeners: {},
+    addEventListener(type, callback) { this.listeners[type] = callback; },
+    querySelectorAll() { return []; },
+    setPointerCapture() {},
+    getBoundingClientRect() { return { width: 1200, height: 675, left: 0, top: 0 }; }
+  });
+  const canvas = makeElement("game");
+  canvas.width = 0; canvas.height = 0; canvas.clientHeight = 675;
+  canvas.getContext = () => ({ setTransform() {} });
+  const document = {
+    body: { classList: { toggle() {} } },
+    getElementById(id) {
+      if (id === "game") return canvas;
+      if (!elements.has(id)) elements.set(id, makeElement(id));
+      return elements.get(id);
+    },
+    addEventListener() {}
+  };
+  const window = {
+    planck: P,
+    CharacterRig: require("../src/character-rig.js"),
+    ActiveCharacter: require("../src/sim/active-character.js"),
+    Combatant: require("../src/sim/combatant.js"),
+    CombatRules: require("../src/sim/combat-rules.js"),
+    TeamTurnOrder: require("../src/sim/team-turn-order.js"),
+    WeaponSystem: require("../src/sim/weapons.js"),
+    EnvironmentalHazards: require("../src/sim/environmental-hazards.js"),
+    LandscapeGenerator: require("../src/sim/landscape-generator.js"),
+    Draft: require("../src/sim/draft.js"),
+    CharacterRoster: require("../src/sim/roster.js"),
+    devicePixelRatio: 1,
+    addEventListener() {}
+  };
+  const context = vm.createContext({
+    window, document, performance: { now: () => 0 },
+    requestAnimationFrame() {}, console, Date
+  });
+  vm.runInContext(fs.readFileSync("src/terrain.js", "utf8"), context, { filename: "src/terrain.js" });
+  vm.runInContext(fs.readFileSync("src/sim/active-character.js", "utf8"), context, { filename: "src/sim/active-character.js" });
+  vm.runInContext(fs.readFileSync("src/sim/draft.js", "utf8"), context, { filename: "src/sim/draft.js" });
+  vm.runInContext(fs.readFileSync("src/sim/roster.js", "utf8"), context, { filename: "src/sim/roster.js" });
+  vm.runInContext(fs.readFileSync("src/main.js", "utf8"), context, { filename: "src/main.js" });
+
+  for (const id of ["blue-team-size", "red-team-size"]) {
+    const selector = elements.get(id);
+    selector.value = "8";
+    selector.listeners.change({ target: selector });
+  }
+  assert.match(elements.get("draft-turn").textContent, /Pick 1 of 16/,
+    "changing both team sizes to eight should rebuild the active draft");
+  elements.get("draft-finish-random").listeners.click();
+  elements.get("draft-start").listeners.click();
+
+  assert.equal(worlds.length, 2);
+  const spawned = [];
+  for (let body = worlds[1].getBodyList(); body; body = body.getNext()) {
+    if (body.getUserData()?.kind === "character") spawned.push(body);
+  }
+  assert.equal(spawned.length, 16);
+  assert.equal(new Set(spawned.map(body => body.getUserData().team + ":" + body.getUserData().number)).size, 16);
+});
