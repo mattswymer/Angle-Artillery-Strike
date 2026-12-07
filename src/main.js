@@ -1308,7 +1308,9 @@
           baseDamage = Math.min(baseDamage, 25);
         } else if (attackBehavior === "homing") {
           baseDamage = Math.min(baseDamage, 20);
-        } else if (attackBehavior === "scatter" || attackBehavior === "machine-gun") {
+        } else if (attackBehavior === "scatter") {
+          baseDamage = isDirectTarget ? 20 : 0;
+        } else if (attackBehavior === "machine-gun") {
           baseDamage = isDirectTarget ? specialForDamage(attackBehavior) : 0;
         } else if (attackBehavior === "blastwave") {
           baseDamage = 0;
@@ -1337,7 +1339,12 @@
           : 4.5 * Math.max(0, 1 - distance / 3.3);
         const impactStrength = attackBehavior === "sniper" && !isDirectTarget ? 0
           : (attackBehavior === "blastwave" ? 15 : 11) * Math.max(0, 1 - distance / blastRadius);
-        if (isDirectTarget || impactStrength > 3.5) {
+        if (attackBehavior === "scatter" && isDirectTarget) {
+          const speed = Math.max(0.001, Math.hypot(shotVelocity?.x || 0, shotVelocity?.y || 0));
+          const impulse = V((shotVelocity?.x || 1) / speed * 4.2, (shotVelocity?.y || 0) / speed * 4.2 + 0.6);
+          if (character.rig) applyBlastToRig(character.rig, blast.point, 3.2, 1.7);
+          else character.applyImpulse(V(impulse.x * character.body.getMass(), impulse.y * character.body.getMass()));
+        } else if (isDirectTarget || impactStrength > 3.5) {
           const length = Math.max(0.1, distance);
           const deltaV = attackBehavior === "blastwave" ? 15 : attackBehavior === "ricochet" ? 16 : isDirectTarget ? 12 : 11;
           const dv = V(
