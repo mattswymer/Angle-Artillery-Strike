@@ -56,8 +56,24 @@ test("Fortify and Bunker Buster use the revised health and damage budgets", () =
   assert.equal(Weapons.SPECIALS.buzzsaw.behavior, "ricochet");
   assert.equal(Weapons.SPECIALS.buzzsaw.bounces, 1);
   assert.equal(Weapons.SPECIALS.buzzsaw.speedMultiplier, 0.65);
-  assert.equal(Weapons.SPECIALS.atlas.radius, 4.2);
+  assert.equal(Weapons.SPECIALS.atlas.radius, 6.2);
   assert.equal(Weapons.SPECIALS.tank.penetrationDistance, 3.0);
+});
+
+test("Flamethrower applies distinct close and outer damage bands", () => {
+  const flame = Weapons.SPECIALS.torch;
+  assert.equal(flame.innerRange, 2.7);
+  assert.equal(flame.innerDamagePerTick, 10);
+  assert.equal(flame.damagePerTick, 5);
+  assert.equal(flame.ticks, 5);
+  assert.equal(flame.tickIntervalSeconds, 0.5);
+  assert.equal(flame.range, 5.4);
+});
+
+test("Shockwave and Scatter Shot use expanded impact areas", () => {
+  assert.equal(Weapons.SPECIALS.atlas.radius, 6.2);
+  assert.equal(Weapons.SPECIALS.sprocket.blastRadius, 2.35);
+  assert.equal(Weapons.SPECIALS.sprocket.knockback, 15);
 });
 
 test("reduced projectile range uses the square-root speed multiplier", () => {
