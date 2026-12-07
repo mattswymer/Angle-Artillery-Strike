@@ -100,6 +100,19 @@ test("ragdoll body and physical limbs remain supported by the terrain", () => {
     "no articulated ragdoll segment has physical terrain support contact");
 });
 
+test("natural get-up keeps a fallen character at its current X instead of relocating to a standable point", () => {
+  const { actor } = makeActor(18);
+  actor.enterRagdoll(Planck.Vec2(0, 0));
+  for (const body of actor.rig.bodies) {
+    const p = body.getPosition();
+    body.setTransform(Planck.Vec2(p.x + (0.2 - actor.rig.hull.getPosition().x), p.y), body.getAngle());
+  }
+  actor.recover(false);
+  assert.ok(Math.abs(actor.body.getPosition().x - 0.2) < 0.02,
+    "natural recovery should not relocate the combatant to a different terrain level");
+  actor.destroy();
+});
+
 test("a terrain-settled ragdoll transitions directly into the get-up animation", () => {
   const { world, actor } = makeActor(19);
   actor.enterRagdoll(Planck.Vec2(0, 0));
