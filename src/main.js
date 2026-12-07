@@ -1655,6 +1655,8 @@
     canvas.width = Math.round(canvasWidth * pixelRatio);
     canvas.height = Math.round(canvasHeight * pixelRatio);
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    fitButtonLabels(document.querySelector(".action-buttons"));
+    fitButtonLabels(document.querySelector(".draft-actions"));
   }
 
   function baseCameraScale() {
@@ -2805,6 +2807,11 @@
     }
     pendingTurnChange = false;
     turnTransitionElapsed = 0;
+    turnCameraHoldUntil = 0;
+    cameraHoldUntil = 0;
+    turnSettleHoldStarted = false;
+    shotRagdollFocus = [];
+    turnSettleCharacters = null;
     blockedTurnTime = 0;
     selectedAttackType = "normal";
     activeCanActLastFrame = canAct(activeCharacter());
@@ -2865,7 +2872,7 @@
         turnCameraHoldUntil = Math.max(turnCameraHoldUntil, performance.now() + 1000);
       }
       if ((turnTransitionElapsed >= minimumSettleTime && allSlow &&
-           performance.now() >= turnCameraHoldUntil) || turnTransitionElapsed >= 8) {
+           performance.now() >= turnCameraHoldUntil) || turnTransitionElapsed >= 12) {
         finishTurnChange();
       }
       return;
