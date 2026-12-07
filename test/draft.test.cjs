@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Draft = require("../src/sim/draft.js");
+const CharacterRoster = require("../src/sim/roster.js");
 
 const roster = Array.from({ length: 15 }, (_, index) => ({
   id: "fighter-" + String(index + 1).padStart(2, "0"),
@@ -100,4 +101,24 @@ test("one-versus-one and one-versus-three drafts are supported", () => {
     draft.finishRandom();
     assert.deepEqual(draft.getState().teams.map(team => team.length), sizes);
   }
+});
+
+test("the full sixteen-character roster supports an 8v8 CPU draft", () => {
+  const draft = Draft.create({ roster: CharacterRoster, picksPerTeam: [8, 8], random: seeded(808) });
+  while (!draft.complete) {
+    if (draft.currentTeam === 0) draft.pickRandom();
+    else draft.pickCpu();
+  }
+  const state = draft.getState();
+  assert.deepEqual(state.teams.map(team => team.length), [8, 8]);
+  assert.equal(state.available.length, 0);
+  assert.equal(new Set(state.teams.flat().map(character => character.id)).size, 16);
+});
+
+test("finish-random completes a full 8v8 draft rather than stopping at four per team", () => {
+  const draft = Draft.create({ roster: CharacterRoster, picksPerTeam: [8, 8], random: seeded(818) });
+  const state = draft.finishRandom();
+  assert.equal(state.complete, true);
+  assert.deepEqual(state.teams.map(team => team.length), [8, 8]);
+  assert.equal(state.available.length, 0);
 });
