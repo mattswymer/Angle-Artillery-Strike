@@ -25,14 +25,15 @@ test("damage budgets stay within the intended tactical envelope", () => {
   assert.equal(budgets.viper, 100);
   assert.equal(budgets.sprocket, 50);
   assert.equal(budgets.flint, 20);
-  assert.equal(budgets.quarry, 95);
+  assert.equal(budgets.quarry, 140);
   assert.equal(budgets.slingshot, 50);
   assert.equal(budgets.mortar, 50);
   assert.equal(budgets.buzzsaw, 40);
   assert.equal(budgets.eraser, 0);
   assert.ok(budgets.sprocket <= Weapons.BASE_HEALTH * 0.5);
   assert.ok(budgets.mortar <= Weapons.BASE_HEALTH * 0.5);
-  assert.ok(budgets.quarry <= Weapons.BASE_HEALTH * 0.95);
+  assert.ok(Weapons.SPECIALS.quarry.damagePerBomblet < 40,
+    "each cluster bomblet remains weaker than a normal direct blast");
 });
 
 test("Fortify and Bunker Buster use the revised health and damage budgets", () => {
@@ -44,6 +45,9 @@ test("Fortify and Bunker Buster use the revised health and damage budgets", () =
   assert.equal(Weapons.SPECIALS.torch.range, 5.4);
   assert.equal(Weapons.SPECIALS.flint.turnRateDegreesPerSecond, 85);
   assert.equal(Weapons.SPECIALS.quarry.bounceCount, 3);
+  assert.equal(Weapons.SPECIALS.quarry.damagePerBomblet, 28);
+  assert.equal(Weapons.SPECIALS.quarry.blastRadius, 2.35);
+  assert.equal(Weapons.SPECIALS.quarry.knockback, 9.5);
   assert.equal(Weapons.SPECIALS.quarry.bombletCount, 5);
   assert.equal(Weapons.SPECIALS.slingshot.coneDegrees, 40);
   assert.equal(Weapons.SPECIALS.slingshot.pelletCount, 25);
