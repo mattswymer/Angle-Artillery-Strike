@@ -858,7 +858,7 @@
         }
       }
       if (removed) rebuildTerrain();
-      activeSpecialEffects.push({ type: "disintegration", x: origin.x, y: origin.y + 0.65, angle, range: special.range, coneDegrees: special.coneDegrees, started: performance.now(), duration: 720 });
+      activeSpecialEffects.push({ type: "disintegration", x: origin.x, y: origin.y + 0.65, angle, range: special.range, coneDegrees: special.coneDegrees, started: performance.now(), duration: 1000 });
       turnCameraHoldUntil = performance.now() + 1000;
       cameraHoldUntil = turnCameraHoldUntil;
       statusEl.textContent = "Disintegration Ray erased " + removed + " terrain cells";
@@ -2499,16 +2499,35 @@
         ctx.beginPath(); ctx.moveTo(center.x, center.y); ctx.lineTo(endX, endY); ctx.stroke();
         ctx.strokeStyle = "#fff4c4"; ctx.lineWidth = Math.max(1.5, scale * 0.045); ctx.stroke();
       } else if (effect.type === "disintegration") {
-        const length = effect.range * scale * progress;
+        // Reach full distance quickly, then leave a bright, readable beam on
+        // screen for the complete one-second impact window.
+        const reach = Math.min(1, progress * 4);
+        const length = effect.range * scale * reach;
         const halfAngle = effect.coneDegrees ? effect.coneDegrees * Math.PI / 360 : Math.PI / 6;
         const left = effect.angle - halfAngle, right = effect.angle + halfAngle;
         const ax = center.x + Math.cos(left) * length, ay = center.y - Math.sin(left) * length;
         const bx = center.x + Math.cos(right) * length, by = center.y - Math.sin(right) * length;
-        const gradient = ctx.createLinearGradient(center.x, center.y, (ax + bx) / 2, (ay + by) / 2);
-        gradient.addColorStop(0, "rgba(110,70,255,0.08)"); gradient.addColorStop(0.55, "rgba(95,180,255,0.35)"); gradient.addColorStop(1, "rgba(190,120,255,0.02)");
-        ctx.fillStyle = gradient; ctx.beginPath(); ctx.moveTo(center.x, center.y); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = "#9b8cff"; ctx.lineWidth = Math.max(2, 3 * fade);
-        ctx.beginPath(); ctx.moveTo(center.x, center.y); ctx.lineTo(ax, ay); ctx.moveTo(center.x, center.y); ctx.lineTo(bx, by); ctx.stroke();
+        const tipX = (ax + bx) / 2, tipY = (ay + by) / 2;
+        const gradient = ctx.createLinearGradient(center.x, center.y, tipX, tipY);
+        gradient.addColorStop(0, "rgba(125,85,255,0.42)");
+        gradient.addColorStop(0.55, "rgba(80,205,255,0.62)");
+        gradient.addColorStop(1, "rgba(210,155,255,0.22)");
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = gradient;
+        ctx.beginPath(); ctx.moveTo(center.x, center.y); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
+        ctx.save();
+        ctx.globalAlpha = fade * 0.95;
+        ctx.shadowColor = "#a98cff";
+        ctx.shadowBlur = Math.max(10, scale * 0.32);
+        ctx.strokeStyle = "#b9aaff";
+        ctx.lineWidth = Math.max(4, scale * 0.11);
+        ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(center.x, center.y); ctx.lineTo(tipX, tipY); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#f2f5ff";
+        ctx.lineWidth = Math.max(1.8, scale * 0.045);
+        ctx.beginPath(); ctx.moveTo(center.x, center.y); ctx.lineTo(tipX, tipY); ctx.stroke();
+        ctx.restore();
       }
       ctx.restore();
     }
