@@ -279,18 +279,30 @@
       // Last-resort placement still uses the supported surface. This keeps
       // the selected roster size intact even on unusually rugged seeds.
       if (positions.length < count && supportedCandidates.length) {
-        const targets = Array.from({ length: count * 3 }, (_, index) =>
-          minX + (index + 0.5) / (count * 3) * (maxX - minX)
+        const targets = Array.from({ length: count * 4 }, (_, index) =>
+          minX + (index + 0.5) / (count * 4) * (maxX - minX)
         );
         for (const target of targets) {
           if (positions.length >= count) break;
           const candidate = supportedCandidates
             .slice()
-            .sort((a, b) => Math.abs(a - target) - Math.abs(b - target))[0];
-          if (candidate !== undefined &&
-              positions.every(x => Math.abs(x - candidate) >= 0.45)) {
-            positions.push(candidate);
-          }
+            .sort((a, b) => Math.abs(a - target) - Math.abs(b - target))
+            .find(x => positions.every(existing => Math.abs(existing - x) >= 0.45));
+          if (candidate !== undefined) positions.push(candidate);
+        }
+      }
+      if (positions.length < count) {
+        // Surface-profile fallback guarantees that a valid 8v8 draft does
+        // not silently become 4v4 because a particular seed has few
+        // supported sample columns.
+        const spacing = (maxX - minX) / (count + 1);
+        for (let index = 0; index < count && positions.length < count; index++) {
+          const target = minX + spacing * (index + 1);
+          const candidate = Array.from({ length: 401 }, (_, sample) =>
+            minX + (sample + 0.5) / 401 * (maxX - minX)
+          ).sort((a, b) => Math.abs(a - target) - Math.abs(b - target))
+            .find(x => positions.every(existing => Math.abs(existing - x) >= 0.45));
+          if (candidate !== undefined) positions.push(candidate);
         }
       }
     }
