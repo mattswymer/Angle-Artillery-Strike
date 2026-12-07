@@ -63,6 +63,8 @@
   let clusterBombs = [];
   let scatterPellets = [];
   let scatterCameraPoints = [];
+  let sawLastTerrainRebuild = 0;
+  let sawTerrainDirty = false;
   let shotgunDamageByTarget = new Map();
   let shotgunPelletHits = new Map();
   let shotgunDirection = { x: 1, y: 0 };
@@ -329,8 +331,20 @@
       const b = bodyB.getUserData();
       if ((a?.kind === "projectile" || b?.kind === "projectile") &&
           projectileAttackBehavior !== "terrain-saw") pendingImpact = true;
-      if (a?.kind === "cluster-bomb") bodyA.setGravityScale(0.78);
-      if (b?.kind === "cluster-bomb") bodyB.setGravityScale(0.78);
+      if (a?.kind === "cluster-bomb") {
+        bodyA.setGravityScale(0.78);
+        if (b?.kind !== "cluster-bomb") {
+          const bomb = clusterBombs.find(item => item.body === bodyA);
+          if (bomb) bomb.detonate = true;
+        }
+      }
+      if (b?.kind === "cluster-bomb") {
+        bodyB.setGravityScale(0.78);
+        if (a?.kind !== "cluster-bomb") {
+          const bomb = clusterBombs.find(item => item.body === bodyB);
+          if (bomb) bomb.detonate = true;
+        }
+      }
     });
     const random = mulberry32(seed);
     generateTerrain(random);
@@ -694,7 +708,7 @@
       const range = special.range;
       const degrees = special.coneDegrees;
       activeSpecialEffects.push({ type: "flamethrower", x: origin.x, y: origin.y + 0.65, angle, range, coneDegrees: degrees, started: performance.now(), duration: 1500 });
-      cameraHoldUntil = performance.now() + 1800;
+      cameraHoldUntil = performance.now() + 2600;
       const damage = behavior === "flamethrower" ? special.damagePerTick * special.ticks : special.damage;
       for (const target of characters) {
         if (target === character || target.eliminated || !inCone(target, range, degrees)) continue;
@@ -1045,6 +1059,10 @@
 
   function explode() {
     if (!projectile && !pendingMineBlast) return;
+    if (projectileAttackBehavior === "terrain-saw" && sawTerrainDirty) {
+      rebuildTerrain();
+      sawTerrainDirty = false;
+    }
     const wasShot = Boolean(projectile);
     const mineBlast = pendingMineBlast;
     pendingMineBlast = null;
@@ -1108,7 +1126,7 @@
           filterGroupIndex: attackOwner?.collisionGroup || 0
         });
         body.setLinearVelocity(V(velocity.x, velocity.y));
-        clusterBombs.push({ body, owner: attackOwner, expiresAt: performance.now() + 1450 });
+        clusterBombs.push({ body, owner: attackOwner, expiresAt: performance.now() + 1450, detonate: false });
       }
       statusEl.textContent = "Cluster split — five bomblets released";
       updateHud();
@@ -1393,13 +1411,21 @@
       const dx = current.x - projectilePrevious.x, dy = current.y - projectilePrevious.y;
       const segment = Math.hypot(dx, dy);
       projectileDistanceTravelled += segment;
-      const steps = Math.max(1, Math.ceil(segment / 0.035));
+      const steps = Math.max(1, Math.ceil(segment / 0.14));
       let removed = 0;
       for (let step = 0; step <= steps; step++) {
         const t = step / steps;
-        removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.68, true);
+        removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.62, true);
       }
-      if (removed > 0) rebuildTerrain();
+      if (removed > 0) {
+        sawTerrainDirty = true;
+        const now = performance.now();
+        if (now - sawLastTerrainRebuild >= 100) {
+          rebuildTerrain();
+          sawLastTerrainRebuild = now;
+          sawTerrainDirty = false;
+        }
+      }
       // A terrain-saw is deliberately non-colliding with soil; it only ends
       // when the swept path finds a combatant or a hazard.
     }
@@ -1997,7 +2023,7 @@
             }
           }
         }
-        if (hitHazard) {
+        if (hitHazard && pellet.style !== "shotgun") {
           const triggered = hazards?.trigger(hitHazard);
           if (triggered?.hazardType === "landmine") pendingMineBlast = { x: triggered.x, y: triggered.y };
         }
@@ -2038,7 +2064,7 @@
     let terrainChanged = false;
     for (let index = clusterBombs.length - 1; index >= 0; index--) {
       const bomb = clusterBombs[index];
-      if (now < bomb.expiresAt) continue;
+      if (now < bomb.expiresAt && !bomb.detonate) continue;
       const position = bomb.body.getPosition();
       world.destroyBody(bomb.body);
       clusterBombs.splice(index, 1);
@@ -2363,9 +2389,18 @@
         const maxX = Math.max(...positions.map(point => point.x));
         const minY = Math.min(...positions.map(point => point.y));
         const maxY = Math.max(...positions.map(point => point.y));
-        const padding = 1.8;
+        // Include the terrain under the complete shot spread so the camera
+        // frames both the bomblets and where they are going to land.
+        const groundPoints = Array.from({ length: 9 }, (_, index) => {
+          const x = minX + (maxX - minX) * index / 8;
+          return { x, y: terrainSystem.surfaceAt(x) };
+        });
+        positions.push(...groundPoints);
+        const groundMinY = Math.min(...groundPoints.map(point => point.y));
+        const padding = 2.1;
         const spanX = Math.max(2.8, maxX - minX + padding * 2);
-        const spanY = Math.max(2.8, maxY - minY + padding * 2);
+        const framedMinY = Math.min(minY, groundMinY);
+        const spanY = Math.max(2.8, maxY - framedMinY + padding * 2);
         const fitZoom = Math.max(0.28, Math.min(0.78,
           Math.min(canvasWidth / (baseCameraScale() * spanX),
                    canvasHeight / (baseCameraScale() * spanY)) * 0.82));
