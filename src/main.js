@@ -690,7 +690,8 @@
     } else if (behavior === "flamethrower") {
       const range = special.range;
       const degrees = special.coneDegrees;
-      activeSpecialEffects.push({ type: "flamethrower", x: origin.x, y: origin.y + 0.65, angle, range, coneDegrees: degrees, started: performance.now(), duration: 760 });
+      activeSpecialEffects.push({ type: "flamethrower", x: origin.x, y: origin.y + 0.65, angle, range, coneDegrees: degrees, started: performance.now(), duration: 1500 });
+      cameraHoldUntil = performance.now() + 1800;
       const damage = behavior === "flamethrower" ? special.damagePerTick * special.ticks : special.damage;
       for (const target of characters) {
         if (target === character || target.eliminated || !inCone(target, range, degrees)) continue;
@@ -1065,7 +1066,7 @@
     const directHit = mineBlast ? null : projectileHit;
     projectileHit = null;
 
-    cameraHoldUntil = performance.now() + 850;
+    cameraHoldUntil = performance.now() + 1800;
     const ragdollFocus = new Set();
     const firstHazard = directHit?.hazardId ? hazards?.trigger(directHit.hazardId) : null;
     const firstSource = firstHazard?.hazardType === "landmine" ? "landmine"
@@ -1073,9 +1074,12 @@
     if (attackBehavior === "cluster" && !firstHazard && shotVelocity) {
       const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
       const launchVelocity = Array.from({ length: 5 }, (_, index) => {
-        const offset = (index - 2) * 0.42;
-        const speed = index === 2 ? 6.0 : 5.5;
-        return { x: Math.cos(baseAngle + offset) * speed, y: Math.sin(baseAngle + offset) * speed + (index === 2 ? 1.9 : 1.5) };
+        const fanOffset = (index - 2) * 0.48 + (Math.random() - 0.5) * 0.18;
+        const speed = 5.2 + Math.random() * 2.4;
+        return {
+          x: Math.cos(baseAngle + fanOffset) * speed,
+          y: Math.max(2.2, Math.sin(baseAngle + fanOffset) * speed + 2.0 + Math.random() * 1.8)
+        };
       });
       for (const velocity of launchVelocity) {
         const body = world.createBody({
@@ -1378,7 +1382,7 @@
       let removed = 0;
       for (let step = 0; step <= steps; step++) {
         const t = step / steps;
-        removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t - 0.34, 0.42, true);
+        removed += terrainSystem.carveCircle(projectilePrevious.x + dx * t, projectilePrevious.y + dy * t, 0.68, true);
       }
       if (removed > 0) rebuildTerrain();
     }
@@ -2019,34 +2023,46 @@
       world.destroyBody(bomb.body);
       clusterBombs.splice(index, 1);
       explosionEffects.push({
-        x: position.x, y: position.y, started: now, duration: 560, radius: 1.85,
+        x: position.x, y: position.y, started: now, duration: 720, radius: 2.45,
         particles: Array.from({ length: 12 }, () => ({
           angle: Math.random() * Math.PI * 2, speed: 1.8 + Math.random() * 2.8,
           size: 0.045 + Math.random() * 0.06
         }))
       });
-      terrainChanged = terrainSystem.carveCircle(position.x, position.y, 0.58, true) > 0 || terrainChanged;
+      const blastRadius = 2.35;
+      terrainChanged = terrainSystem.carveCircle(position.x, position.y, 0.82, true) > 0 || terrainChanged;
       for (const target of characters) {
         if (target.eliminated) continue;
         const p = target.body.getPosition();
         const dx = p.x - position.x, dy = p.y - position.y;
         const distance = Math.hypot(dx, dy);
-        if (distance > 1.65) continue;
-        const damage = Math.max(0, Math.round(16 * (1 - distance / 1.65)));
+        if (distance > blastRadius) continue;
+        const falloff = Math.max(0, 1 - distance / blastRadius);
+        const damage = Math.max(0, Math.round(30 * falloff));
         if (damage > 0) {
           const applied = Math.min(target.health, damage);
           target.health -= applied;
           CombatRules.recordDamage(bomb.owner, target, applied);
-          damagePopups.push({ x: p.x, y: p.y + 0.9, damage: applied, direct: false, expires: now + 850 });
+          damagePopups.push({
+            x: p.x + (Math.random() - 0.5) * 0.5,
+            y: p.y + 0.9 + Math.random() * 0.35,
+            damage: applied, direct: false, expires: now + 1100
+          });
           if (target.health <= 0) {
             target.eliminated = true;
             CombatRules.recordElimination(bomb.owner, target);
             target.destroy();
+            continue;
           }
         }
         if (target.rig) {
-          const impulse = V(dx / Math.max(0.1, distance) * 3, dy / Math.max(0.1, distance) * 3 + 1);
+          const strength = 9.5 * falloff;
+          const impulse = V(
+            dx / Math.max(0.1, distance) * strength,
+            dy / Math.max(0.1, distance) * strength + 2.2
+          );
           target.enterRagdoll(impulse, null);
+          if (target.rig) applyBlastToRig(target.rig, position, strength, blastRadius);
         }
       }
     }
@@ -2065,7 +2081,7 @@
       if (pellet.style === "shotgun") {
         ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(1.8, scale * 0.035), 0, Math.PI * 2); ctx.fill();
       } else if (pellet.style === "machine-gun") {
-        const angle = Math.atan2(v.y, v.x);
+        const angle = Math.atan2(-v.y, v.x);
         ctx.translate(screen.x, screen.y); ctx.rotate(angle);
         ctx.strokeStyle = "#e8fbff"; ctx.lineWidth = 2.1;
         ctx.beginPath(); ctx.moveTo(-Math.max(12, scale * 0.25), 0); ctx.lineTo(2, 0); ctx.stroke();
@@ -2318,21 +2334,38 @@
       const scale = baseCameraScale() * cameraZoom;
       const sx = canvasWidth * 0.5 + (p.x - cameraX) * scale;
       const sy = canvasHeight * 0.5 - (p.y - cameraY) * scale;
-      if ((sx < 0 || sx > canvasWidth || sy < 0 || sy > canvasHeight) && machineGunCameraMode !== "scatter") {
-        machineGunCameraTarget = null;
-        machineGunCameraMode = null;
+      if (machineGunCameraMode === "scatter" && scatterPellets.length) {
+        const positions = scatterPellets.map(item => item.body.getPosition());
+        const minX = Math.min(...positions.map(point => point.x));
+        const maxX = Math.max(...positions.map(point => point.x));
+        const minY = Math.min(...positions.map(point => point.y));
+        const maxY = Math.max(...positions.map(point => point.y));
+        const padding = 1.8;
+        const spanX = Math.max(2.8, maxX - minX + padding * 2);
+        const spanY = Math.max(2.8, maxY - minY + padding * 2);
+        const fitZoom = Math.max(0.28, Math.min(0.78,
+          Math.min(canvasWidth / (baseCameraScale() * spanX),
+                   canvasHeight / (baseCameraScale() * spanY)) * 0.82));
+        const target = clampShotCamera({
+          x: (minX + maxX) * 0.5,
+          y: (minY + maxY) * 0.5
+        }, fitZoom);
+        cameraZoom += (fitZoom - cameraZoom) * 0.12;
+        cameraX += (target.x - cameraX) * 0.22;
+        cameraY += (target.y - cameraY) * 0.22;
+        cameraTargetX = cameraX; cameraTargetY = cameraY; cameraTargetZoom = cameraZoom;
+        cameraTransitionPhase = "shot";
       } else {
         const v = machineGunCameraTarget.getLinearVelocity();
         const screenX = canvasWidth * (v.x >= 0 ? 0.42 : 0.58);
-        const screenY = machineGunCameraMode === "scatter" ? canvasHeight * 0.28 : canvasHeight * 0.36;
+        const screenY = canvasHeight * 0.36;
         const rawTarget = {
           x: p.x + (canvasWidth * 0.5 - screenX) / scale,
           y: p.y + (screenY - canvasHeight * 0.5) / scale
         };
         const target = clampShotCamera(rawTarget, cameraZoom);
-        cameraX += (target.x - cameraX) * 0.42;
-        const verticalTarget = machineGunCameraMode === "scatter" ? rawTarget.y : target.y;
-        cameraY += (verticalTarget - cameraY) * 0.42;
+        cameraX += (target.x - cameraX) * 0.30;
+        cameraY += (target.y - cameraY) * 0.30;
         cameraTargetX = cameraX; cameraTargetY = cameraY;
         cameraTransitionPhase = "shot";
       }
@@ -2397,7 +2430,7 @@
       }
     } else if (cameraTransitionPhase === "shot") {
       cameraTransitionPhase = null;
-      cameraHoldUntil = performance.now() + 900;
+      cameraHoldUntil = performance.now() + 1800;
     } else if (!pendingTurnChange && !gameOver && !cameraUserControlled &&
         !cameraTransitionPhase && performance.now() > cameraHoldUntil) {
       const target = activeCameraTarget();
