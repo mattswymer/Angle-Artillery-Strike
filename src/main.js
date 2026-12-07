@@ -136,6 +136,9 @@
   let shotPredictedImpact = null;
   let cameraHoldUntil = 0;
   let turnCameraHoldUntil = 0;
+  let clusterCameraActive = false, clusterCameraHoldUntil = 0;
+  let machineGunDamageByTarget = new Map(), machineGunDirection = { x: 1, y: 0 };
+  let pendingHazardBlasts = [];
   let cameraPanPointer = null;
   let cameraPanLast = null;
   let panKeys = { left: false, right: false, up: false, down: false };
@@ -459,6 +462,8 @@
     activeSpecialEffects = [];
     cameraHoldUntil = 0;
     turnCameraHoldUntil = 0;
+    clusterCameraActive = false; clusterCameraHoldUntil = 0;
+    machineGunDamageByTarget.clear(); pendingHazardBlasts = [];
     activeIndex = characters.indexOf(turnOrder.start());
     gameOver = false;
     matchResult = null;
@@ -710,8 +715,13 @@
       const range = special.range;
       const degrees = special.coneDegrees;
       activeSpecialEffects.push({ type: "flamethrower", x: origin.x, y: origin.y + 0.65, angle, range, coneDegrees: degrees, started: performance.now(), duration: 1500 });
-      cameraHoldUntil = performance.now() + 3200;
+      turnCameraHoldUntil = performance.now() + 3200;
+      cameraHoldUntil = turnCameraHoldUntil;
       const damage = behavior === "flamethrower" ? special.damagePerTick * special.ticks : special.damage;
+      const flameCenter = V(origin.x + direction.x * range * 0.55, origin.y + 0.65 + direction.y * range * 0.55);
+      const ignited = behavior === "flamethrower" ? (hazards?.triggerWithin(flameCenter, range * 0.48) || []) : [];
+      pendingHazardBlasts.push(...ignited.filter(h => h.hazardType === "explosive-barrel"));
+      if (pendingHazardBlasts.length) pendingImpact = true;
       for (const target of characters) {
         if (target === character || target.eliminated || !inCone(target, range, degrees)) continue;
         // The cone is blocked by solid terrain; a short ray check prevents hits through walls.
@@ -830,6 +840,7 @@
       scatterPellets = shots;
       machineGunCameraTarget = shots[0].body;
       machineGunCameraMode = "machine-gun";
+      machineGunDamageByTarget.clear(); machineGunDirection = { x: dx, y: dy };
       activeSpecialEffects.push({ type: "machine-gun-burst", x: start.x, y: start.y, angle, started: performance.now(), duration: 620 });
       statusEl.textContent = "Machine Gun — five straight rounds fired";
       updateHud();
@@ -847,9 +858,7 @@
       const powers = scatter
         ? WeaponSystem.scatterPowers(Number(powerInput.value))
         : Array.from({ length: 25 }, () => 100);
-      const spread = scatter ? [0, 0, 0, 0, 0] : powers.map((_, index) =>
-        (index / (powers.length - 1) - 0.5) * 40 * Math.PI / 180
-      );
+      const spread = scatter ? [-2, -1, 0, 1, 2].map(v => v * Math.PI / 180) : powers.map((_, index) => (index / (powers.length - 1) - 0.5) * 40 * Math.PI / 180);
       scatterPellets = powers.map((power, index) => {
         const pelletAngle = angle + spread[index];
         const pelletDx = Math.cos(pelletAngle), pelletDy = Math.sin(pelletAngle);
@@ -1060,16 +1069,17 @@
   }
 
   function explode() {
-    if (!projectile && !pendingMineBlast) return;
+    if (!projectile && !pendingMineBlast && !pendingHazardBlasts.length) return;
     if (projectileAttackBehavior === "terrain-saw" && sawTerrainDirty) {
       rebuildTerrain();
       sawTerrainDirty = false;
     }
     const wasShot = Boolean(projectile);
     const mineBlast = pendingMineBlast;
+    const environmentalBlasts = pendingHazardBlasts.splice(0);
     pendingMineBlast = null;
     const currentPosition = projectile?.getPosition();
-    const point = mineBlast ? V(mineBlast.x, mineBlast.y) : (impactPoint || currentPosition);
+    const point = mineBlast ? V(mineBlast.x, mineBlast.y) : (impactPoint || currentPosition || V(environmentalBlasts[0].x, environmentalBlasts[0].y));
     const launchPoint = projectileLaunchPoint;
     const attackOwner = mineBlast ? null : projectileOwner;
     const attackType = mineBlast ? "normal" : projectileAttackType;
@@ -1107,6 +1117,8 @@
       return;
     }
     if (attackBehavior === "cluster" && !firstHazard && shotVelocity) {
+      clusterCameraActive = true; clusterCameraHoldUntil = performance.now() + 1000;
+      turnCameraHoldUntil = performance.now() + 6500; cameraHoldUntil = turnCameraHoldUntil;
       const baseAngle = Math.atan2(shotVelocity.y, shotVelocity.x);
       const launchVelocity = Array.from({ length: 5 }, (_, index) => {
         const fanOffset = (index - 2) * 0.48 + (Math.random() - 0.5) * 0.18;
@@ -1146,11 +1158,7 @@
       return;
     }
     let removedCells = 0;
-    const blasts = [{
-      point: firstHazard || point,
-      directHit: firstHazard ? null : directHit,
-      source: firstSource
-    }];
+    const blasts = environmentalBlasts.length ? environmentalBlasts.map(h => ({ point: V(h.x, h.y), directHit: null, source: "barrel" })) : [{ point: firstHazard || point, directHit: firstHazard ? null : directHit, source: firstSource }];
     if (attackBehavior === "cluster" && !firstHazard) {
       blasts.push(
         { point: V(point.x - 1.05, point.y + 0.35), directHit: null, source: "cluster" },
@@ -1189,13 +1197,12 @@
         : blast.source === "cluster" || attackBehavior === "cluster-bomblet" ? 0.52
         : ["sniper", "blastwave", "scatter", "machine-gun"].includes(attackBehavior) ? 0
         : attackBehavior === "terrain-saw" ? 0.7
-        : attackBehavior === "ricochet" ? 0.9 : 1.7;
+        : 1.7;
       const blastRadius = blast.source === "barrel" ? 3.15 : blast.source === "landmine" ? 2.25
         : blast.source === "cluster" || attackBehavior === "cluster-bomblet" ? 1.35
         : attackBehavior === "bunker-buster" ? 6.5
         : attackBehavior === "grenade" ? 5.2
         : attackBehavior === "heavy-impact" ? 3.35
-        : attackBehavior === "ricochet" ? 2.15
         : attackBehavior === "blastwave" ? 4.2 : 2.6;
       if (craterRadius > 0) removedCells += terrainSystem.carveCircle(blast.point.x, blast.point.y, craterRadius, attackBehavior === "terrain-saw");
 
@@ -2031,7 +2038,8 @@
           }
         } else if (hitTarget && !hitTarget.eliminated) {
           if (pellet.style === "machine-gun") {
-            applySpecialDamage(pellet.owner, hitTarget, pellet.damage || 10, "machine-gun");
+            const applied = applySpecialDamage(pellet.owner, hitTarget, pellet.damage || 10, "machine-gun");
+            if (applied > 0 && !hitTarget.eliminated) machineGunDamageByTarget.set(hitTarget, (machineGunDamageByTarget.get(hitTarget) || 0) + applied);
           } else {
             const previousDamage = shotgunDamageByTarget.get(hitTarget) || 0;
             const damage = Math.min(pellet.damage || 2, Math.max(0, 50 - previousDamage));
@@ -2062,7 +2070,7 @@
     if (!scatterPellets.length) {
       if (shotgunPelletHits.size) {
         for (const [target, hits] of shotgunPelletHits) {
-          if (target.eliminated || !target.rig) continue;
+          if (target.eliminated) continue;
           const totalDamage = shotgunDamageByTarget.get(target) || 0;
           let strength = 0;
           if (totalDamage >= 50) strength = 13;
@@ -2076,6 +2084,10 @@
           }
         }
       }
+      for (const [target, damage] of machineGunDamageByTarget) {
+        if (!target.eliminated && damage > 0) { const strength = Math.min(3.2, 1.5 + damage * 0.035); target.enterRagdoll(V(machineGunDirection.x * strength, machineGunDirection.y * strength + 0.8), null); }
+      }
+      machineGunDamageByTarget.clear();
       machineGunCameraTarget = null;
       machineGunCameraMode = null;
       shotgunDamageByTarget.clear();
@@ -2128,8 +2140,11 @@
       if (now < bomb.expiresAt && !bomb.detonate) continue;
       world.destroyBody(bomb.body);
       clusterBombs.splice(index, 1);
+      clusterCameraHoldUntil = now + 1000;
+      turnCameraHoldUntil = Math.max(turnCameraHoldUntil, clusterCameraHoldUntil);
+      cameraHoldUntil = Math.max(cameraHoldUntil, clusterCameraHoldUntil);
       explosionEffects.push({
-        x: position.x, y: position.y, started: now, duration: 720, radius: 2.45,
+        x: position.x, y: position.y, started: now, duration: 720, radius: 2.45, clusterBomblet: true,
         particles: Array.from({ length: 12 }, () => ({
           angle: Math.random() * Math.PI * 2, speed: 1.8 + Math.random() * 2.8,
           size: 0.045 + Math.random() * 0.06
@@ -2436,7 +2451,11 @@
       cameraTargetY = cameraY;
     }
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-    if (machineGunCameraTarget && scatterPellets.length) {
+    if (clusterCameraActive && (clusterBombs.length || performance.now() < clusterCameraHoldUntil)) {
+      const points = [...clusterBombs.map(b => b.body.getPosition()), ...explosionEffects.filter(e => e.clusterBomblet).map(e => ({x:e.x,y:e.y}))];
+      if (points.length) { const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x)),minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y)); const pad=2,spanX=Math.max(3,maxX-minX+pad*2),spanY=Math.max(3,maxY-minY+pad*2); const fit=Math.max(0.32,Math.min(0.82,Math.min(canvasWidth/(baseCameraScale()*spanX),canvasHeight/(baseCameraScale()*spanY))*0.84)); const target=clampShotCamera({x:(minX+maxX)/2,y:(minY+maxY)/2},fit); cameraZoom+=(fit-cameraZoom)*0.14;cameraX+=(target.x-cameraX)*0.24;cameraY+=(target.y-cameraY)*0.24;cameraTargetX=cameraX;cameraTargetY=cameraY;cameraTargetZoom=cameraZoom;cameraTransitionPhase="shot"; }
+      if (!clusterBombs.length && performance.now()>=clusterCameraHoldUntil) clusterCameraActive=false;
+    } else if (machineGunCameraTarget && scatterPellets.length) {
       const p = machineGunCameraTarget.getPosition();
       const scale = baseCameraScale() * cameraZoom;
       const sx = canvasWidth * 0.5 + (p.x - cameraX) * scale;
