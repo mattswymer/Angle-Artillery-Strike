@@ -34,7 +34,8 @@
         </div>
         <div class="draft-pool-heading"><h2>Available characters</h2><span>Pick the highlighted team\u2019s next character</span></div>
         <div id="draft-pool" class="draft-pool"></div>
-        <div class="draft-actions"><button id="draft-cpu-pick" class="button button-secondary">CPU pick</button><button id="draft-random-pick" class="button button-secondary">Random pick</button><button id="draft-finish-random" class="button button-secondary">Finish remaining randomly</button><button id="draft-start" class="button button-primary" disabled>Start match</button></div>
+        <div class="draft-actions"><button id="draft-cpu-pick" class="button button-secondary" title="Choose a character using team-composition balancing">CPU pick</button><button id="draft-random-pick" class="button button-secondary" title="Choose one random available character for the team currently picking">Random pick</button><button id="draft-finish-random" class="button button-secondary" title="Fill every remaining slot on both teams with random available characters">Finish remaining randomly</button><button id="draft-start" class="button button-primary" disabled>Start match</button></div>
+        <p class="draft-help">Random pick chooses one available character by chance. Auto/CPU pick favors underrepresented roles to balance the current team. Finish remaining randomly fills every open slot.</p>
       </div>
     </section>
     <header class="topbar">
