@@ -671,3 +671,5 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
     white-space: normal;
   }
 }
+
+.draft-help { margin: 5px 0 0; color: #9eabb4; font-size: 11px; line-height: 1.35; text-align: center; }
