@@ -230,9 +230,9 @@ Never log hidden enemy coordinates as if they were known to the AI.
 
 1. **Read-only game adapter and hazard snapshot.** Implemented: the live-state adapter copies the acting character, allies, terrain, hazards, and supplied enemy tracks into an immutable allowlisted snapshot. The hazard manager exposes detached barrel, mine, and fire records. Tests verify that physics bodies and live enemy coordinates do not reach the planner.
 2. **Enemy information model.** Initial implementation added: start-of-match observations, terrain-based line-of-sight checks, last-known tracks, deterministic difficulty-dependent observation error, and increasing uncertainty/confidence decay while unobserved. Tests cover visibility, stale tracks, refresh, difficulty precision, and elimination cleanup.
-3. **Information model refinement and live integration.** Implement observation, last-known positions, uncertainty growth, confidence, and refresh behavior. Test stationary, moving, hidden, and newly observed targets.
+3. **Information model refinement and live integration.** Connect the model to the live match lifecycle and test stationary, moving, hidden, and newly observed targets.
 4. **Tactical evaluator.** Start with direct shots, knock-off estimates, immediate hazard danger, and useful movement. Add indirect damage and special-effect reasoning only after the first cases are reliable.
-4. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
+5. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
 6. **AI turn integration.** Connect the selected action to the same live movement and firing functions used by humans.
 7. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
 
