@@ -166,6 +166,12 @@ The priorities are relative preferences, not rigid rules. A clearly available le
 
 Personality is separate from difficulty and is deferred. The first release should have one coherent baseline style so that difficulty can be tuned independently.
 
+## Unified action selection
+
+The first decision selector now lives in `src/sim/ai-decision.js`. It compares the best available attack candidates with the movement proposal using difficulty-specific weights. Easy gives protective movement more influence and adds urgency when the current position has high hazard, edge, or incoming-exposure risk. Medium generally favors reliable attacks but can select meaningful movement. Hard gives attacks greater weight while retaining movement as an option when it has clear strategic value. The selector returns a ranked decision trace and a single proposed action; it does not execute that action or alter the snapshot.
+
+Choice imperfection is applied once at selection time. A seeded generator may choose a lower-ranked candidate only when it falls inside a bounded reasonable-choice window. The same seed and inputs produce the same choice. Callers may supply already evaluated attacks and movement for testing, or pass attack-planning options to evaluate attacks from the restricted snapshot. This is a decision layer, not yet the live turn controller; the caller must still supply a valid muzzle pose and execute the chosen action through the normal game controls.
+
 ## Controlled imperfection
 
 Avoid a flat random-miss percentage. Imperfection should arise from several independent, bounded sources:
