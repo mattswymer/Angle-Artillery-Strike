@@ -38,3 +38,15 @@ test("turn scheduler ends the match instead of giving the surviving team consecu
   red[0].eliminated = true;
   assert.equal(order.advance(), null);
 });
+
+
+test("coin flip selects Blue or Red from a fair random result", () => {
+  assert.equal(TeamTurnOrder.flipCoin(() => 0), 0);
+  assert.equal(TeamTurnOrder.flipCoin(() => 0.499999), 0);
+  assert.equal(TeamTurnOrder.flipCoin(() => 0.5), 1);
+  assert.equal(TeamTurnOrder.flipCoin(() => 0.999999), 1);
+});
+
+test("coin flip rejects a non-function random source", () => {
+  assert.throws(() => TeamTurnOrder.flipCoin(null), /random function/);
+});

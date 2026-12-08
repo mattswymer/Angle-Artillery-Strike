@@ -673,3 +673,33 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
 }
 
 .draft-help { margin: 5px 0 0; color: #9eabb4; font-size: 11px; line-height: 1.35; text-align: center; }
+
+
+/* Draft screen: keep the action bar in its own row and scroll the character pool. */
+.draft-panel {
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto auto;
+}
+.draft-pool {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  grid-template-rows: none;
+  grid-auto-rows: 78px;
+  align-content: start;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.draft-actions {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  background: #172630;
+}
+.draft-help { min-height: 0; }
+@media (max-width: 760px) {
+  .draft-pool { min-height: 0; }
+}
+@media (max-height: 620px) {
+  .draft-pool { min-height: 0; }
+}

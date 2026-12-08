@@ -5,6 +5,11 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
+  function flipCoin(random = Math.random) {
+    if (typeof random !== "function") throw new TypeError("Coin flip requires a random function");
+    return random() < 0.5 ? 0 : 1;
+  }
+
   function create(teams, firstTeam = 0) {
     if (!Array.isArray(teams) || teams.length !== 2 ||
         teams.some(team => !Array.isArray(team))) {
@@ -40,5 +45,5 @@
     };
   }
 
-  return { create };
+  return { create, flipCoin };
 });
