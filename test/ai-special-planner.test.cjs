@@ -451,3 +451,67 @@ test("Homing Shot is not proposed without an observed enemy track", () => {
     characterId: "flint", specialCooldown: 0, difficulty: "hard"
   }), []);
 });
+
+
+function makeClusterSnapshot({ confidence = 0.95, uncertaintyRadius = 0.15, allies = [] } = {}) {
+  const base = makeSnapshot({
+    actorX: 4, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 9.5, y: -1 },
+      confidence, uncertaintyRadius
+    }],
+    allies
+  });
+  const mask = base.terrain.mask.slice();
+  const wallColumn = Math.floor(10 / base.terrain.cellSize);
+  for (let row = 0; row < base.terrain.rows; row++) {
+    for (let column = wallColumn; column < base.terrain.columns; column++) {
+      mask[row * base.terrain.columns + column] = 1;
+    }
+  }
+  const terrain = { ...base.terrain, mask };
+  return AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
+    terrain, hazards: base.hazards, enemyTracks: base.enemyTracks,
+    settings: base.settings
+  });
+}
+
+test("Quarry evaluates Cluster's terrain impact and five-bomblet blast spread", () => {
+  const snapshot = makeClusterSnapshot();
+  const candidates = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "quarry", specialCooldown: 0, difficulty: "medium"
+  });
+  assert.ok(candidates.length > 0);
+  assert.equal(candidates[0].specialBehavior, "cluster");
+  assert.ok(candidates[0].expectedDamage > 8);
+  assert.ok(candidates[0].estimatedImpact);
+  assert.ok(candidates[0].power >= 10 && candidates[0].power <= 100);
+});
+
+test("Cluster estimates account for friendly characters inside bomblet blast areas", () => {
+  const clear = AiSpecialPlanner.evaluateSpecials(makeClusterSnapshot(), {
+    characterId: "quarry", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  const risky = AiSpecialPlanner.evaluateSpecials(makeClusterSnapshot({
+    allies: [{ id: "red-2", team: 1, x: 9.5, y: -2.5, health: 100, maxHealth: 100 }]
+  }), {
+    characterId: "quarry", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  assert.ok(clear);
+  assert.ok(risky);
+  assert.ok(risky.expectedFriendlyDamage > 0);
+  assert.ok(risky.score < clear.score);
+});
+
+test("Cluster is not proposed without an observed enemy track", () => {
+  const base = makeClusterSnapshot();
+  const snapshot = AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
+    terrain: base.terrain, hazards: base.hazards, enemyTracks: [],
+    settings: base.settings
+  });
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "quarry", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
