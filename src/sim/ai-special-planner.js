@@ -1354,8 +1354,12 @@
         }
         // The owner must be far enough away for the mine to arm on the next turn.
         if (Math.hypot(minePoint.x - actor.x, minePoint.y - actor.y) <= 1.5) continue;
+        const hazardCollision = [...snapshot.hazards.barrels, ...snapshot.hazards.mines]
+          .some(hazard => Math.hypot(hazard.x - minePoint.x, hazard.y - minePoint.y) <= hazard.radius + 0.14);
+        if (hazardCollision) continue;
 
         let bestTarget = null;
+        let bestTriggerProbability = 0;
         let expectedDamage = 0;
         let knockoffScore = 0;
         for (const enemy of enemies) {
@@ -1386,6 +1390,7 @@
           if (targetDamage > expectedDamage) {
             expectedDamage = targetDamage;
             bestTarget = enemy;
+            bestTriggerProbability = triggerProbability;
             const falloff = Math.max(0, 1 - triggerDistance / 2.25);
             const dx = enemy.lastKnown.x - minePoint.x;
             const dy = enemy.lastKnown.y - minePoint.y;
@@ -1406,12 +1411,15 @@
         let expectedFriendlyDamage = 0;
         for (const ally of allies) {
           const distance = Math.hypot(ally.x - minePoint.x, ally.y - minePoint.y);
-          if (distance > 1.05) continue;
-          const triggerProbability = AiTrajectory.hitProbability(distance, 0, 1.05);
-          const blastDamage = distance >= 2.25 ? 0 : Math.min(25,
+          if (distance > 2.25) continue;
+          const blastDamage = Math.min(25,
             1 + Math.round(28 * (1 - distance / 2.25)));
+          const enemyTriggeredDamage = blastDamage * bestTriggerProbability;
+          const allyTriggerProbability = AiTrajectory.hitProbability(distance, 0, 1.05);
+          const allyTriggeredDamage = distance <= 1.05
+            ? blastDamage * allyTriggerProbability : 0;
           expectedFriendlyDamage = Math.max(
-            expectedFriendlyDamage, blastDamage * triggerProbability
+            expectedFriendlyDamage, enemyTriggeredDamage, allyTriggeredDamage
           );
         }
         const score = expectedDamage + knockoffScore -
