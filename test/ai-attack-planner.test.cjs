@@ -181,3 +181,43 @@ test("planner does not reward a shot that pushes an edge target back toward safe
   assert.ok(result);
   assert.equal(result.knockoffScore, 0);
 });
+
+
+test("planner scores terrain-impact splash against multiple enemy tracks", () => {
+  const base = createSnapshot({ targetX: 25, targetY: 2.1 });
+  const mask = base.terrain.mask.slice();
+  for (let column = 0; column < base.terrain.columns; column++) {
+    mask[8 * base.terrain.columns + column] = 1;
+  }
+  const terrain = { ...base.terrain, mask };
+  const withSplash = AiSnapshot.create({
+    turnNumber: base.turnNumber,
+    actor: base.actor,
+    allies: base.allies,
+    terrain,
+    hazards: base.hazards,
+    enemyTracks: [
+      ...base.enemyTracks,
+      {
+        id: "blue-2", team: 0,
+        lastKnown: { x: 26, y: 2.1 },
+        lastObservedTurn: 8, confidence: 0.9, uncertaintyRadius: 0.1,
+        movement: { x: 0, y: 0 }, currentlyObservable: false
+      }
+    ],
+    settings: base.settings
+  });
+  const candidates = AttackPlanner.evaluateAttacks(withSplash, {
+    muzzleOrigin: launch, powers: [100], maxCandidates: 12
+  });
+  assert.ok(candidates.length > 0);
+  assert.ok(candidates.some(candidate =>
+    candidate.splashImpact && candidate.indirectScore > 0 &&
+    candidate.expectedIndirectDamage > 0
+  ));
+});
+
+test("easy difficulty discounts indirect splash damage more than medium and hard", () => {
+  assert.ok(AttackPlanner.INDIRECT_WEIGHTS.hard > AttackPlanner.INDIRECT_WEIGHTS.medium);
+  assert.ok(AttackPlanner.INDIRECT_WEIGHTS.medium > AttackPlanner.INDIRECT_WEIGHTS.easy);
+});
