@@ -1,10 +1,12 @@
 (function (root, factory) {
   const dependency = typeof module === "object" && module.exports
     ? require("./ai-knockback.js") : root.AiKnockback;
-  const api = factory(dependency);
+  const trajectory = typeof module === "object" && module.exports
+    ? require("./ai-trajectory.js") : root.AiTrajectory;
+  const api = factory(dependency, trajectory);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.AiSpecialPlanner = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (AiKnockback) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (AiKnockback, AiTrajectory) {
   "use strict";
 
   const FORTIFY_HEAL = 25;
@@ -282,6 +284,279 @@
     return best;
   }
 
+
+  const MACHINE_GUN_RANGE = 24;
+  const MACHINE_GUN_DAMAGE = 10;
+  const MACHINE_GUN_SHOTS = 5;
+  const SHOTGUN_RANGE = 5;
+  const SHOTGUN_PELLETS = 25;
+  const SHOTGUN_SPREAD_DEGREES = 40;
+  const SHOTGUN_DAMAGE_PER_PELLET = 2;
+  const SCATTER_PELLETS = 5;
+  const SCATTER_ANGLE_OFFSETS = Object.freeze([-2, -1, 0, 1, 2]);
+  const SCATTER_POWER_OFFSETS = Object.freeze([-10, -5, 0, 5, 10]);
+  const MULTI_KNOCKOFF_WEIGHTS = Object.freeze({ easy: 0, medium: 20, hard: 55 });
+  const MULTI_FRIENDLY_FIRE_WEIGHT = 1.25;
+
+  function trackConfidence(track) {
+    return Number.isFinite(track?.confidence)
+      ? Math.max(0, Math.min(1, track.confidence)) : 0.5;
+  }
+
+  function projectOnRay(origin, direction, point) {
+    const dx = point.x - origin.x, dy = point.y - origin.y;
+    return {
+      along: dx * direction.x + dy * direction.y,
+      lateral: Math.abs(dx * direction.y - dy * direction.x)
+    };
+  }
+
+  function evaluateMachineGun(snapshot, options, level) {
+    if (options.characterId !== "mortar") return null;
+    const actor = snapshot.actor;
+    const origin = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 2) {
+      const radians = angleDegrees * Math.PI / 180;
+      const direction = { x: Math.cos(radians), y: Math.sin(radians) };
+      let targetChoice = null;
+      for (const enemy of enemies) {
+        const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.65 };
+        const projection = projectOnRay(origin, direction, target);
+        if (projection.along <= 0 || projection.along > MACHINE_GUN_RANGE ||
+            projection.lateral > 0.46 + Math.max(0, enemy.uncertaintyRadius || 0)) continue;
+        if (terrainBlocks(snapshot, origin, target)) continue;
+        const hitProbability = AiTrajectory.hitProbability(
+          projection.lateral,
+          Number.isFinite(enemy.uncertaintyRadius) ? enemy.uncertaintyRadius : 1.5,
+          0.46
+        ) * trackConfidence(enemy);
+        if (hitProbability <= 0.02) continue;
+        if (!targetChoice || projection.along < targetChoice.along) {
+          targetChoice = { enemy, target, along: projection.along, lateral: projection.lateral, hitProbability };
+        }
+      }
+      if (!targetChoice) continue;
+
+      const allyBlocks = allies.some(ally => {
+        const projection = projectOnRay(origin, direction, { x: ally.x, y: ally.y + 0.65 });
+        return projection.along > 0 && projection.along < targetChoice.along &&
+          projection.along <= MACHINE_GUN_RANGE && projection.lateral <= 0.5 &&
+          !terrainBlocks(snapshot, origin, { x: ally.x, y: ally.y + 0.65 });
+      });
+      if (allyBlocks) continue;
+
+      const expectedDamage = MACHINE_GUN_SHOTS * MACHINE_GUN_DAMAGE * targetChoice.hitProbability;
+      const impulseStrength = Math.min(6.5, 3.5 + expectedDamage * 0.06);
+      const impulse = {
+        x: direction.x * impulseStrength,
+        y: direction.y * impulseStrength + 1.8
+      };
+      const edge = AiKnockback.scoreEdgeKnockoff({
+        targetX: targetChoice.enemy.lastKnown.x, worldWidth, impulse
+      });
+      const knockoffScore = targetChoice.hitProbability *
+        edge.opportunity * MULTI_KNOCKOFF_WEIGHTS[level];
+      const score = expectedDamage + knockoffScore;
+      if (!best || score > best.score) {
+        best = Object.freeze({
+          type: "attack", attackType: "special", specialBehavior: "machine-gun",
+          targetId: targetChoice.enemy.id || null, angleDegrees, score,
+          expectedDamage, hitProbability: targetChoice.hitProbability,
+          expectedHealing: 0, knockoffScore, indirectScore: 0,
+          expectedFriendlyDamage: 0, affectedEnemies: 1,
+          reason: "Machine Gun has a clear five-round lane to an observed target"
+        });
+      }
+    }
+    return best;
+  }
+
+  function evaluateShotgun(snapshot, options, level) {
+    if (options.characterId !== "slingshot") return null;
+    const actor = snapshot.actor;
+    const origin = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 2) {
+      const damageByEnemy = new Map();
+      const hitProbabilities = new Map();
+      let expectedFriendlyDamage = 0;
+      for (let pelletIndex = 0; pelletIndex < SHOTGUN_PELLETS; pelletIndex++) {
+        const offset = (pelletIndex / (SHOTGUN_PELLETS - 1) - 0.5) * SHOTGUN_SPREAD_DEGREES;
+        const radians = (angleDegrees + offset) * Math.PI / 180;
+        const direction = { x: Math.cos(radians), y: Math.sin(radians) };
+        let nearest = null;
+        for (const enemy of enemies) {
+          const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.65 };
+          const projection = projectOnRay(origin, direction, target);
+          if (projection.along <= 0 || projection.along > SHOTGUN_RANGE ||
+              projection.lateral > 0.46 + Math.max(0, enemy.uncertaintyRadius || 0)) continue;
+          if (terrainBlocks(snapshot, origin, target)) continue;
+          const probability = AiTrajectory.hitProbability(
+            projection.lateral,
+            Number.isFinite(enemy.uncertaintyRadius) ? enemy.uncertaintyRadius : 1.5,
+            0.46
+          ) * trackConfidence(enemy);
+          if (probability <= 0.02) continue;
+          if (!nearest || projection.along < nearest.along) {
+            nearest = { enemy, along: projection.along, probability };
+          }
+        }
+        const blockingAlly = allies.some(ally => {
+          const target = { x: ally.x, y: ally.y + 0.65 };
+          const projection = projectOnRay(origin, direction, target);
+          return projection.along > 0 && projection.along <= SHOTGUN_RANGE &&
+            projection.lateral <= 0.5 && (!nearest || projection.along < nearest.along) &&
+            !terrainBlocks(snapshot, origin, target);
+        });
+        if (blockingAlly) {
+          expectedFriendlyDamage += SHOTGUN_DAMAGE_PER_PELLET;
+          continue;
+        }
+        if (!nearest) continue;
+        damageByEnemy.set(nearest.enemy,
+          (damageByEnemy.get(nearest.enemy) || 0) +
+          SHOTGUN_DAMAGE_PER_PELLET * nearest.probability);
+        const previousMiss = hitProbabilities.get(nearest.enemy) ?? 1;
+        hitProbabilities.set(nearest.enemy, previousMiss * (1 - nearest.probability));
+      }
+
+      let expectedDamage = 0;
+      let knockoffScore = 0;
+      let affectedEnemies = 0;
+      for (const [enemy, damage] of damageByEnemy) {
+        expectedDamage += Math.min(50, damage);
+        const anyHitProbability = 1 - (hitProbabilities.get(enemy) ?? 1);
+        if (anyHitProbability > 0.02) affectedEnemies++;
+        const radians = angleDegrees * Math.PI / 180;
+        const impulse = { x: Math.cos(radians) * 10, y: Math.sin(radians) * 10 + 3 };
+        const edge = AiKnockback.scoreEdgeKnockoff({
+          targetX: enemy.lastKnown.x, worldWidth, impulse
+        });
+        knockoffScore += anyHitProbability * edge.opportunity * MULTI_KNOCKOFF_WEIGHTS[level];
+      }
+      const score = expectedDamage + knockoffScore -
+        expectedFriendlyDamage * MULTI_FRIENDLY_FIRE_WEIGHT;
+      if (affectedEnemies && score > (best?.score ?? 0)) {
+        best = Object.freeze({
+          type: "attack", attackType: "special", specialBehavior: "shotgun",
+          targetId: null, angleDegrees, score, expectedDamage, knockoffScore,
+          indirectScore: 0, expectedHealing: 0, expectedFriendlyDamage,
+          affectedEnemies,
+          reason: "Shotgun spread covers " + affectedEnemies + " observed target(s)"
+        });
+      }
+    }
+    return best;
+  }
+
+  function evaluateScatter(snapshot, options, level) {
+    if (options.characterId !== "sprocket") return null;
+    const actor = snapshot.actor;
+    const muzzle = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      for (const centerPower of [35, 50, 65, 80, 95, 100]) {
+        const damageByEnemy = new Map();
+        const hitProbabilities = new Map();
+        let expectedFriendlyDamage = 0;
+        let validPellets = 0;
+        for (let pelletIndex = 0; pelletIndex < SCATTER_PELLETS; pelletIndex++) {
+          const pelletAngle = angleDegrees + SCATTER_ANGLE_OFFSETS[pelletIndex];
+          const power = Math.max(10, Math.min(100, centerPower + SCATTER_POWER_OFFSETS[pelletIndex]));
+          const launch = AiTrajectory.findClearLaunchOrigin(
+            muzzle, pelletAngle, snapshot.terrain, 0.13, 1.8
+          );
+          if (!launch) continue;
+          const path = AiTrajectory.simulate({
+            origin: launch, angle: pelletAngle, power, terrain: snapshot.terrain,
+            worldWidth, gravity: 10, timeStep: 1 / 50, maxTime: 6,
+            projectileRadius: 0.075
+          });
+          validPellets++;
+          let nearest = null;
+          for (const enemy of enemies) {
+            const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.72 };
+            const closest = AiTrajectory.closestApproach(path.points, target);
+            if (closest.time > path.impact.time ||
+                closest.distance > 0.46 + Math.max(0, enemy.uncertaintyRadius || 0)) continue;
+            const probability = AiTrajectory.hitProbability(
+              closest.distance,
+              Number.isFinite(enemy.uncertaintyRadius) ? enemy.uncertaintyRadius : 1.5,
+              0.46
+            ) * trackConfidence(enemy);
+            if (probability <= 0.02) continue;
+            if (!nearest || closest.time < nearest.time) {
+              nearest = { enemy, closest, time: closest.time, probability };
+            }
+          }
+          const blockingAlly = allies.some(ally => {
+            const closest = AiTrajectory.closestApproach(path.points, { x: ally.x, y: ally.y + 0.65 });
+            return closest.time <= path.impact.time && closest.time <= (nearest?.time ?? Infinity) &&
+              closest.distance <= 0.5;
+          });
+          if (blockingAlly) {
+            expectedFriendlyDamage += 10;
+            continue;
+          }
+          if (!nearest) continue;
+          damageByEnemy.set(nearest.enemy,
+            (damageByEnemy.get(nearest.enemy) || 0) + 10 * nearest.probability);
+          const previousMiss = hitProbabilities.get(nearest.enemy) ?? 1;
+          hitProbabilities.set(nearest.enemy, previousMiss * (1 - nearest.probability));
+        }
+        if (!validPellets) continue;
+
+        let expectedDamage = 0;
+        let knockoffScore = 0;
+        let affectedEnemies = 0;
+        for (const [enemy, damage] of damageByEnemy) {
+          expectedDamage += Math.min(50, damage);
+          const anyHitProbability = 1 - (hitProbabilities.get(enemy) ?? 1);
+          if (anyHitProbability > 0.02) affectedEnemies++;
+          const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
+            target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
+            impact: { x: enemy.lastKnown.x, y: enemy.lastKnown.y }
+          });
+          const edge = AiKnockback.scoreEdgeKnockoff({
+            targetX: enemy.lastKnown.x, worldWidth, impulse: estimatedImpulse
+          });
+          knockoffScore += anyHitProbability * edge.opportunity * MULTI_KNOCKOFF_WEIGHTS[level];
+        }
+        const score = expectedDamage + knockoffScore -
+          expectedFriendlyDamage * MULTI_FRIENDLY_FIRE_WEIGHT;
+        if (affectedEnemies && score > (best?.score ?? 0)) {
+          best = Object.freeze({
+            type: "attack", attackType: "special", specialBehavior: "scatter",
+            targetId: null, angleDegrees, power: centerPower, score,
+            expectedDamage, knockoffScore, indirectScore: 0, expectedHealing: 0,
+            expectedFriendlyDamage, affectedEnemies,
+            reason: "Scatter Shot places multiple ballistic rounds along a tight spread"
+          });
+        }
+      }
+    }
+    return best;
+  }
+
   function evaluateSpecials(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain ||
         !Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
@@ -295,7 +570,10 @@
       evaluateFortify(snapshot, { ...options, characterId }, level),
       evaluateShockwave(snapshot, { ...options, characterId }, level),
       evaluateFlamethrower(snapshot, { ...options, characterId }, level),
-      evaluateSniper(snapshot, { ...options, characterId }, level)
+      evaluateSniper(snapshot, { ...options, characterId }, level),
+      evaluateMachineGun(snapshot, { ...options, characterId }, level),
+      evaluateScatter(snapshot, { ...options, characterId }, level),
+      evaluateShotgun(snapshot, { ...options, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -304,6 +582,7 @@
   return {
     FORTIFY_HEAL, FORTIFY_WEIGHTS, SHOCKWAVE_RADIUS, SHOCKWAVE_STRENGTH,
     SHOCKWAVE_WEIGHTS, FRIENDLY_EDGE_PENALTY, FLAME_RANGE, FLAME_CONE_DEGREES,
-    terrainBlocks, pointSegmentDistance, radialImpulse, evaluateSpecials
+    terrainBlocks, pointSegmentDistance, radialImpulse, evaluateSpecials,
+    evaluateMachineGun, evaluateScatter, evaluateShotgun
   };
 });
