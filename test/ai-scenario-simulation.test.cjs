@@ -203,3 +203,71 @@ test("without an urgent hazard or positional gain, the AI does not waste a turn 
   });
   assert.equal(decision.action, attack);
 });
+
+
+test("all 16 character specials remain valid across team sizes, hazards, and difficulty levels", () => {
+  const characterIds = [
+    "butcher", "rook", "torch", "grenade",
+    "fuse", "tank", "buzzsaw", "atlas",
+    "viper", "sprocket", "flint", "quarry",
+    "slingshot", "mortar", "ricochet", "eraser"
+  ];
+  const scenarios = [
+    { difficulty: "easy", seed: 101, wall: false, teamSize: 1 },
+    { difficulty: "medium", seed: 202, wall: true, teamSize: 4 },
+    { difficulty: "hard", seed: 303, wall: false, teamSize: 8 }
+  ];
+
+  for (const scenario of scenarios) {
+    const base = makeCombatScenario({
+      seed: scenario.seed, difficulty: scenario.difficulty,
+      wall: scenario.wall, targetX: 25
+    }).snapshot;
+    const allies = Array.from({ length: scenario.teamSize - 1 }, (_, index) => ({
+      id: "red-" + (index + 2), team: 1,
+      x: 7 + index * 1.4, y: 3,
+      health: 100, maxHealth: 100, active: true
+    }));
+    const enemyTracks = base.enemyTracks.concat([{
+      id: "blue-2", team: 0,
+      lastKnown: { x: 34, y: 2.6 },
+      lastObservedTurn: base.turnNumber,
+      confidence: scenario.difficulty === "easy" ? 0.68 : scenario.difficulty === "medium" ? 0.84 : 0.94,
+      uncertaintyRadius: scenario.difficulty === "easy" ? 0.55 : scenario.difficulty === "medium" ? 0.3 : 0.12,
+      movement: { x: -0.4, y: 0.05 },
+      currentlyObservable: true
+    }]);
+    const snapshot = AiSnapshot.create({
+      turnNumber: base.turnNumber, actor: base.actor, allies,
+      terrain: base.terrain,
+      hazards: {
+        barrels: [{ id: "barrel-1", x: 22, y: 1.5, radius: 0.7, health: 100 }],
+        mines: [{ id: "mine-1", x: 12, y: 1, radius: 0.19, armed: true }],
+        fires: [{ id: "fire-1", x: 8, y: 1, radius: 0.72 }],
+        constants: { mineTriggerRadius: 1.05, fireRadius: 0.72 }
+      },
+      enemyTracks,
+      settings: base.settings
+    });
+    const muzzleOrigins = Array.from({ length: 360 }, (_, angleDegrees) => ({
+      angleDegrees,
+      x: snapshot.actor.x,
+      y: snapshot.actor.y + 0.65
+    }));
+    const before = JSON.stringify(snapshot);
+
+    for (const characterId of characterIds) {
+      const candidates = AiSpecialPlanner.evaluateSpecials(snapshot, {
+        characterId, difficulty: scenario.difficulty,
+        specialCooldown: 0, muzzleOrigins
+      });
+      assert.ok(Array.isArray(candidates));
+      assert.ok(candidates.every(candidate =>
+        Number.isFinite(candidate.score) &&
+        (!Number.isFinite(candidate.angleDegrees) ||
+          (candidate.angleDegrees >= 0 && candidate.angleDegrees < 360))
+      ), characterId + " produced an invalid candidate");
+    }
+    assert.equal(JSON.stringify(snapshot), before);
+  }
+});
