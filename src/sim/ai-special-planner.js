@@ -647,11 +647,12 @@
         const targetTrack = enemies
           .map(enemy => ({
             enemy,
+            acquisitionPoint: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
             point: { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.55 }
           }))
           .sort((a, b) =>
-            Math.hypot(a.point.x - apex.x, a.point.y - apex.y) -
-            Math.hypot(b.point.x - apex.x, b.point.y - apex.y)
+            Math.hypot(a.acquisitionPoint.x - apex.x, a.acquisitionPoint.y - apex.y) -
+            Math.hypot(b.acquisitionPoint.x - apex.x, b.acquisitionPoint.y - apex.y)
           )[0];
         if (!targetTrack) continue;
 
