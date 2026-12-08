@@ -226,7 +226,7 @@ test("Viper evaluates a clear straight-line Sniper shot against an observed targ
 
 test("Sniper does not fire through solid terrain", () => {
   const base = makeSnapshot({
-    actorX: 4,
+    actorX: 4, actorY: -1,
     enemies: [{
       id: "blue-1", lastKnown: { x: 18, y: -1 },
       confidence: 1, uncertaintyRadius: 0
@@ -250,7 +250,7 @@ test("Sniper rejects uncertain tracks and does not use hidden enemy positions", 
   const snapshot = makeSnapshot({
     actorX: 4,
     enemies: [{
-      id: "blue-1", lastKnown: { x: 18, y: 0.025 },
+      id: "blue-1", lastKnown: { x: 18, y: -1 },
       confidence: 0.05, uncertaintyRadius: 8
     }]
   });
