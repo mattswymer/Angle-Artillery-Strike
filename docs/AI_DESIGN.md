@@ -330,3 +330,8 @@ Grenade planning uses its live square-root range adjustment and 5.2-unit blast r
 ### Saw and Ricochet evaluation
 
 Saw planning evaluates its fixed-speed, terrain-cutting straight path without treating soil as an obstruction, but rejects shots where a teammate intercepts the line. Ricochet planning simulates the fixed 65% launch speed, one terrain reflection using the local surface normal, and 82% retained speed before scoring the first observed target hit. Both use uncertainty-weighted direct damage and edge-directed impulse scoring.
+
+
+### Mine, Blastwave, and Disintegration Ray
+
+Mine planning evaluates where the projectile places a persistent mine, predicts enemy movement from the last observed movement vector, and scores the 1.05-unit trigger area against the 2.25-unit blast while accounting for the owner arming distance and friendly exposure. Blastwave planning scores only its actual knockback potential and subtracts teammate edge risk; it does not invent damage. Disintegration Ray is treated as a setup action: it receives value only when its 40-degree, nine-unit cone can remove terrain blocking a tracked enemy's firing lane.
