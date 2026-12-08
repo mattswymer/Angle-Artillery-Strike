@@ -35,8 +35,8 @@
   <main class="app-shell">
     <section id="draft-screen" class="draft-screen" aria-label="Match setup">
       <div class="draft-panel">
-        <div class="draft-heading"><p class="eyebrow">ANGLE ARTILLERY STRIKE</p><h1>Build your teams</h1><p>Choose different team sizes from one to eight. No duplicates. CPU draft picks are enabled; CPU combat turns are still in development.</p></div>
-        <div class="draft-settings"><label for="game-mode">Game mode</label><select id="game-mode"><option value="cpu">Player vs CPU (draft only)</option><option value="local">Local 2-player</option></select><label for="blue-team-size">Blue</label><select id="blue-team-size"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><label for="red-team-size">Red</label><select id="red-team-size"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><span id="draft-progress">0/4 Blue · 0/4 Red</span></div>
+        <div class="draft-heading"><p class="eyebrow">ANGLE ARTILLERY STRIKE</p><h1>Build your teams</h1><p>Choose different team sizes from one to eight. No duplicates. CPU combat turns use tactical decisions at the selected difficulty. Special-ability planning is still in development.</p></div>
+        <div class="draft-settings"><label for="game-mode">Game mode</label><select id="game-mode"><option value="cpu">Player vs CPU</option><option value="local">Local 2-player</option></select><label for="ai-difficulty">CPU difficulty</label><select id="ai-difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select><label for="blue-team-size">Blue</label><select id="blue-team-size"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><label for="red-team-size">Red</label><select id="red-team-size"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><span id="draft-progress">0/4 Blue · 0/4 Red</span></div>
         <div id="draft-turn" class="draft-turn">Blue team · Pick 1 of 8</div>
         <div class="draft-teams">
           <section class="draft-team blue-team"><h2>Blue team</h2><ol id="blue-roster"><li class="empty-pick">No picks yet</li></ol></section>
@@ -94,7 +94,7 @@
       </div>
       <button id="jump" class="button button-secondary hold-button touch-control jump-button" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6M5 19h14"/></svg></button>
     </section>
-    <footer class="footnote">Prototype damage values are provisional. Landscape now uses a fixed full-screen play surface. Articulated character physics and pullback aiming are experimental. Space jumps; arrows move; WASD pans; mouse wheel or +/- zooms; right-click-and-drag pans (middle mouse also works). On touch screens, two-finger drag pans and pinch zooms. AI, wind, and full match flow remain in development.</footer>
+    <footer class="footnote">Prototype damage values are provisional. Landscape now uses a fixed full-screen play surface. Articulated character physics and pullback aiming are experimental. Space jumps; arrows move; WASD pans; mouse wheel or +/- zooms; right-click-and-drag pans (middle mouse also works). On touch screens, two-finger drag pans and pinch zooms. AI tactical behavior and special-ability planning remain in development.</footer>
   </main>
 </body>
 </html>
