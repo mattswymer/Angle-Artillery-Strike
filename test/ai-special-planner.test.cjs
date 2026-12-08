@@ -564,3 +564,77 @@ test("Bunker Buster models its three-unit terrain penetration before scoring the
   assert.ok(bunker.expectedDamage > 10);
   assert.ok(bunker.estimatedImpact);
 });
+
+
+test("Saw evaluates direct hits through terrain and respects teammate interception", () => {
+  const throughWall = AiSpecialPlanner.evaluateSpecials(makeExplosiveSnapshot({
+    enemyY: -1
+  }), {
+    characterId: "butcher", specialCooldown: 0, difficulty: "medium"
+  }).find(candidate => candidate.specialBehavior === "terrain-saw");
+  assert.ok(throughWall);
+  assert.ok(throughWall.expectedDamage > 30);
+
+  const teammateBlocks = AiSpecialPlanner.evaluateSpecials(makeExplosiveSnapshot({
+    enemyY: -1,
+    allies: [{ id: "red-2", team: 1, x: 8, y: -1, health: 100, maxHealth: 100 }]
+  }), {
+    characterId: "butcher", specialCooldown: 0, difficulty: "hard"
+  });
+  assert.equal(teammateBlocks.some(candidate => candidate.specialBehavior === "terrain-saw"), false);
+});
+
+test("Ricochet evaluates its fixed-speed direct shot against an observed target", () => {
+  const base = makeOpenHomingSnapshot();
+  const launch = AiTrajectory.findClearLaunchOrigin(
+    { x: base.actor.x, y: base.actor.y + 0.65 }, 0, base.terrain, 0.19, 1.8
+  );
+  const path = AiTrajectory.simulate({
+    origin: launch, angle: 0, power: 65, terrain: base.terrain,
+    worldWidth: 20, gravity: 10, timeStep: 1 / 50, maxTime: 6,
+    projectileRadius: 0.19
+  });
+  const point = path.points[20];
+  const snapshot = AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
+    terrain: base.terrain, hazards: base.hazards,
+    enemyTracks: [{
+      id: "blue-1", team: 0,
+      lastKnown: { x: point.x, y: point.y - 0.72 },
+      lastObservedTurn: 4, confidence: 1, uncertaintyRadius: 0
+    }],
+    settings: base.settings
+  });
+  const candidates = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "buzzsaw", specialCooldown: 0, difficulty: "medium"
+  });
+  const ricochet = candidates.find(candidate => candidate.specialBehavior === "ricochet");
+  assert.ok(ricochet);
+  assert.ok(ricochet.expectedDamage > 30);
+  assert.equal("power" in ricochet, false);
+});
+
+test("Ricochet simulation reflects once from a terrain wall", () => {
+  const base = makeOpenHomingSnapshot();
+  const mask = base.terrain.mask.slice();
+  const wallColumn = Math.floor(10 / base.terrain.cellSize);
+  for (let row = 0; row < base.terrain.rows; row++) {
+    for (let column = wallColumn; column < wallColumn + 2; column++) {
+      mask[row * base.terrain.columns + column] = 1;
+    }
+  }
+  const terrain = { ...base.terrain, mask };
+  const snapshot = AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
+    terrain, hazards: base.hazards, enemyTracks: base.enemyTracks,
+    settings: base.settings
+  });
+  const path = AiSpecialPlanner.simulateRicochet(
+    snapshot, { x: 4.08, y: 0.65 }, 0, 20
+  );
+  const maxX = Math.max(...path.points.map(point => point.x));
+  const bouncedBack = path.points.some((point, index) =>
+    index > 0 && point.x < maxX - 0.1
+  );
+  assert.ok(bouncedBack);
+});
