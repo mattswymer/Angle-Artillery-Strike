@@ -20,11 +20,11 @@ The AI must use the same movement, aiming, firing, cooldown, hazard, and turn-re
 - `src/sim/roster.js` defines character roles and archetypes.
 - `src/sim/team-turn-order.js` advances the living combatants through alternating team turns.
 - The draft has a simple CPU picker that balances archetypes. This is draft logic only.
-- The `gameMode === "cpu"` path automates the Red team's draft picks and now runs a first live combat controller for Red turns. It evaluates normal attacks and safe movement at the selected Easy, Medium, or Hard difficulty; special-ability planning remains deferred.
+- The `gameMode === "cpu"` path automates the Red team's draft picks and runs a live combat controller for Red turns. It evaluates normal attacks, safe movement, and the first defensive special abilities (Fortify and Shockwave) at the selected Easy, Medium, or Hard difficulty; the other character specials remain deferred.
 
 ### Missing capabilities
 
-The information model, shot predictor, attack evaluator, protection evaluator, movement evaluator, and first unified attack-versus-movement decision selector now exist as separate pure modules. The selector produces a difficulty-weighted action proposal and reproducible choice variation. The live information-model lifecycle, character turn controller, and action execution integration remain unimplemented.
+The information model, shot predictor, attack evaluator, knock-off and splash estimators, protection evaluator, movement evaluator, unified action selector, seeded aim error, and first two special evaluators now exist. The live CPU turn controller executes normal attacks, Fortify, Shockwave, or useful movement through the normal game action paths. Remaining gaps include evaluators for the other character specials, more extensive scenario coverage, decision traces, and seeded match tuning.
 
 ### Integration constraints
 
@@ -204,7 +204,7 @@ A destination in fire or beyond a mine's trigger area is invalid when a safer vi
 
 ### Special abilities
 
-Use the existing weapon behavior identifiers and cooldown state. Add explicit tactical evaluators for special effects rather than assuming every special is simply a stronger projectile.
+Use the existing weapon behavior identifiers and cooldown state. The first special evaluator supports Fortify (healing value based on missing health) and Shockwave (radial impulse and edge-directed knock-off estimates, with a friendly knock-off penalty). It uses the existing `fire("special")` path and does not alter either ability. Other character specials still need dedicated evaluators rather than being treated as stronger ordinary projectiles.
 
 ## Cross-cutting safety and risk
 
@@ -228,7 +228,7 @@ The AI should have a small turn state machine. The first live controller now imp
 6. Execute normal fire or a timed walk through the existing human action path.
 7. Let the existing projectile, damage, ragdoll, hazard, and turn-transition systems resolve the result.
 
-This is deliberately the first integration slice: CPU turns do not yet plan special abilities or expose detailed decision traces in the UI. Seeded difficulty-dependent aim error is now applied once when an attack is executed. A CPU character with no useful candidate safely ends its turn. Browser gameplay testing is still required.
+This is deliberately an incremental integration: CPU turns evaluate Fortify and Shockwave in addition to normal attacks and movement, but the other character specials are not yet modeled. Detailed decision traces are not exposed in the UI. Seeded difficulty-dependent aim error is applied once to normal attacks when executed. A CPU character with no useful candidate safely ends its turn. Browser gameplay testing is still required.
 
 Do not let AI actions bypass cooldowns, action limits, movement constraints, physics, or turn transitions. Keep a short visible thinking/aiming delay so the AI turn is readable, but do not stall the match for lengthy calculations.
 
@@ -255,7 +255,7 @@ Never log hidden enemy coordinates as if they were known to the AI.
 3. **Information model refinement and live integration.** Connect the model to the live match lifecycle and test stationary, moving, hidden, and newly observed targets.
 4. **Tactical evaluator.** Initial direct-shot candidate search is implemented: ballistic candidates are scored against last-known enemy tracks using uncertainty and confidence, and shots crossing a teammate first are rejected. A radial-impulse knock-off estimate, terrain-impact splash evaluator, and reusable protection-position evaluator are implemented; splash considers multiple enemies, friendly-fire cost, track uncertainty, and difficulty weighting. Protection estimates terrain cover, incoming exposure, hazard proximity, and side-edge danger. A first movement evaluator now samples destinations, validates the full route against terrain support, step/slope limits, allies, hazards, and edge clearance, and compares protection and firing-lane improvements against the cost of surrendering an attack. It is still a proposal generator, not a live movement controller. Remaining work: validate knock-off, splash, and protection estimates against controlled live scenarios, validate movement scoring in seeded terrain, add chain reactions, and weapon-specific special-effect reasoning.
 5. **Difficulty and imperfection.** Initial difficulty-weighted attack-versus-movement selection and reproducible bounded choice variation are implemented. Remaining: aim error, information refinement, and evaluation-error calibration.
-6. **AI turn integration.** First live slice implemented for Red CPU turns: refresh observed tracks, evaluate normal attacks and safe movement, select by difficulty, and execute through shared fire/walk/turn paths. Remaining: special-ability planning, detailed traces, and extensive seeded match testing. Initial seeded angle/power error is implemented across all three difficulty profiles.
+6. **AI turn integration.** First live slice implemented for Red CPU turns: refresh observed tracks, evaluate normal attacks, Fortify, Shockwave, and safe movement, select by difficulty, and execute through shared fire/walk/turn paths. Remaining: evaluators for the other character specials, detailed traces, and extensive seeded match testing. Initial seeded angle/power error is implemented across all three difficulty profiles.
 7. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
 
 ## Test plan
