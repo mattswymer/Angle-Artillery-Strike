@@ -633,8 +633,9 @@ test("Ricochet simulation reflects once from a terrain wall", () => {
     snapshot, { x: 4.08, y: 0.65 }, 0, 20
   );
   const maxX = Math.max(...path.points.map(point => point.x));
-  const bouncedBack = path.points.some((point, index) =>
-    index > 0 && point.x < maxX - 0.1
+  const maxIndex = path.points.findIndex(point => point.x === maxX);
+  const bouncedBack = path.points.slice(maxIndex + 1).some(point =>
+    point.x < maxX - 0.1
   );
   assert.ok(bouncedBack);
 });
