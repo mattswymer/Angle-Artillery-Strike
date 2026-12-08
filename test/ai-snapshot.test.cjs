@@ -240,7 +240,7 @@ test("live-state adapter rejects missing actor, ally, terrain, or hazard interfa
   }), /living combatant/);
   assert.throws(() => AiAdapter.createSnapshot({
     actor, allies: [], hazards, enemyTracks: [], settings: {}
-  }), /live terrain system/);
+  }), /terrain snapshot source is required/);
   assert.throws(() => AiAdapter.createSnapshot({
     actor, allies: null, terrain, hazards, enemyTracks: [], settings: {}
   }), /allies must be an array/);
