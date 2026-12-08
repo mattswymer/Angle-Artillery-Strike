@@ -802,16 +802,25 @@
             directDamage = 8 * probability;
           }
         }
-        const allyDirectHit = allies.some(ally => {
+        let directAlly = null;
+        for (const ally of allies) {
           const closest = AiTrajectory.closestApproach(path.points, { x: ally.x, y: ally.y + 0.65 });
-          return closest.time <= path.impact.time && closest.distance <= 0.5 &&
-            closest.time < directTime;
-        });
-        if (allyDirectHit) directFriendlyPenalty = 8 * MULTI_FRIENDLY_FIRE_WEIGHT;
+          if (closest.time <= path.impact.time && closest.distance <= 0.5 &&
+              closest.time < directTime && (!directAlly || closest.time < directAlly.time)) {
+            directAlly = { ally, closest, time: closest.time };
+          }
+        }
+        if (directAlly) {
+          directTarget = null;
+          directDamage = 0;
+          clusterPoint = { x: directAlly.closest.x, y: directAlly.closest.y };
+          directFriendlyPenalty = 8;
+        }
 
         const launchPoint = { x: clusterPoint.x, y: clusterPoint.y + 0.22 };
         const baseAngle = Math.atan2(direction.y, direction.x);
         const damageByEnemy = new Map();
+        if (directTarget && directDamage > 0) damageByEnemy.set(directTarget, directDamage);
         let expectedFriendlyDamage = directFriendlyPenalty;
         let knockoffScore = 0;
         const sampleCount = 3;
@@ -871,10 +880,10 @@
           }
         }
 
-        let expectedDamage = directDamage;
-        let affectedEnemies = directTarget ? 1 : 0;
+        let expectedDamage = 0;
+        let affectedEnemies = 0;
         for (const damage of damageByEnemy.values()) {
-          expectedDamage += damage;
+          expectedDamage += Math.min(100, damage);
           if (damage > 1) affectedEnemies++;
         }
         const score = expectedDamage + knockoffScore -
