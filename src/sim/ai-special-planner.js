@@ -1307,6 +1307,299 @@
     return best;
   }
 
+
+  function evaluateMine(snapshot, options, level) {
+    if (options.characterId !== "fuse") return null;
+    const actor = snapshot.actor;
+    const muzzle = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    if (!enemies.length) return null;
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const launch = AiTrajectory.findClearLaunchOrigin(
+        muzzle, angleDegrees, snapshot.terrain, 0.105, 1.8
+      );
+      if (!launch) continue;
+      for (const power of [35, 50, 65, 80, 95, 100]) {
+        const path = AiTrajectory.simulate({
+          origin: launch, angle: angleDegrees, power, terrain: snapshot.terrain,
+          worldWidth, gravity: 10, timeStep: 1 / 50, maxTime: 6,
+          projectileRadius: 0.105
+        });
+        if (path.impact.type === "timeout") continue;
+        let minePoint = { x: path.impact.x, y: path.impact.y };
+        let directTime = Infinity;
+        for (const enemy of enemies) {
+          const closest = AiTrajectory.closestApproach(path.points, {
+            x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.72
+          });
+          if (closest.time <= path.impact.time && closest.distance <= 0.46 &&
+              closest.time < directTime) {
+            directTime = closest.time;
+            minePoint = { x: closest.x, y: closest.y };
+          }
+        }
+        for (const ally of allies) {
+          const closest = AiTrajectory.closestApproach(path.points, { x: ally.x, y: ally.y + 0.65 });
+          if (closest.time <= path.impact.time && closest.distance <= 0.5 &&
+              closest.time < directTime) {
+            directTime = closest.time;
+            minePoint = { x: closest.x, y: closest.y };
+          }
+        }
+        // The owner must be far enough away for the mine to arm on the next turn.
+        if (Math.hypot(minePoint.x - actor.x, minePoint.y - actor.y) <= 1.5) continue;
+
+        let bestTarget = null;
+        let expectedDamage = 0;
+        let knockoffScore = 0;
+        for (const enemy of enemies) {
+          const movement = enemy.movement || { x: 0, y: 0 };
+          let moveX = Number.isFinite(movement.x) ? movement.x : 0;
+          let moveY = Number.isFinite(movement.y) ? movement.y : 0;
+          const movementLength = Math.hypot(moveX, moveY);
+          if (movementLength > 1.5) {
+            moveX *= 1.5 / movementLength;
+            moveY *= 1.5 / movementLength;
+          }
+          const predicted = {
+            x: enemy.lastKnown.x + moveX,
+            y: enemy.lastKnown.y + moveY
+          };
+          const triggerDistance = pointSegmentDistance(
+            minePoint, enemy.lastKnown, predicted
+          );
+          const uncertainty = Number.isFinite(enemy.uncertaintyRadius)
+            ? Math.max(0, enemy.uncertaintyRadius) : 1.5;
+          const triggerProbability = AiTrajectory.hitProbability(
+            triggerDistance, uncertainty, 1.05
+          ) * trackConfidence(enemy);
+          if (triggerProbability <= 0.02) continue;
+          const blastDamage = triggerDistance >= 2.25 ? 0 : Math.min(25,
+            1 + Math.round(28 * (1 - triggerDistance / 2.25)));
+          const targetDamage = blastDamage * triggerProbability;
+          if (targetDamage > expectedDamage) {
+            expectedDamage = targetDamage;
+            bestTarget = enemy;
+            const falloff = Math.max(0, 1 - triggerDistance / 2.25);
+            const dx = enemy.lastKnown.x - minePoint.x;
+            const dy = enemy.lastKnown.y - minePoint.y;
+            const distance = Math.max(0.1, Math.hypot(dx, dy));
+            const impulse = {
+              x: dx / distance * 11 * falloff,
+              y: dy / distance * 11 * falloff + 0.5
+            };
+            const edge = AiKnockback.scoreEdgeKnockoff({
+              targetX: enemy.lastKnown.x, worldWidth, impulse
+            });
+            knockoffScore = triggerProbability *
+              edge.opportunity * MULTI_KNOCKOFF_WEIGHTS[level];
+          }
+        }
+        if (!bestTarget || expectedDamage <= 0) continue;
+
+        let expectedFriendlyDamage = 0;
+        for (const ally of allies) {
+          const distance = Math.hypot(ally.x - minePoint.x, ally.y - minePoint.y);
+          if (distance > 1.05) continue;
+          const triggerProbability = AiTrajectory.hitProbability(distance, 0, 1.05);
+          const blastDamage = distance >= 2.25 ? 0 : Math.min(25,
+            1 + Math.round(28 * (1 - distance / 2.25)));
+          expectedFriendlyDamage = Math.max(
+            expectedFriendlyDamage, blastDamage * triggerProbability
+          );
+        }
+        const score = expectedDamage + knockoffScore -
+          expectedFriendlyDamage * MULTI_FRIENDLY_FIRE_WEIGHT;
+        if (score > (best?.score ?? 0)) {
+          best = Object.freeze({
+            type: "attack", attackType: "special", specialBehavior: "mine",
+            targetId: bestTarget.id || null, angleDegrees, power, score,
+            expectedDamage, expectedFriendlyDamage, knockoffScore,
+            indirectScore: 0, expectedHealing: 0, affectedEnemies: 1,
+            estimatedImpact: Object.freeze({ x: minePoint.x, y: minePoint.y }),
+            reason: "Mine placement intersects an observed enemy's likely movement path"
+          });
+        }
+      }
+    }
+    return best;
+  }
+
+  function evaluateBlastwave(snapshot, options, level) {
+    if (options.characterId !== "ricochet") return null;
+    const actor = snapshot.actor;
+    const muzzle = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    if (!enemies.length) return null;
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    const blastRadius = 4.2;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const launch = AiTrajectory.findClearLaunchOrigin(
+        muzzle, angleDegrees, snapshot.terrain, 0.105, 1.8
+      );
+      if (!launch) continue;
+      for (const power of [35, 50, 65, 80, 95, 100]) {
+        const path = AiTrajectory.simulate({
+          origin: launch, angle: angleDegrees, power, terrain: snapshot.terrain,
+          worldWidth, gravity: 10, timeStep: 1 / 50, maxTime: 6,
+          projectileRadius: 0.105
+        });
+        let blastPoint = { x: path.impact.x, y: path.impact.y };
+        let directTime = Infinity;
+        let directTarget = null;
+        for (const enemy of enemies) {
+          const closest = AiTrajectory.closestApproach(path.points, {
+            x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.72
+          });
+          if (closest.time <= path.impact.time && closest.distance <= 0.46 &&
+              closest.time < directTime) {
+            directTime = closest.time;
+            directTarget = enemy;
+            blastPoint = { x: closest.x, y: closest.y };
+          }
+        }
+        let directAlly = null;
+        for (const ally of allies) {
+          const closest = AiTrajectory.closestApproach(path.points, { x: ally.x, y: ally.y + 0.65 });
+          if (closest.time <= path.impact.time && closest.distance <= 0.5 &&
+              closest.time < directTime && (!directAlly || closest.time < directAlly.time)) {
+            directAlly = { closest, time: closest.time };
+          }
+        }
+        if (directAlly) {
+          directTarget = null;
+          blastPoint = { x: directAlly.closest.x, y: directAlly.closest.y };
+        }
+        if (path.impact.type === "timeout" && !directTarget && !directAlly) continue;
+
+        const shotAngle = angleDegrees * Math.PI / 180;
+        let knockoffScore = 0;
+        let friendlyKnockoffPenalty = 0;
+        for (const enemy of enemies) {
+          const dx = enemy.lastKnown.x - blastPoint.x;
+          const dy = enemy.lastKnown.y - blastPoint.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance > blastRadius + Math.max(0, enemy.uncertaintyRadius || 0)) continue;
+          const probability = AiTrajectory.hitProbability(
+            distance,
+            Number.isFinite(enemy.uncertaintyRadius) ? enemy.uncertaintyRadius : 1.5,
+            blastRadius
+          ) * trackConfidence(enemy);
+          if (probability <= 0.02) continue;
+          const falloff = Math.max(0, 1 - distance / blastRadius);
+          const direction = distance < 0.2
+            ? { x: -Math.cos(shotAngle), y: -Math.sin(shotAngle) }
+            : { x: dx / distance, y: dy / distance };
+          const impulse = {
+            x: direction.x * 15 * falloff,
+            y: direction.y * 15 * falloff + 0.5
+          };
+          const edge = AiKnockback.scoreEdgeKnockoff({
+            targetX: enemy.lastKnown.x, worldWidth, impulse
+          });
+          knockoffScore += probability * edge.opportunity *
+            MULTI_KNOCKOFF_WEIGHTS[level];
+        }
+        for (const ally of allies) {
+          const dx = ally.x - blastPoint.x;
+          const dy = ally.y - blastPoint.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance > blastRadius) continue;
+          const falloff = Math.max(0, 1 - distance / blastRadius);
+          const direction = distance < 0.2
+            ? { x: -Math.cos(shotAngle), y: -Math.sin(shotAngle) }
+            : { x: dx / Math.max(0.1, distance), y: dy / Math.max(0.1, distance) };
+          const impulse = {
+            x: direction.x * 15 * falloff,
+            y: direction.y * 15 * falloff + 0.5
+          };
+          const edge = AiKnockback.scoreEdgeKnockoff({
+            targetX: ally.x, worldWidth, impulse
+          });
+          friendlyKnockoffPenalty += edge.opportunity *
+            MULTI_KNOCKOFF_WEIGHTS[level];
+        }
+        const score = knockoffScore - friendlyKnockoffPenalty * MULTI_FRIENDLY_FIRE_WEIGHT;
+        if (score > (best?.score ?? 0) && score > 0) {
+          best = Object.freeze({
+            type: "attack", attackType: "special", specialBehavior: "blastwave",
+            targetId: directTarget?.id || null, angleDegrees, power, score,
+            expectedDamage: 0, expectedFriendlyDamage: 0,
+            knockoffScore, friendlyKnockoffPenalty,
+            indirectScore: 0, expectedHealing: 0,
+            affectedEnemies: enemies.filter(enemy =>
+              Math.hypot(enemy.lastKnown.x - blastPoint.x, enemy.lastKnown.y - blastPoint.y) <= blastRadius
+            ).length,
+            estimatedImpact: Object.freeze({ x: blastPoint.x, y: blastPoint.y }),
+            reason: "Blastwave can drive an observed target toward a lethal boundary"
+          });
+        }
+      }
+    }
+    return best;
+  }
+
+  function evaluateDisintegrationRay(snapshot, options, level) {
+    if (options.characterId !== "eraser") return null;
+    const actor = snapshot.actor;
+    const origin = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    if (!enemies.length) return null;
+    const range = 9;
+    const halfCone = 20 * Math.PI / 180;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 2) {
+      const radians = angleDegrees * Math.PI / 180;
+      const direction = { x: Math.cos(radians), y: Math.sin(radians) };
+      let terrainClearedValue = 0;
+      let affectedEnemies = 0;
+      const targetIds = [];
+      for (const enemy of enemies) {
+        const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.65 };
+        const dx = target.x - origin.x, dy = target.y - origin.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance <= 0.05 || distance > range) continue;
+        const dot = (dx * direction.x + dy * direction.y) / distance;
+        if (dot < Math.cos(halfCone)) continue;
+        if (!terrainBlocks(snapshot, origin, target)) continue;
+        const uncertainty = Number.isFinite(enemy.uncertaintyRadius)
+          ? enemy.uncertaintyRadius : 2;
+        const confidence = trackConfidence(enemy);
+        const value = 18 * confidence *
+          Math.max(0.2, 1 - uncertainty / (range * 1.5)) *
+          Math.max(0.35, 1 - distance / (range * 1.5));
+        terrainClearedValue += value;
+        affectedEnemies++;
+        targetIds.push(enemy.id);
+      }
+      if (affectedEnemies && terrainClearedValue > (best?.score ?? 0)) {
+        best = Object.freeze({
+          type: "attack", attackType: "special",
+          specialBehavior: "disintegration-ray", targetId: targetIds[0] || null,
+          angleDegrees, score: terrainClearedValue,
+          expectedDamage: 0, expectedFriendlyDamage: 0,
+          knockoffScore: 0, indirectScore: 0, expectedHealing: 0,
+          terrainClearedValue, affectedEnemies,
+          reason: "Disintegration Ray opens a firing lane through obstructing terrain"
+        });
+      }
+    }
+    return best;
+  }
+
   function evaluateSpecials(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain ||
         !Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
@@ -1329,7 +1622,10 @@
       evaluateGrenade(snapshot, { ...options, characterId }, level),
       evaluateBunkerBuster(snapshot, { ...options, characterId }, level),
       evaluateTerrainSaw(snapshot, { ...options, characterId }, level),
-      evaluateRicochet(snapshot, { ...options, characterId }, level)
+      evaluateRicochet(snapshot, { ...options, characterId }, level),
+      evaluateMine(snapshot, { ...options, characterId }, level),
+      evaluateBlastwave(snapshot, { ...options, characterId }, level),
+      evaluateDisintegrationRay(snapshot, { ...options, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -1343,6 +1639,7 @@
     simulateHomingPath, evaluateHoming, simulateClusterBomblet, evaluateCluster,
     terrainSolidAt, firstTerrainPoint, simulateBunkerBuster,
     evaluateGrenade, evaluateBunkerBuster, evaluateTerrainSaw,
-    simulateRicochet, evaluateRicochet
+    simulateRicochet, evaluateRicochet, evaluateMine,
+    evaluateBlastwave, evaluateDisintegrationRay
   };
 });
