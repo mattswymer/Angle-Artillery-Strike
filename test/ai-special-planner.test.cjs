@@ -208,9 +208,9 @@ test("Flamethrower is not proposed for an unobserved or low-value target", () =>
 
 test("Viper evaluates a clear straight-line Sniper shot against an observed target", () => {
   const snapshot = makeSnapshot({
-    actorX: 4,
+    actorX: 4, actorY: -1,
     enemies: [{
-      id: "blue-1", lastKnown: { x: 18, y: 0.025 },
+      id: "blue-1", lastKnown: { x: 18, y: -1 },
       confidence: 0.95, uncertaintyRadius: 0.15
     }]
   });
@@ -228,13 +228,13 @@ test("Sniper does not fire through solid terrain", () => {
   const base = makeSnapshot({
     actorX: 4,
     enemies: [{
-      id: "blue-1", lastKnown: { x: 18, y: 0.025 },
+      id: "blue-1", lastKnown: { x: 18, y: -1 },
       confidence: 1, uncertaintyRadius: 0
     }]
   });
   const blockedMask = base.terrain.mask.slice();
   const column = Math.floor(10 / base.terrain.cellSize);
-  const row = Math.floor((0.675 - base.terrain.originY) / base.terrain.cellSize);
+  const row = Math.floor((-0.35 - base.terrain.originY) / base.terrain.cellSize);
   blockedMask[row * base.terrain.columns + column] = 1;
   const blocked = AiSnapshot.create({
     turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
@@ -264,10 +264,10 @@ test("Sniper avoids a clear shot that crosses a teammate", () => {
     id: "blue-1", lastKnown: { x: 18, y: 0.025 },
     confidence: 1, uncertaintyRadius: 0
   }];
-  const clear = makeSnapshot({ actorX: 4, enemies });
+  const clear = makeSnapshot({ actorX: 4, actorY: -1, enemies });
   const blockedByAlly = makeSnapshot({
-    actorX: 4, enemies,
-    allies: [{ id: "red-2", team: 1, x: 10, y: 0.025, health: 100, maxHealth: 100 }]
+    actorX: 4, actorY: -1, enemies,
+    allies: [{ id: "red-2", team: 1, x: 10, y: -1, health: 100, maxHealth: 100 }]
   });
   const clearCandidate = AiSpecialPlanner.evaluateSpecials(clear, {
     characterId: "viper", specialCooldown: 0, difficulty: "hard"
