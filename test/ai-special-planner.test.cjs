@@ -773,7 +773,7 @@ test("projectile special evaluators use the actor's angle-specific muzzle pose",
     characterId: "mortar", specialCooldown: 0, difficulty: "medium"
   }).find(candidate => candidate.specialBehavior === "machine-gun");
   const muzzleOrigins = Array.from({ length: 360 }, (_, angleDegrees) => ({
-    angleDegrees, x: 4, y: 0.15
+    angleDegrees, x: 4, y: -0.85
   }));
   const posed = AiSpecialPlanner.evaluateSpecials(snapshot, {
     characterId: "mortar", specialCooldown: 0, difficulty: "medium",
@@ -782,5 +782,5 @@ test("projectile special evaluators use the actor's angle-specific muzzle pose",
   assert.ok(baseline);
   assert.ok(posed);
   assert.equal(baseline.angleDegrees, 0);
-  assert.equal(posed.angleDegrees, 358);
+  assert.equal(posed.angleDegrees, 2);
 });
