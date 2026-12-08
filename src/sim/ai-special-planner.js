@@ -588,7 +588,7 @@
     let x = launch.x + initialVx * apexTime;
     let y = launch.y + initialVy * apexTime - 0.5 * gravity * apexTime * apexTime;
     let vx = initialVx;
-    let vy = 0;
+    let vy = apexTime > 0 ? 0 : initialVy;
     const points = [{ x, y, time: apexTime }];
     const maxTurn = HOMING_TURN_RATE_DEGREES * Math.PI / 180 * HOMING_TIME_STEP;
 
