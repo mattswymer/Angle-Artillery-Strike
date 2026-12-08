@@ -494,7 +494,7 @@ test("Cluster estimates account for friendly characters inside bomblet blast are
     characterId: "quarry", specialCooldown: 0, difficulty: "hard"
   })[0];
   const risky = AiSpecialPlanner.evaluateSpecials(makeClusterSnapshot({
-    allies: [{ id: "red-2", team: 1, x: 9.5, y: -2.5, health: 100, maxHealth: 100 }]
+    allies: [{ id: "red-2", team: 1, x: 9.5, y: -1.8, health: 100, maxHealth: 100 }]
   }), {
     characterId: "quarry", specialCooldown: 0, difficulty: "hard"
   })[0];
