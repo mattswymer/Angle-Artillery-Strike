@@ -5,7 +5,12 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  function flipCoin(random = Math.random) {\n    if (typeof random !== "function") throw new TypeError("Coin flip requires a random function");\n    return random() < 0.5 ? 0 : 1;\n  }\n\n  function create(teams, firstTeam = 0) {
+  function flipCoin(random = Math.random) {
+    if (typeof random !== "function") throw new TypeError("Coin flip requires a random function");
+    return random() < 0.5 ? 0 : 1;
+  }
+
+  function create(teams, firstTeam = 0) {
     if (!Array.isArray(teams) || teams.length !== 2 ||
         teams.some(team => !Array.isArray(team))) {
       throw new TypeError("TeamTurnOrder requires exactly two team rosters");
