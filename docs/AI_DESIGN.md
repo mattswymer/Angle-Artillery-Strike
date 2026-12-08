@@ -294,3 +294,14 @@ After unit/scenario tests, run seeded matches at each difficulty and review deci
 - Do not add arbitrary randomness to compensate for weak evaluation.
 - Do not expose live enemy positions to the tactical planner.
 - Do not let AI use actions or information unavailable to a human under the same rules.
+
+
+### Multi-projectile special evaluation
+
+The special planner evaluates the three multi-projectile attacks without changing their live weapon behavior:
+
+- **Machine Gun:** searches straight firing lanes over the weapon's 24-unit range, estimates the five-round damage against the nearest observed target, and rejects a lane when a teammate crosses it.
+- **Scatter Shot:** simulates all five ballistic rounds with their actual angular and power offsets, checks terrain impact and teammate interception, and compares center-power choices.
+- **Shotgun:** evaluates the 25 straight pellets across the 40-degree cone and five-unit range, caps expected damage per target at the live 50-damage limit, and penalizes teammate exposure.
+
+All three use last-known enemy tracks, confidence, and uncertainty. Their estimates do not read live enemy positions or modify weapon balance.
