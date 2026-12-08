@@ -65,7 +65,7 @@
 
   function applyAimError(action, options = {}) {
     if (!action || action.type !== "attack" ||
-        !Number.isFinite(action.angleDegrees) || !Number.isFinite(action.power)) return action;
+        !Number.isFinite(action.angleDegrees)) return action;
     const profile = difficultyProfile(options.difficulty);
     const rng = randomFromSeed(String(options.seed == null ? 0 : options.seed) + ":aim");
     const angleRange = Number.isFinite(options.angleRange)
@@ -73,11 +73,12 @@
     const powerRange = Number.isFinite(options.powerRange)
       ? Math.max(0, options.powerRange) : profile.aimPowerError;
     const angleError = (rng() * 2 - 1) * angleRange;
-    const powerError = (rng() * 2 - 1) * powerRange;
+    const hasPower = Number.isFinite(action.power);
+    const powerError = hasPower ? (rng() * 2 - 1) * powerRange : 0;
     return Object.freeze({
       ...action,
       angleDegrees: ((action.angleDegrees + angleError) % 360 + 360) % 360,
-      power: Math.max(10, Math.min(100, action.power + powerError)),
+      ...(hasPower ? { power: Math.max(10, Math.min(100, action.power + powerError)) } : {}),
       aimError: Object.freeze({ angleDegrees: angleError, power: powerError })
     });
   }
