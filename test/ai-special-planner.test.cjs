@@ -623,7 +623,11 @@ test("Ricochet simulation reflects once from a terrain wall", () => {
       mask[row * base.terrain.columns + column] = 1;
     }
   }
-  const terrain = { ...base.terrain, mask };
+  const surfaceHeights = base.terrain.surfaceHeights.slice();
+  for (let column = wallColumn; column < wallColumn + 2; column++) {
+    surfaceHeights[column] = -10;
+  }
+  const terrain = { ...base.terrain, mask, surfaceHeights };
   const snapshot = AiSnapshot.create({
     turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
     terrain, hazards: base.hazards, enemyTracks: base.enemyTracks,
