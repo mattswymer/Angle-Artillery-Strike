@@ -279,7 +279,7 @@
         reason: "Sniper has a clear line to an observed target"
       });
     }
-    return best ? Object.freeze([best]) : null;
+    return best;
   }
 
   function evaluateSpecials(snapshot, options = {}) {
