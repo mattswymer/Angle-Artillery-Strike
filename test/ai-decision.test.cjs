@@ -161,3 +161,29 @@ test("aim error leaves movement proposals unchanged", () => {
   const movementAction = { type: "move", direction: 1, distance: 1.25 };
   assert.equal(AiDecision.applyAimError(movementAction, { difficulty: "easy", seed: 1 }), movementAction);
 });
+
+
+test("angle-only special attacks receive reproducible aim error without adding a power value", () => {
+  const candidate = {
+    type: "attack", attackType: "special", specialBehavior: "sniper",
+    angleDegrees: 90, score: 20
+  };
+  const first = AiDecision.applyAimError(candidate, {
+    difficulty: "easy", seed: "special-aim-4"
+  });
+  const second = AiDecision.applyAimError(candidate, {
+    difficulty: "easy", seed: "special-aim-4"
+  });
+  assert.deepEqual(first, second);
+  assert.notEqual(first.angleDegrees, candidate.angleDegrees);
+  assert.ok(Math.abs(first.aimError.angleDegrees) <= 4.5);
+  assert.equal(first.aimError.power, 0);
+  assert.equal("power" in first, false);
+});
+
+test("non-aimed special actions remain unchanged by aim error", () => {
+  const fortify = { type: "attack", attackType: "special", specialBehavior: "fortify" };
+  assert.equal(AiDecision.applyAimError(fortify, {
+    difficulty: "easy", seed: "special-aim-5"
+  }), fortify);
+});
