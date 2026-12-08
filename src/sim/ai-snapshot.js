@@ -132,9 +132,7 @@
       turnNumber: Number.isInteger(input.turnNumber) ? input.turnNumber : 0,
       actor: copyCombatant(input.actor, "actor"),
       allies: input.allies.map((ally, index) => copyCombatant(ally, "allies[" + index + "]")),
-      terrain: input.terrain && input.terrain.mask
-        ? snapshotTerrain(input.terrain)
-        : input.terrain,
+      terrain: snapshotTerrain(input.terrain),
       hazards: copyHazards(input.hazards),
       enemyTracks: input.enemyTracks.map(copyEnemyTrack),
       settings: copySettings(input.settings)
