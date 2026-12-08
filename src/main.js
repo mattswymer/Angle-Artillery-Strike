@@ -40,6 +40,7 @@
   const AiAttackPlanner = window.AiAttackPlanner;
   const AiMovement = window.AiMovement;
   const AiDecision = window.AiDecision;
+  const AiSpecialPlanner = window.AiSpecialPlanner;
   const WORLD_WIDTH = 84;
   const WORLD_HEIGHT = 13.5;
   const TERRAIN_DEPTH = 7.5;
@@ -641,7 +642,7 @@
         const muzzle = character.muzzlePosition(angleDegrees * Math.PI / 180);
         muzzleOrigins.push({ angleDegrees, x: muzzle.x, y: muzzle.y });
       }
-      const attacks = AiAttackPlanner.evaluateAttacks(snapshot, {
+      const normalAttacks = AiAttackPlanner.evaluateAttacks(snapshot, {
         muzzleOrigins,
         gravity: GRAVITY,
         timeStep: FIXED_STEP,
@@ -649,6 +650,12 @@
         powers: [35, 50, 65, 80, 95, 100],
         maxCandidates: 8
       });
+      const specialAttacks = AiSpecialPlanner.evaluateSpecials(snapshot, {
+        characterId: character.characterId,
+        specialCooldown: character.weaponState?.specialCooldown || 0,
+        difficulty: aiDifficulty
+      });
+      const attacks = [...normalAttacks, ...specialAttacks];
       const movement = character.mode === "active" && character.stableTime >= 0.08
         ? AiMovement.evaluateMovement(snapshot)
         : { action: null, currentProtection: null, candidates: [] };
@@ -665,17 +672,24 @@
       }
 
       if (decision.action.type === "attack") {
-        const executionAction = AiDecision.applyAimError(decision.action, {
-          difficulty: aiDifficulty,
-          seed: decisionSeed
-        });
-        angleInput.value = String(Math.round(executionAction.angleDegrees));
-        powerInput.value = String(Math.round(executionAction.power));
+        const attackType = decision.action.attackType === "special" ? "special" : "normal";
+        const executionAction = attackType === "special"
+          ? decision.action
+          : AiDecision.applyAimError(decision.action, {
+              difficulty: aiDifficulty,
+              seed: decisionSeed
+            });
+        if (Number.isFinite(executionAction.angleDegrees)) {
+          angleInput.value = String(Math.round(executionAction.angleDegrees));
+        }
+        if (Number.isFinite(executionAction.power)) {
+          powerInput.value = String(Math.round(executionAction.power));
+        }
         setAimLabels();
         saveActiveAim();
         statusEl.textContent = "CPU attack — " + decision.reason;
         aiExecutingAction = true;
-        fire("normal");
+        fire(attackType);
         aiExecutingAction = false;
         if (!projectile && !pendingTurnChange && activeAction !== "attack") changeTurn();
         return;
