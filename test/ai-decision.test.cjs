@@ -133,3 +133,31 @@ test("decision evaluation does not mutate its input snapshot", () => {
 test("difficulty lookup safely falls back to Medium for unknown values", () => {
   assert.equal(AiDecision.difficultyProfile("unknown"), AiDecision.PROFILES.medium);
 });
+
+test("aim error is reproducible, bounded, and smaller at higher difficulty", () => {
+  const candidate = { type: "attack", angleDegrees: 358, power: 98, score: 20 };
+  const easy = AiDecision.applyAimError(candidate, { difficulty: "easy", seed: "match-7-turn-12" });
+  const easyAgain = AiDecision.applyAimError(candidate, { difficulty: "easy", seed: "match-7-turn-12" });
+  const medium = AiDecision.applyAimError(candidate, { difficulty: "medium", seed: "match-7-turn-12" });
+  const hard = AiDecision.applyAimError(candidate, { difficulty: "hard", seed: "match-7-turn-12" });
+
+  assert.deepEqual(easy, easyAgain);
+  assert.ok(Math.abs(easy.aimError.angleDegrees) <= 4.5);
+  assert.ok(Math.abs(easy.aimError.power) <= 9);
+  assert.ok(Math.abs(medium.aimError.angleDegrees) <= 2.2);
+  assert.ok(Math.abs(medium.aimError.power) <= 4.5);
+  assert.ok(Math.abs(hard.aimError.angleDegrees) <= 0.9);
+  assert.ok(Math.abs(hard.aimError.power) <= 2);
+  assert.ok(easy.angleDegrees >= 0 && easy.angleDegrees < 360);
+  assert.ok(easy.power >= 10 && easy.power <= 100);
+  assert.ok(AiDecision.PROFILES.easy.aimAngleErrorDegrees >
+    AiDecision.PROFILES.medium.aimAngleErrorDegrees);
+  assert.ok(AiDecision.PROFILES.medium.aimAngleErrorDegrees >
+    AiDecision.PROFILES.hard.aimAngleErrorDegrees);
+  assert.notEqual(easy.angleDegrees, candidate.angleDegrees);
+});
+
+test("aim error leaves movement proposals unchanged", () => {
+  const movementAction = { type: "move", direction: 1, distance: 1.25 };
+  assert.equal(AiDecision.applyAimError(movementAction, { difficulty: "easy", seed: 1 }), movementAction);
+});
