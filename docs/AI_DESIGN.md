@@ -320,3 +320,8 @@ Cluster planning predicts the initial impact, then samples the five bomblets' fa
 ### Special-attack aim imperfection
 
 CPU attacks with a selected aim angle now receive the same deterministic, difficulty-scaled aim error as normal shots. This includes angle-only specials such as Sniper, Machine Gun, Shotgun, and Flamethrower; power is perturbed only when the selected action actually has a power value. Non-aimed actions such as Fortify and Shockwave remain unchanged.
+
+
+### Grenade and Bunker Buster evaluation
+
+Grenade planning uses its live square-root range adjustment and 5.2-unit blast radius. Bunker Buster uses a separate penetration-aware trajectory that clears a 3.38-unit tunnel after its first terrain contact, matching the live three-unit penetration plus exit offset, then predicts the next impact. Both score direct and splash damage, friendly exposure, and edge-directed blast impulse using the shared blast estimator.
