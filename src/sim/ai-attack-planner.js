@@ -1,10 +1,11 @@
 (function (root, factory) {
   const api = factory(
-    typeof module === "object" && module.exports ? require("./ai-trajectory.js") : root.AiTrajectory
+    typeof module === "object" && module.exports ? require("./ai-trajectory.js") : root.AiTrajectory,
+    typeof module === "object" && module.exports ? require("./ai-knockback.js") : root.AiKnockback
   );
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.AiAttackPlanner = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (AiTrajectory) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (AiTrajectory, AiKnockback) {
   "use strict";
 
   const DEFAULT_POWERS = Object.freeze([35, 50, 65, 80, 95, 100]);
@@ -129,15 +130,18 @@
           if (friendlyBlock) continue;
 
           const expectedDamage = directDamage * probability;
-          const horizontalDirection = Math.cos(angle * Math.PI / 180);
-          const edgeDistance = horizontalDirection < -0.05
-            ? enemy.lastKnown.x
-            : horizontalDirection > 0.05
-              ? worldWidth - enemy.lastKnown.x
-              : Infinity;
-          const edgeFactor = Math.max(0, Math.min(1,
-            (KNOCKOFF_EDGE_RANGE - edgeDistance) / KNOCKOFF_EDGE_RANGE));
-          const knockoffProbability = probability * edgeFactor * KNOCKOFF_CONFIDENCE;
+          const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
+            target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
+            impact: { x: closest.x, y: closest.y }
+          });
+          const edgeOpportunity = AiKnockback.scoreEdgeKnockoff({
+            targetX: enemy.lastKnown.x,
+            worldWidth,
+            impulse: estimatedImpulse,
+            edgeRange: KNOCKOFF_EDGE_RANGE
+          });
+          const knockoffProbability = probability *
+            edgeOpportunity.opportunity * KNOCKOFF_CONFIDENCE;
           const difficulty = String(snapshot.settings?.difficulty || "medium").toLowerCase();
           const knockoffWeight = KNOCKOFF_WEIGHTS[difficulty] ?? KNOCKOFF_WEIGHTS.medium;
           const knockoffScore = knockoffProbability * knockoffWeight;
@@ -152,6 +156,9 @@
             hitProbability: probability,
             knockoffProbability,
             knockoffScore,
+            estimatedImpulse,
+            knockoffDirection: edgeOpportunity.direction,
+            knockoffEdgeDistance: edgeOpportunity.edgeDistance,
             closestApproach: closest.distance,
             estimatedImpact: Object.freeze({
               type: path.impact.type,
