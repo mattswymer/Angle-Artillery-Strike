@@ -127,3 +127,80 @@ test("unknown characters do not receive an invented special ability", () => {
     characterId: "unknown", specialCooldown: 0
   }), []);
 });
+
+
+test("Torch evaluates Flamethrower angles using observed enemy tracks and the real cone range", () => {
+  const snapshot = makeSnapshot({
+    actorX: 10,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 13, y: 0.025 },
+      confidence: 0.95, uncertaintyRadius: 0.15
+    }]
+  });
+  const [candidate] = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "torch", specialCooldown: 0, difficulty: "medium"
+  });
+  assert.equal(candidate.specialBehavior, "flamethrower");
+  assert.equal(candidate.angleDegrees, 0);
+  assert.ok(candidate.expectedDamage > 40);
+  assert.equal(candidate.affectedEnemies, 1);
+});
+
+test("Flamethrower avoids proposing a shot through solid terrain", () => {
+  const base = makeSnapshot({
+    actorX: 10,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 13, y: 0.025 },
+      confidence: 1, uncertaintyRadius: 0
+    }]
+  });
+  const blockedMask = base.terrain.mask.slice();
+  const column = Math.floor(11.5 / base.terrain.cellSize);
+  const row = Math.floor((0.65 - base.terrain.originY) / base.terrain.cellSize);
+  blockedMask[row * base.terrain.columns + column] = 1;
+  const blocked = AiSnapshot.create({
+    turnNumber: base.turnNumber,
+    actor: base.actor,
+    allies: base.allies,
+    terrain: { ...base.terrain, mask: blockedMask },
+    hazards: base.hazards,
+    enemyTracks: base.enemyTracks,
+    settings: base.settings
+  });
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(blocked, {
+    characterId: "torch", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
+
+test("Flamethrower score penalizes teammates inside the cone", () => {
+  const enemies = [{
+    id: "blue-1", lastKnown: { x: 13, y: 0.025 },
+    confidence: 1, uncertaintyRadius: 0
+  }];
+  const clear = makeSnapshot({ actorX: 10, enemies });
+  const risky = makeSnapshot({
+    actorX: 10, enemies,
+    allies: [{ id: "red-2", team: 1, x: 12, y: 0.025, health: 100, maxHealth: 100 }]
+  });
+  const clearShot = AiSpecialPlanner.evaluateSpecials(clear, {
+    characterId: "torch", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  const riskyShot = AiSpecialPlanner.evaluateSpecials(risky, {
+    characterId: "torch", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  assert.ok(riskyShot.score < clearShot.score);
+  assert.ok(riskyShot.expectedFriendlyDamage > 0);
+});
+
+test("Flamethrower is not proposed for an unobserved or low-value target", () => {
+  const snapshot = makeSnapshot({
+    actorX: 10,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 16, y: 0.025 },
+      confidence: 0.05, uncertaintyRadius: 8
+    }]
+  });
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "torch", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
