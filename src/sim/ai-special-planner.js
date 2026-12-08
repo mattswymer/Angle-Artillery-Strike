@@ -236,7 +236,6 @@
   function evaluateSniper(snapshot, options, level) {
     if (options.characterId !== "viper") return null;
     const actor = snapshot.actor;
-    const origin = { x: actor.x, y: actor.y + 0.65 };
     const maxRange = Math.max(snapshot.settings?.worldWidth || snapshot.terrain.width, snapshot.terrain.width);
     const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     let best = null;
@@ -244,7 +243,13 @@
       if (!enemy?.lastKnown || !Number.isFinite(enemy.lastKnown.x) ||
           !Number.isFinite(enemy.lastKnown.y)) continue;
       const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.65 };
-      const dx = target.x - origin.x, dy = target.y - origin.y;
+      let angleDegrees = (Math.atan2(target.y - (actor.y + 0.65), target.x - actor.x) * 180 / Math.PI + 360) % 360;
+      let origin = muzzleForAngle(snapshot, options, angleDegrees);
+      let dx = target.x - origin.x, dy = target.y - origin.y;
+      angleDegrees = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+      origin = muzzleForAngle(snapshot, options, angleDegrees);
+      dx = target.x - origin.x;
+      dy = target.y - origin.y;
       const distance = Math.hypot(dx, dy);
       if (distance < 0.1 || distance > maxRange) continue;
       if (terrainBlocks(snapshot, origin, target)) continue;
@@ -266,7 +271,6 @@
       const friendlyPenalty = friendlyRisk * SNIPER_FRIENDLY_FIRE_PENALTY;
       const score = expectedDamage - friendlyPenalty;
       if (score <= 0 || score <= (best?.score ?? 0)) continue;
-      const angleDegrees = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
       best = Object.freeze({
         type: "attack",
         attackType: "special",
@@ -305,6 +309,13 @@
       ? Math.max(0, Math.min(1, track.confidence)) : 0.5;
   }
 
+  function muzzleForAngle(snapshot, options, angleDegrees) {
+    const angle = ((Math.round(angleDegrees) % 360) + 360) % 360;
+    const point = options.muzzleByAngle?.get(angle);
+    return point ? { x: point.x, y: point.y } :
+      { x: snapshot.actor.x, y: snapshot.actor.y + 0.65 };
+  }
+
   function projectOnRay(origin, direction, point) {
     const dx = point.x - origin.x, dy = point.y - origin.y;
     return {
@@ -316,7 +327,6 @@
   function evaluateMachineGun(snapshot, options, level) {
     if (options.characterId !== "mortar") return null;
     const actor = snapshot.actor;
-    const origin = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
@@ -325,6 +335,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 2) {
+      const origin = muzzleForAngle(snapshot, options, angleDegrees);
       const radians = angleDegrees * Math.PI / 180;
       const direction = { x: Math.cos(radians), y: Math.sin(radians) };
       let targetChoice = null;
@@ -383,7 +394,6 @@
   function evaluateShotgun(snapshot, options, level) {
     if (options.characterId !== "slingshot") return null;
     const actor = snapshot.actor;
-    const origin = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
@@ -392,6 +402,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 2) {
+      const origin = muzzleForAngle(snapshot, options, angleDegrees);
       const damageByEnemy = new Map();
       const hitProbabilities = new Map();
       let expectedFriendlyDamage = 0;
@@ -467,7 +478,6 @@
   function evaluateScatter(snapshot, options, level) {
     if (options.characterId !== "sprocket") return null;
     const actor = snapshot.actor;
-    const muzzle = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
@@ -476,6 +486,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const muzzle = muzzleForAngle(snapshot, options, angleDegrees);
       for (const centerPower of [35, 50, 65, 80, 95, 100]) {
         const damageByEnemy = new Map();
         const hitProbabilities = new Map();
@@ -623,7 +634,6 @@
   function evaluateHoming(snapshot, options, level) {
     if (options.characterId !== "flint") return null;
     const actor = snapshot.actor;
-    const muzzle = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
@@ -633,6 +643,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const muzzle = muzzleForAngle(snapshot, options, angleDegrees);
       for (const power of [35, 50, 65, 80, 95, 100]) {
         const launch = AiTrajectory.findClearLaunchOrigin(
           muzzle, angleDegrees, snapshot.terrain, 0.13, 1.8
@@ -758,7 +769,6 @@
   function evaluateCluster(snapshot, options, level) {
     if (options.characterId !== "quarry") return null;
     const actor = snapshot.actor;
-    const muzzle = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
@@ -768,6 +778,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 10) {
+      const muzzle = muzzleForAngle(snapshot, options, angleDegrees);
       const launch = AiTrajectory.findClearLaunchOrigin(
         muzzle, angleDegrees, snapshot.terrain, 0.13, 1.8
       );
@@ -999,7 +1010,6 @@
     if (options.characterId !== expectedCharacter) return null;
     const blastRadius = isGrenade ? 5.2 : 6.5;
     const actor = snapshot.actor;
-    const muzzle = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
@@ -1009,6 +1019,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const muzzle = muzzleForAngle(snapshot, options, angleDegrees);
       const launch = AiTrajectory.findClearLaunchOrigin(
         muzzle, angleDegrees, snapshot.terrain, 0.13, 1.8
       );
@@ -1122,7 +1133,6 @@
   function evaluateTerrainSaw(snapshot, options, level) {
     if (options.characterId !== "butcher") return null;
     const actor = snapshot.actor;
-    const origin = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
@@ -1132,6 +1142,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 2) {
+      const origin = muzzleForAngle(snapshot, options, angleDegrees);
       const radians = angleDegrees * Math.PI / 180;
       const direction = { x: Math.cos(radians), y: Math.sin(radians) };
       let nearest = null;
@@ -1246,7 +1257,6 @@
   function evaluateRicochet(snapshot, options, level) {
     if (options.characterId !== "buzzsaw") return null;
     const actor = snapshot.actor;
-    const muzzle = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
@@ -1255,6 +1265,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const muzzle = muzzleForAngle(snapshot, options, angleDegrees);
       const launch = AiTrajectory.findClearLaunchOrigin(
         muzzle, angleDegrees, snapshot.terrain, 0.19, 1.8
       );
@@ -1311,7 +1322,6 @@
   function evaluateMine(snapshot, options, level) {
     if (options.characterId !== "fuse") return null;
     const actor = snapshot.actor;
-    const muzzle = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
@@ -1321,6 +1331,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const muzzle = muzzleForAngle(snapshot, options, angleDegrees);
       const launch = AiTrajectory.findClearLaunchOrigin(
         muzzle, angleDegrees, snapshot.terrain, 0.105, 1.8
       );
@@ -1445,7 +1456,6 @@
   function evaluateBlastwave(snapshot, options, level) {
     if (options.characterId !== "ricochet") return null;
     const actor = snapshot.actor;
-    const muzzle = { x: actor.x, y: actor.y + 0.65 };
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
@@ -1456,6 +1466,7 @@
     let best = null;
 
     for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const muzzle = muzzleForAngle(snapshot, options, angleDegrees);
       const launch = AiTrajectory.findClearLaunchOrigin(
         muzzle, angleDegrees, snapshot.terrain, 0.105, 1.8
       );
@@ -1620,23 +1631,30 @@
     const cooldown = Number.isFinite(options.specialCooldown) ? options.specialCooldown : 0;
     if (cooldown > 0 || !characterId) return Object.freeze([]);
     const level = difficulty(options.difficulty || snapshot.settings?.difficulty);
+    const muzzleByAngle = new Map();
+    for (const point of options.muzzleOrigins || []) {
+      if (Number.isFinite(point?.angleDegrees) && Number.isFinite(point?.x) && Number.isFinite(point?.y)) {
+        muzzleByAngle.set(((Math.round(point.angleDegrees) % 360) + 360) % 360, point);
+      }
+    }
+    const preparedOptions = { ...options, muzzleByAngle };
     const candidates = [
-      evaluateFortify(snapshot, { ...options, characterId }, level),
-      evaluateShockwave(snapshot, { ...options, characterId }, level),
-      evaluateFlamethrower(snapshot, { ...options, characterId }, level),
-      evaluateSniper(snapshot, { ...options, characterId }, level),
-      evaluateMachineGun(snapshot, { ...options, characterId }, level),
-      evaluateScatter(snapshot, { ...options, characterId }, level),
-      evaluateShotgun(snapshot, { ...options, characterId }, level),
-      evaluateHoming(snapshot, { ...options, characterId }, level),
-      evaluateCluster(snapshot, { ...options, characterId }, level),
-      evaluateGrenade(snapshot, { ...options, characterId }, level),
-      evaluateBunkerBuster(snapshot, { ...options, characterId }, level),
-      evaluateTerrainSaw(snapshot, { ...options, characterId }, level),
-      evaluateRicochet(snapshot, { ...options, characterId }, level),
-      evaluateMine(snapshot, { ...options, characterId }, level),
-      evaluateBlastwave(snapshot, { ...options, characterId }, level),
-      evaluateDisintegrationRay(snapshot, { ...options, characterId }, level)
+      evaluateFortify(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateShockwave(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateFlamethrower(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateSniper(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateMachineGun(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateScatter(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateShotgun(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateHoming(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateCluster(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateGrenade(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateBunkerBuster(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateTerrainSaw(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateRicochet(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateMine(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateBlastwave(snapshot, { ...preparedOptions, characterId }, level),
+      evaluateDisintegrationRay(snapshot, { ...preparedOptions, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -1645,7 +1663,7 @@
   return {
     FORTIFY_HEAL, FORTIFY_WEIGHTS, SHOCKWAVE_RADIUS, SHOCKWAVE_STRENGTH,
     SHOCKWAVE_WEIGHTS, FRIENDLY_EDGE_PENALTY, FLAME_RANGE, FLAME_CONE_DEGREES,
-    terrainBlocks, pointSegmentDistance, radialImpulse, evaluateSpecials,
+    terrainBlocks, pointSegmentDistance, radialImpulse, muzzleForAngle, evaluateSpecials,
     evaluateMachineGun, evaluateScatter, evaluateShotgun,
     simulateHomingPath, evaluateHoming, simulateClusterBomblet, evaluateCluster,
     terrainSolidAt, firstTerrainPoint, simulateBunkerBuster,
