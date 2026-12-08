@@ -518,7 +518,8 @@
       character.body.setLinearVelocity(V(0, 0));
       character.stableTime = Math.max(character.stableTime || 0, 0.12);
     }
-    aiInformation = gameMode === "cpu" ? AiInformation.create({ seed }) : null;
+    aiInformation = gameMode === "cpu" && typeof AiInformation?.create === "function"
+      ? AiInformation.create({ seed }) : null;
     if (aiInformation) {
       const initialOpponents = characters.filter(character => character.team === 0 && !character.eliminated)
         .map(character => {
