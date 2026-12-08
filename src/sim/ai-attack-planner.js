@@ -122,7 +122,7 @@
         const indirectWeight = INDIRECT_WEIGHTS[
           String(snapshot.settings?.difficulty || "medium").toLowerCase()
         ] ?? INDIRECT_WEIGHTS.medium;
-        const indirectScore = splash
+        const rawIndirectScore = splash
           ? (splash.expectedEnemyDamage - splash.collateralPenalty) * indirectWeight
           : 0;
         const bestSplashTarget = splash
@@ -141,6 +141,7 @@
           const confidence = Number.isFinite(enemy.confidence)
             ? Math.max(0, Math.min(1, enemy.confidence)) : 1;
           const probability = rawProbability * confidence;
+          const indirectScore = rawIndirectScore * (1 - probability);
           if (probability <= 0.015 && !(indirectScore > 0)) continue;
 
           const friendlyBlock = probability > 0.015 && allies.some(ally => {
