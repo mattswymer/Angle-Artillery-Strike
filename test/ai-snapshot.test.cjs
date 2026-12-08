@@ -248,3 +248,12 @@ test("live-state adapter rejects missing actor, ally, terrain, or hazard interfa
     actor, allies: [], terrain, hazards: {}, enemyTracks: [], settings: {}
   }), /hazard manager/);
 });
+
+test("AI adapter initializes as a browser global after the snapshot module", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require.resolve("../src/sim/ai-adapter.js"), "utf8");
+  const context = { AiSnapshot };
+  vm.runInNewContext(source, context);
+  assert.equal(typeof context.AiAdapter.createSnapshot, "function");
+});
