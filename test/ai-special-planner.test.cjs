@@ -515,3 +515,52 @@ test("Cluster is not proposed without an observed enemy track", () => {
     characterId: "quarry", specialCooldown: 0, difficulty: "hard"
   }), []);
 });
+
+
+function makeExplosiveSnapshot({ enemyY = -1, allies = [] } = {}) {
+  const base = makeSnapshot({
+    actorX: 4, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 12, y: enemyY },
+      confidence: 0.95, uncertaintyRadius: 0.15
+    }],
+    allies
+  });
+  const mask = base.terrain.mask.slice();
+  const firstWallColumn = Math.floor(10 / base.terrain.cellSize);
+  const afterWallColumn = Math.floor(11 / base.terrain.cellSize);
+  for (let row = 0; row < base.terrain.rows; row++) {
+    for (let column = firstWallColumn; column < afterWallColumn; column++) {
+      mask[row * base.terrain.columns + column] = 1;
+    }
+  }
+  const terrain = { ...base.terrain, mask };
+  return AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
+    terrain, hazards: base.hazards, enemyTracks: base.enemyTracks,
+    settings: base.settings
+  });
+}
+
+test("Grenade evaluates its reduced launch power and large terrain-impact blast", () => {
+  const snapshot = makeExplosiveSnapshot({ enemyY: -1 });
+  const candidates = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "grenade", specialCooldown: 0, difficulty: "medium"
+  });
+  const grenade = candidates.find(candidate => candidate.specialBehavior === "grenade");
+  assert.ok(grenade);
+  assert.ok(grenade.expectedDamage > 5);
+  assert.ok(grenade.estimatedImpact);
+  assert.ok([35, 50, 65, 80, 95, 100].includes(grenade.power));
+});
+
+test("Bunker Buster models its three-unit terrain penetration before scoring the blast", () => {
+  const snapshot = makeExplosiveSnapshot({ enemyY: -1.66 });
+  const candidates = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "tank", specialCooldown: 0, difficulty: "hard"
+  });
+  const bunker = candidates.find(candidate => candidate.specialBehavior === "bunker-buster");
+  assert.ok(bunker);
+  assert.ok(bunker.expectedDamage > 10);
+  assert.ok(bunker.estimatedImpact);
+});
