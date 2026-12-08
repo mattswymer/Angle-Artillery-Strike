@@ -3369,7 +3369,6 @@
       const firstTeamName = draftFirstTeam === 0 ? "Blue" : "Red";
       document.getElementById("draft-turn").textContent = `Coin toss: ${firstTeamName} goes first`;
       document.getElementById("draft-start").textContent = "Start match";
-      document.getElementById("draft-start").setAttribute("aria-label", `Start match — ${firstTeamName} goes first`);
       return;
     }
     draftedTeams = state.teams;
