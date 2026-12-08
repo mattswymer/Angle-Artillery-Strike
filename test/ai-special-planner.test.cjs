@@ -261,7 +261,7 @@ test("Sniper rejects uncertain tracks and does not use hidden enemy positions", 
 
 test("Sniper avoids a clear shot that crosses a teammate", () => {
   const enemies = [{
-    id: "blue-1", lastKnown: { x: 18, y: 0.025 },
+    id: "blue-1", lastKnown: { x: 18, y: -1 },
     confidence: 1, uncertaintyRadius: 0
   }];
   const clear = makeSnapshot({ actorX: 4, actorY: -1, enemies });
