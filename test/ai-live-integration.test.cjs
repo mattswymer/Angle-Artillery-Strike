@@ -41,3 +41,17 @@ test("CPU setup exposes all three supported difficulty profiles", () => {
     assert.match(html, new RegExp('<option value="' + difficulty + '"'));
   }
 });
+
+
+test("live CPU passes pose-specific muzzle origins into both attack planners", () => {
+  const source = fs.readFileSync(path.join(root, "src/main.js"), "utf8");
+  assert.match(source, /for \(let angleDegrees = 0; angleDegrees < 360; angleDegrees \+= 1\)/);
+  assert.match(source, /AiAttackPlanner\.evaluateAttacks\(snapshot,[\s\S]{0,500}muzzleOrigins/);
+  assert.match(source, /AiSpecialPlanner\.evaluateSpecials\(snapshot,[\s\S]{0,500}muzzleOrigins/);
+});
+
+test("live CPU applies difficulty-scaled aim error to every action with an aim angle", () => {
+  const source = fs.readFileSync(path.join(root, "src/main.js"), "utf8");
+  assert.match(source, /Number\.isFinite\(decision\.action\.angleDegrees\)[\s\S]{0,250}AiDecision\.applyAimError/);
+  assert.doesNotMatch(source, /attackType === "special"\s*\?\s*decision\.action/);
+});
