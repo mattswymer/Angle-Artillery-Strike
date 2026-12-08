@@ -133,7 +133,7 @@ test("Torch evaluates Flamethrower angles using observed enemy tracks and the re
   const snapshot = makeSnapshot({
     actorX: 10, actorY: -1,
     enemies: [{
-      id: "blue-1", lastKnown: { x: 13, y: -1 },
+      id: "blue-1", lastKnown: { x: 12, y: -1 },
       confidence: 0.95, uncertaintyRadius: 0.15
     }]
   });
@@ -148,9 +148,9 @@ test("Torch evaluates Flamethrower angles using observed enemy tracks and the re
 
 test("Flamethrower avoids proposing a shot through solid terrain", () => {
   const base = makeSnapshot({
-    actorX: 10,
+    actorX: 10, actorY: -1,
     enemies: [{
-      id: "blue-1", lastKnown: { x: 13, y: 0.025 },
+      id: "blue-1", lastKnown: { x: 13, y: -1 },
       confidence: 1, uncertaintyRadius: 0
     }]
   });
@@ -174,7 +174,7 @@ test("Flamethrower avoids proposing a shot through solid terrain", () => {
 
 test("Flamethrower score penalizes teammates inside the cone", () => {
   const enemies = [{
-    id: "blue-1", lastKnown: { x: 13, y: 0.025 },
+    id: "blue-1", lastKnown: { x: 12, y: -1 },
     confidence: 1, uncertaintyRadius: 0
   }];
   const clear = makeSnapshot({ actorX: 10, actorY: -1, enemies });
