@@ -3,10 +3,12 @@
     ? require("./ai-knockback.js") : root.AiKnockback;
   const trajectory = typeof module === "object" && module.exports
     ? require("./ai-trajectory.js") : root.AiTrajectory;
-  const api = factory(dependency, trajectory);
+  const indirect = typeof module === "object" && module.exports
+    ? require("./ai-indirect-damage.js") : root.AiIndirectDamage;
+  const api = factory(dependency, trajectory, indirect);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.AiSpecialPlanner = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (AiKnockback, AiTrajectory) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (AiKnockback, AiTrajectory, AiIndirectDamage) {
   "use strict";
 
   const FORTIFY_HEAL = 25;
@@ -903,6 +905,219 @@
     return best;
   }
 
+
+  function terrainSolidAt(snapshot, x, y, radius = 0.13) {
+    const terrain = snapshot.terrain;
+    const cellAt = (px, py) => {
+      if (px < 0 || px >= terrain.width || py < terrain.originY ||
+          py >= terrain.originY + terrain.height) return false;
+      const column = Math.floor(px / terrain.cellSize);
+      const row = Math.floor((py - terrain.originY) / terrain.cellSize);
+      return column >= 0 && column < terrain.columns &&
+        row >= 0 && row < terrain.rows &&
+        terrain.mask[row * terrain.columns + column] === 1;
+    };
+    if (cellAt(x, y)) return true;
+    const diagonal = radius * Math.SQRT1_2;
+    return [
+      [radius, 0], [-radius, 0], [0, radius], [0, -radius],
+      [diagonal, diagonal], [diagonal, -diagonal],
+      [-diagonal, diagonal], [-diagonal, -diagonal]
+    ].some(([dx, dy]) => cellAt(x + dx, y + dy));
+  }
+
+  function firstTerrainPoint(snapshot, from, to, radius = 0.13) {
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    const spacing = Math.max(0.0125, snapshot.terrain.cellSize * 0.45);
+    const samples = Math.max(1, Math.ceil(distance / spacing));
+    for (let index = 1; index <= samples; index++) {
+      const fraction = index / samples;
+      const point = {
+        x: from.x + (to.x - from.x) * fraction,
+        y: from.y + (to.y - from.y) * fraction
+      };
+      if (terrainSolidAt(snapshot, point.x, point.y, radius)) return point;
+    }
+    return null;
+  }
+
+  function simulateBunkerBuster(snapshot, origin, angleDegrees, power, worldWidth) {
+    const gravity = 10;
+    const radians = angleDegrees * Math.PI / 180;
+    const speed = Math.sqrt(worldWidth * gravity) * (power / 100);
+    const vx = Math.cos(radians) * speed;
+    let vy = Math.sin(radians) * speed;
+    let x = origin.x, y = origin.y, elapsed = 0;
+    let penetrationRemaining = 3;
+    const points = [{ x, y, time: 0 }];
+    const dt = 1 / 50;
+
+    while (elapsed < 6) {
+      const nextVy = vy - gravity * dt;
+      const next = { x: x + vx * dt, y: y + nextVy * dt };
+      const collision = firstTerrainPoint(snapshot, { x, y }, next, 0.13);
+      elapsed += dt;
+      if (collision && penetrationRemaining > 0) {
+        const currentSpeed = Math.max(0.001, Math.hypot(vx, nextVy));
+        const direction = { x: vx / currentSpeed, y: nextVy / currentSpeed };
+        points.push({ x: collision.x, y: collision.y, time: elapsed });
+        const tunnelDistance = penetrationRemaining + 0.38;
+        x = collision.x + direction.x * tunnelDistance;
+        y = collision.y + direction.y * tunnelDistance;
+        vy = nextVy;
+        points.push({ x, y, time: elapsed });
+        penetrationRemaining = 0;
+        continue;
+      }
+      if (collision) {
+        points.push({ x: collision.x, y: collision.y, time: elapsed });
+        return Object.freeze({
+          points: Object.freeze(points.map(point => Object.freeze(point))),
+          impact: Object.freeze({ type: "terrain", x: collision.x, y: collision.y, time: elapsed })
+        });
+      }
+      x = next.x;
+      y = next.y;
+      vy = nextVy;
+      points.push({ x, y, time: elapsed });
+      if (x < 0 || x > worldWidth || y < snapshot.terrain.originY - 1) {
+        return Object.freeze({
+          points: Object.freeze(points.map(point => Object.freeze(point))),
+          impact: Object.freeze({ type: "boundary", x, y, time: elapsed })
+        });
+      }
+    }
+    return Object.freeze({
+      points: Object.freeze(points.map(point => Object.freeze(point))),
+      impact: Object.freeze({ type: "timeout", x, y, time: elapsed })
+    });
+  }
+
+  function evaluateExplosiveSpecial(snapshot, options, level, behavior) {
+    const isGrenade = behavior === "grenade";
+    const expectedCharacter = isGrenade ? "grenade" : "tank";
+    if (options.characterId !== expectedCharacter) return null;
+    const blastRadius = isGrenade ? 5.2 : 6.5;
+    const actor = snapshot.actor;
+    const muzzle = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    if (!enemies.length) return null;
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const launch = AiTrajectory.findClearLaunchOrigin(
+        muzzle, angleDegrees, snapshot.terrain, 0.13, 1.8
+      );
+      if (!launch) continue;
+      for (const basePower of [35, 50, 65, 80, 95, 100]) {
+        const launchPower = isGrenade ? basePower * Math.sqrt(0.5) : basePower;
+        const path = isGrenade
+          ? AiTrajectory.simulate({
+              origin: launch, angle: angleDegrees, power: launchPower,
+              terrain: snapshot.terrain, worldWidth, gravity: 10,
+              timeStep: 1 / 50, maxTime: 6, projectileRadius: 0.105
+            })
+          : simulateBunkerBuster(snapshot, launch, angleDegrees, launchPower, worldWidth);
+
+        let blastPoint = { x: path.impact.x, y: path.impact.y };
+        let directTarget = null;
+        let directProbability = 0;
+        let directTime = Infinity;
+        for (const enemy of enemies) {
+          const closest = AiTrajectory.closestApproach(path.points, {
+            x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.72
+          });
+          if (closest.time > path.impact.time ||
+              closest.distance > 0.46 + Math.max(0, enemy.uncertaintyRadius || 0)) continue;
+          const probability = AiTrajectory.hitProbability(
+            closest.distance,
+            Number.isFinite(enemy.uncertaintyRadius) ? enemy.uncertaintyRadius : 1.5,
+            0.46
+          ) * trackConfidence(enemy);
+          if (probability > 0.02 && closest.time < directTime) {
+            directTime = closest.time;
+            directTarget = enemy;
+            directProbability = probability;
+            blastPoint = { x: closest.x, y: closest.y };
+          }
+        }
+
+        let directFriendlyDamage = 0;
+        let directAlly = null;
+        for (const ally of allies) {
+          const closest = AiTrajectory.closestApproach(path.points, { x: ally.x, y: ally.y + 0.65 });
+          if (closest.time <= path.impact.time && closest.distance <= 0.5 &&
+              closest.time < directTime && (!directAlly || closest.time < directAlly.time)) {
+            directAlly = { closest, time: closest.time };
+          }
+        }
+        if (directAlly) {
+          directTarget = null;
+          directProbability = 0;
+          blastPoint = { x: directAlly.closest.x, y: directAlly.closest.y };
+          directFriendlyDamage = 11;
+        }
+        if (path.impact.type === "timeout" && !directTarget && !directAlly) continue;
+
+        const blast = AiIndirectDamage.scoreBlast({
+          point: blastPoint, enemyTracks: enemies, allies, blastRadius
+        });
+        const directBonus = directTarget ? 11 * directProbability : 0;
+        const expectedDamage = blast.expectedEnemyDamage + directBonus;
+        const expectedFriendlyDamage = blast.expectedFriendlyDamage + directFriendlyDamage;
+        let knockoffScore = 0;
+        for (const enemy of enemies) {
+          const estimate = AiIndirectDamage.estimateBlastDamage({
+            point: blastPoint, track: enemy, blastRadius
+          });
+          if (estimate.probability <= 0 || estimate.distance > blastRadius) continue;
+          const dx = enemy.lastKnown.x - blastPoint.x;
+          const dy = enemy.lastKnown.y - blastPoint.y;
+          const distance = Math.max(0.1, estimate.distance);
+          const falloff = Math.max(0, 1 - distance / blastRadius);
+          const impulse = {
+            x: dx / distance * 11 * falloff,
+            y: dy / distance * 11 * falloff + 0.5
+          };
+          const edge = AiKnockback.scoreEdgeKnockoff({
+            targetX: enemy.lastKnown.x, worldWidth, impulse
+          });
+          knockoffScore += estimate.probability * edge.opportunity *
+            MULTI_KNOCKOFF_WEIGHTS[level] * 0.25;
+        }
+        const score = expectedDamage + knockoffScore -
+          expectedFriendlyDamage * MULTI_FRIENDLY_FIRE_WEIGHT;
+        const affectedEnemies = blast.enemies.filter(item => item.expectedDamage > 1).length;
+        if ((affectedEnemies || directTarget) && score > (best?.score ?? 0)) {
+          best = Object.freeze({
+            type: "attack", attackType: "special", specialBehavior: behavior,
+            targetId: directTarget?.id || null, angleDegrees, power: basePower,
+            score, expectedDamage, expectedFriendlyDamage, knockoffScore,
+            indirectScore: 0, expectedHealing: 0,
+            affectedEnemies: Math.max(affectedEnemies, directTarget ? 1 : 0),
+            estimatedImpact: Object.freeze({ x: blastPoint.x, y: blastPoint.y }),
+            reason: isGrenade
+              ? "Grenade blast covers the observed target area"
+              : "Bunker Buster penetrates terrain before its large blast"
+          });
+        }
+      }
+    }
+    return best;
+  }
+
+  function evaluateGrenade(snapshot, options, level) {
+    return evaluateExplosiveSpecial(snapshot, options, level, "grenade");
+  }
+
+  function evaluateBunkerBuster(snapshot, options, level) {
+    return evaluateExplosiveSpecial(snapshot, options, level, "bunker-buster");
+  }
+
   function evaluateSpecials(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain ||
         !Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
@@ -921,7 +1136,9 @@
       evaluateScatter(snapshot, { ...options, characterId }, level),
       evaluateShotgun(snapshot, { ...options, characterId }, level),
       evaluateHoming(snapshot, { ...options, characterId }, level),
-      evaluateCluster(snapshot, { ...options, characterId }, level)
+      evaluateCluster(snapshot, { ...options, characterId }, level),
+      evaluateGrenade(snapshot, { ...options, characterId }, level),
+      evaluateBunkerBuster(snapshot, { ...options, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -932,6 +1149,8 @@
     SHOCKWAVE_WEIGHTS, FRIENDLY_EDGE_PENALTY, FLAME_RANGE, FLAME_CONE_DEGREES,
     terrainBlocks, pointSegmentDistance, radialImpulse, evaluateSpecials,
     evaluateMachineGun, evaluateScatter, evaluateShotgun,
-    simulateHomingPath, evaluateHoming, simulateClusterBomblet, evaluateCluster
+    simulateHomingPath, evaluateHoming, simulateClusterBomblet, evaluateCluster,
+    terrainSolidAt, firstTerrainPoint, simulateBunkerBuster,
+    evaluateGrenade, evaluateBunkerBuster
   };
 });
