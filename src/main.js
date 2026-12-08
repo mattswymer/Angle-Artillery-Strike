@@ -16,6 +16,7 @@
   const hazardsButton = document.getElementById("hazards-toggle");
   const aimModeButton = document.getElementById("aim-mode");
   const cancelAimButton = document.getElementById("cancel-aim");
+  const aiDifficultyInput = document.getElementById("ai-difficulty");
 
   if (!window.planck) {
     statusEl.textContent = "Physics library failed to load";
@@ -3274,6 +3275,7 @@
 
   function renderDraft() {
     const state = draft.getState();
+    aiDifficultyInput.disabled = gameMode !== "cpu";
     const currentTeam = state.currentTeam;
     const teamName = currentTeam === 0 ? "Blue" : "Red";
     document.getElementById("draft-turn").textContent = state.complete
@@ -3348,6 +3350,9 @@
   document.getElementById("game-mode").addEventListener("change", event => {
     gameMode = event.target.value;
     openDraft();
+  });
+  aiDifficultyInput.addEventListener("change", () => {
+    aiDifficulty = aiDifficultyInput.value;
   });
   document.getElementById("blue-team-size").addEventListener("change", openDraft);
   document.getElementById("red-team-size").addEventListener("change", openDraft);
