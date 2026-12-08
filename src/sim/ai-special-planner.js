@@ -1331,9 +1331,9 @@
           worldWidth, gravity: 10, timeStep: 1 / 50, maxTime: 6,
           projectileRadius: 0.105
         });
-        if (path.impact.type === "timeout") continue;
         let minePoint = { x: path.impact.x, y: path.impact.y };
         let directTime = Infinity;
+        let directContact = false;
         for (const enemy of enemies) {
           const closest = AiTrajectory.closestApproach(path.points, {
             x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.72
@@ -1342,6 +1342,7 @@
               closest.time < directTime) {
             directTime = closest.time;
             minePoint = { x: closest.x, y: closest.y };
+            directContact = true;
           }
         }
         for (const ally of allies) {
@@ -1350,8 +1351,10 @@
               closest.time < directTime) {
             directTime = closest.time;
             minePoint = { x: closest.x, y: closest.y };
+            directContact = true;
           }
         }
+        if (path.impact.type === "timeout" && !directContact) continue;
         // The owner must be far enough away for the mine to arm on the next turn.
         if (Math.hypot(minePoint.x - actor.x, minePoint.y - actor.y) <= 1.5) continue;
         const hazardCollision = [...snapshot.hazards.barrels, ...snapshot.hazards.mines]
