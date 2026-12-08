@@ -559,6 +559,137 @@
     return best;
   }
 
+
+  const HOMING_DAMAGE = 20;
+  const HOMING_TURN_RATE_DEGREES = 85;
+  const HOMING_TIME_STEP = 1 / 50;
+  const HOMING_MAX_TIME = 5;
+  const HOMING_HIT_RADIUS = 0.46;
+  const HOMING_FRIENDLY_RADIUS = 0.42;
+
+  function simulateHomingPath(snapshot, launch, angleDegrees, power, target, worldWidth) {
+    const gravity = 10;
+    const radians = angleDegrees * Math.PI / 180;
+    const speed = Math.sqrt(worldWidth * gravity) * (power / 100);
+    const initialVx = Math.cos(radians) * speed;
+    const initialVy = Math.sin(radians) * speed;
+    const apexTime = initialVy > 0 ? initialVy / gravity : 0;
+
+    if (apexTime > 0) {
+      const ascent = AiTrajectory.simulate({
+        origin: launch, angle: angleDegrees, power, terrain: snapshot.terrain,
+        worldWidth, gravity, timeStep: HOMING_TIME_STEP,
+        maxTime: apexTime, projectileRadius: 0.105
+      });
+      if (ascent.impact.type !== "timeout" &&
+          ascent.impact.time < apexTime - HOMING_TIME_STEP * 0.5) return null;
+    }
+
+    let x = launch.x + initialVx * apexTime;
+    let y = launch.y + initialVy * apexTime - 0.5 * gravity * apexTime * apexTime;
+    let vx = initialVx;
+    let vy = 0;
+    const points = [{ x, y, time: apexTime }];
+    const maxTurn = HOMING_TURN_RATE_DEGREES * Math.PI / 180 * HOMING_TIME_STEP;
+
+    for (let step = 0; step < HOMING_MAX_TIME / HOMING_TIME_STEP; step++) {
+      vy -= gravity * HOMING_TIME_STEP;
+      const currentSpeed = Math.hypot(vx, vy);
+      const currentAngle = Math.atan2(vy, vx);
+      const desired = Math.atan2(target.y - y, target.x - x);
+      let delta = Math.atan2(Math.sin(desired - currentAngle), Math.cos(desired - currentAngle));
+      delta = Math.max(-maxTurn, Math.min(maxTurn, delta));
+      const nextAngle = currentAngle + delta;
+      vx = Math.cos(nextAngle) * currentSpeed;
+      vy = Math.sin(nextAngle) * currentSpeed;
+      const next = {
+        x: x + vx * HOMING_TIME_STEP,
+        y: y + vy * HOMING_TIME_STEP
+      };
+      if (next.x < 0 || next.x > worldWidth ||
+          next.y < snapshot.terrain.originY - 1) break;
+      if (terrainBlocks(snapshot, { x, y }, next)) break;
+      const time = apexTime + (step + 1) * HOMING_TIME_STEP;
+      points.push({ x: next.x, y: next.y, time });
+      if (Math.hypot(next.x - target.x, next.y - target.y) <= HOMING_HIT_RADIUS) break;
+      x = next.x;
+      y = next.y;
+    }
+    return points;
+  }
+
+  function evaluateHoming(snapshot, options, level) {
+    if (options.characterId !== "flint") return null;
+    const actor = snapshot.actor;
+    const muzzle = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    if (!enemies.length) return null;
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      for (const power of [35, 50, 65, 80, 95, 100]) {
+        const launch = AiTrajectory.findClearLaunchOrigin(
+          muzzle, angleDegrees, snapshot.terrain, 0.13, 1.8
+        );
+        if (!launch) continue;
+        const radians = angleDegrees * Math.PI / 180;
+        const speed = Math.sqrt(worldWidth * 10) * (power / 100);
+        const apexTime = Math.max(0, Math.sin(radians) * speed / 10);
+        const apex = {
+          x: launch.x + Math.cos(radians) * speed * apexTime,
+          y: launch.y + Math.sin(radians) * speed * apexTime -
+            5 * apexTime * apexTime
+        };
+        const targetTrack = enemies
+          .map(enemy => ({
+            enemy,
+            point: { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.55 }
+          }))
+          .sort((a, b) =>
+            Math.hypot(a.point.x - apex.x, a.point.y - apex.y) -
+            Math.hypot(b.point.x - apex.x, b.point.y - apex.y)
+          )[0];
+        if (!targetTrack) continue;
+
+        const path = simulateHomingPath(
+          snapshot, launch, angleDegrees, power, targetTrack.point, worldWidth
+        );
+        if (!path || path.length < 2) continue;
+        const closest = AiTrajectory.closestApproach(path, targetTrack.point);
+        const confidence = trackConfidence(targetTrack.enemy);
+        const uncertainty = Number.isFinite(targetTrack.enemy.uncertaintyRadius)
+          ? Math.max(0, targetTrack.enemy.uncertaintyRadius) : 2;
+        const hitProbability = AiTrajectory.hitProbability(
+          closest.distance, uncertainty, HOMING_HIT_RADIUS
+        ) * confidence;
+        if (hitProbability < (level === "easy" ? 0.16 : 0.1)) continue;
+
+        const friendlyRisk = allies.reduce((risk, ally) => {
+          const approach = AiTrajectory.closestApproach(path, { x: ally.x, y: ally.y + 0.55 });
+          if (approach.time > closest.time || approach.distance > HOMING_FRIENDLY_RADIUS) return risk;
+          return risk + Math.max(0, 1 - approach.distance / HOMING_FRIENDLY_RADIUS);
+        }, 0);
+        const expectedFriendlyDamage = friendlyRisk * HOMING_DAMAGE;
+        const expectedDamage = HOMING_DAMAGE * hitProbability;
+        const score = expectedDamage - expectedFriendlyDamage * MULTI_FRIENDLY_FIRE_WEIGHT;
+        if (score <= 0 || score <= (best?.score ?? 0)) continue;
+        best = Object.freeze({
+          type: "attack", attackType: "special", specialBehavior: "homing",
+          targetId: targetTrack.enemy.id || null, angleDegrees, power, score,
+          expectedDamage, hitProbability, expectedFriendlyDamage,
+          expectedHealing: 0, knockoffScore: 0, indirectScore: 0,
+          affectedEnemies: 1,
+          reason: "Homing Shot can acquire the nearest observed target at its apex"
+        });
+      }
+    }
+    return best;
+  }
+
   function evaluateSpecials(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain ||
         !Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
@@ -575,7 +706,8 @@
       evaluateSniper(snapshot, { ...options, characterId }, level),
       evaluateMachineGun(snapshot, { ...options, characterId }, level),
       evaluateScatter(snapshot, { ...options, characterId }, level),
-      evaluateShotgun(snapshot, { ...options, characterId }, level)
+      evaluateShotgun(snapshot, { ...options, characterId }, level),
+      evaluateHoming(snapshot, { ...options, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -585,6 +717,7 @@
     FORTIFY_HEAL, FORTIFY_WEIGHTS, SHOCKWAVE_RADIUS, SHOCKWAVE_STRENGTH,
     SHOCKWAVE_WEIGHTS, FRIENDLY_EDGE_PENALTY, FLAME_RANGE, FLAME_CONE_DEGREES,
     terrainBlocks, pointSegmentDistance, radialImpulse, evaluateSpecials,
-    evaluateMachineGun, evaluateScatter, evaluateShotgun
+    evaluateMachineGun, evaluateScatter, evaluateShotgun,
+    simulateHomingPath, evaluateHoming
   };
 });
