@@ -58,6 +58,7 @@
   let characters = [];
   let draftedTeams = null;
   let draft = null;
+  let draftFirstTeam = null;
   let blueTeamSize = 4;
   let redTeamSize = 4;
   let gameMode = "cpu";
@@ -387,7 +388,7 @@
       (activeAction === "move" || character.stableTime >= 0.08));
   }
 
-  function createWorld(teams = draftedTeams) {
+  function createWorld(teams = draftedTeams, firstTeam = 0) {
     turnNumber = 0;
     world = new P.World({ gravity: V(0, -GRAVITY) });
     world.setAllowSleeping(true);
@@ -435,7 +436,6 @@
     const redPositions = randomTeamPositions(random, WORLD_WIDTH * 0.53, WORLD_WIDTH - 1.5, redDefinitions.length);
     const blueTeam = bluePositions.map((x, index) => makeCharacter(0, index + 1, x, blueDefinitions[index]));
     const redTeam = redPositions.map((x, index) => makeCharacter(1, index + 1, x, redDefinitions[index]));
-    const firstTeam = random() < 0.5 ? 0 : 1;
     const firstOrder = shuffle(firstTeam === 0 ? blueTeam : redTeam, random);
     const secondOrder = shuffle(firstTeam === 0 ? redTeam : blueTeam, random);
     characters = firstOrder.map((character, index) => [character, secondOrder[index]]).flat();
@@ -3355,6 +3355,8 @@
     redTeamSize = Number(document.getElementById("red-team-size").value) || 4;
     draft = Draft.create({ roster: CharacterRoster, picksPerTeam: [blueTeamSize, redTeamSize], firstTeam: 0 });
     draftedTeams = null;
+    draftFirstTeam = null;
+    document.getElementById("draft-start").textContent = "Flip coin";
     document.getElementById("draft-screen").hidden = false;
     renderDraft();
   }
@@ -3362,10 +3364,18 @@
   function startDraftedMatch() {
     const state = draft.getState();
     if (!state.complete) return;
+    if (draftFirstTeam === null) {
+      draftFirstTeam = TeamTurnOrder.flipCoin();
+      const firstTeamName = draftFirstTeam === 0 ? "Blue" : "Red";
+      document.getElementById("draft-turn").textContent = `Coin toss: ${firstTeamName} goes first`;
+      document.getElementById("draft-start").textContent = "Start match";
+      document.getElementById("draft-start").setAttribute("aria-label", `Start match — ${firstTeamName} goes first`);
+      return;
+    }
     draftedTeams = state.teams;
     seed = randomSeed();
     document.getElementById("draft-screen").hidden = true;
-    createWorld(draftedTeams);
+    createWorld(draftedTeams, draftFirstTeam);
   }
 
   document.getElementById("game-mode").addEventListener("change", event => {
