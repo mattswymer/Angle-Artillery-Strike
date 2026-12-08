@@ -13,7 +13,7 @@ test("direct-hit impulse follows the live radial knockback formula", () => {
   const distance = Math.sqrt(0.5);
   const falloff = 1 - distance / 2.6;
   assert.ok(Math.abs(impulse.x - (0.5 / distance) * 12 * falloff) < 1e-10);
-  assert.ok(Math.abs(impulse.y - (-0.5 / distance) * 12 * falloff + 0.5) < 1e-10);
+  assert.ok(Math.abs(impulse.y - ((-0.5 / distance) * 12 * falloff + 0.5)) < 1e-10);
   assert.ok(Math.abs(impulse.falloff - falloff) < 1e-10);
 });
 
