@@ -1,10 +1,10 @@
 "use strict";
 
 (function (root, factory) {
-  const api = factory(root.AiProtection);
-  if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("./ai-protection.js"));
-  }
+  const dependency = typeof module === "object" && module.exports
+    ? require("./ai-protection.js") : root.AiProtection;
+  const api = factory(dependency);
+  if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.AiMovement = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function (AiProtection) {
   "use strict";
@@ -180,7 +180,10 @@
     finite(turnCost, "turnCost");
 
     const currentPosition = { x: actor.x, y: actor.y };
-    const currentProtection = AiProtection.evaluatePosition(snapshot, currentPosition);
+    const evaluationSnapshot = snapshot.settings?.hazardsEnabled === false
+      ? { ...snapshot, hazards: { barrels: [], mines: [], fires: [], constants: snapshot.hazards.constants } }
+      : snapshot;
+    const currentProtection = AiProtection.evaluatePosition(evaluationSnapshot, currentPosition);
     const currentLane = firingLaneValue(snapshot, currentPosition, options);
     const candidates = [];
 
@@ -190,7 +193,7 @@
         const path = pathFor(snapshot, destinationX, options);
         if (!path.valid) continue;
         const destination = path.points[path.points.length - 1];
-        const protection = AiProtection.evaluatePosition(snapshot, destination);
+        const protection = AiProtection.evaluatePosition(evaluationSnapshot, destination);
         const lane = firingLaneValue(snapshot, destination, options);
         const protectionGain = protection.score - currentProtection.score;
         const hazardRelief = currentProtection.hazardRisk - protection.hazardRisk;
