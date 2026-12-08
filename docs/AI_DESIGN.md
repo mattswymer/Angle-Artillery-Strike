@@ -315,3 +315,8 @@ Homing Shot planning estimates the ballistic ascent to the apex, selects the nea
 ### Cluster evaluation
 
 Cluster planning predicts the initial impact, then samples the five bomblets' fan, speed, and lift variation. Each sample follows a bounded bounce-and-detonate simulation using the live three-bounce limit, character/hazard contact, and 4.2-second lifetime. The resulting 2.7-unit blasts are scored against observed tracks and current allies, with uncertainty discounting and capped expected damage. This is a deterministic estimate of a randomized weapon, not a change to its live randomness or physics.
+
+
+### Special-attack aim imperfection
+
+CPU attacks with a selected aim angle now receive the same deterministic, difficulty-scaled aim error as normal shots. This includes angle-only specials such as Sniper, Machine Gun, Shotgun, and Flamethrower; power is perturbed only when the selected action actually has a power value. Non-aimed actions such as Fortify and Shockwave remain unchanged.
