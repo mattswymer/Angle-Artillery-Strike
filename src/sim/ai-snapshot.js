@@ -19,6 +19,8 @@
   const optionalFinite = value => Number.isFinite(value) ? value : null;
   const optionalBoolean = value => typeof value === "boolean" ? value : null;
   const optionalString = value => typeof value === "string" ? value : null;
+  const optionalScalar = value =>
+    typeof value === "string" || typeof value === "number" ? value : null;
 
   function snapshotTerrain(terrain) {
     if (!terrain || typeof terrain !== "object") {
@@ -32,16 +34,23 @@
       return Array.from(value);
     };
 
+    const width = finite(terrain.width, "terrain.width");
+    const height = finite(terrain.height, "terrain.height");
+    const cellSize = finite(terrain.cellSize, "terrain.cellSize");
+    const originY = finite(terrain.originY, "terrain.originY");
+    const columns = finite(terrain.columns, "terrain.columns");
+    const rows = finite(terrain.rows, "terrain.rows");
+    const mask = copyArray(terrain.mask, "terrain.mask");
+    const materialMask = copyArray(terrain.materialMask, "terrain.materialMask");
+    const surfaceHeights = copyArray(terrain.surfaceHeights, "terrain.surfaceHeights");
+    if (mask.length !== columns * rows || materialMask.length !== columns * rows) {
+      throw new TypeError("terrain occupancy and material masks must match columns * rows");
+    }
+
     return freeze({
-      width: finite(terrain.width, "terrain.width"),
-      height: finite(terrain.height, "terrain.height"),
-      cellSize: finite(terrain.cellSize, "terrain.cellSize"),
-      originY: finite(terrain.originY, "terrain.originY"),
-      columns: finite(terrain.columns, "terrain.columns"),
-      rows: finite(terrain.rows, "terrain.rows"),
-      mask: copyArray(terrain.mask, "terrain.mask"),
-      materialMask: copyArray(terrain.materialMask, "terrain.materialMask"),
-      surfaceHeights: copyArray(terrain.surfaceHeights, "terrain.surfaceHeights")
+      width,
+      height, cellSize, originY, columns, rows,
+      mask, materialMask, surfaceHeights
     });
   }
 
@@ -51,7 +60,7 @@
     }
     return {
       id: source.id == null ? null : String(source.id),
-      team: source.team == null ? null : source.team,
+      team: optionalScalar(source.team),
       x: finite(source.x, label + ".x"),
       y: finite(source.y, label + ".y"),
       health: optionalFinite(source.health),
@@ -96,7 +105,7 @@
     const movement = track.movement || {};
     return {
       id: track.id == null ? null : String(track.id),
-      team: track.team == null ? null : track.team,
+      team: optionalScalar(track.team),
       lastKnown: {
         x: finite(lastKnown.x, "enemyTracks[" + index + "].lastKnown.x"),
         y: finite(lastKnown.y, "enemyTracks[" + index + "].lastKnown.y")
