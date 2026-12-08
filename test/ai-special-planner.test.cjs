@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const AiSnapshot = require("../src/sim/ai-snapshot.js");
 const AiSpecialPlanner = require("../src/sim/ai-special-planner.js");
+const AiTrajectory = require("../src/sim/ai-trajectory.js");
 
 function makeSnapshot({ health = 100, maxHealth = 100, actorX = 14, actorY = 0.025, enemies = [], allies = [], difficulty = "medium" } = {}) {
   const width = 20, height = 10, cellSize = 0.25, originY = -2.5;
@@ -276,4 +277,104 @@ test("Sniper avoids a clear shot that crosses a teammate", () => {
   assert.deepEqual(AiSpecialPlanner.evaluateSpecials(blockedByAlly, {
     characterId: "viper", specialCooldown: 0, difficulty: "hard"
   }), []);
+});
+
+
+test("Machine Gun evaluates a clear five-round lane using only observed tracks", () => {
+  const snapshot = makeSnapshot({
+    actorX: 4, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 18, y: -1 },
+      confidence: 0.95, uncertaintyRadius: 0.1
+    }]
+  });
+  const [candidate] = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "mortar", specialCooldown: 0, difficulty: "medium"
+  });
+  assert.equal(candidate.specialBehavior, "machine-gun");
+  assert.ok(candidate.expectedDamage > 40);
+  assert.ok(candidate.angleDegrees < 2 || candidate.angleDegrees > 358);
+  assert.equal("liveEnemy" in candidate, false);
+});
+
+test("Machine Gun rejects a lane blocked by a teammate", () => {
+  const snapshot = makeSnapshot({
+    actorX: 4, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 18, y: -1 },
+      confidence: 1, uncertaintyRadius: 0
+    }],
+    allies: [{ id: "red-2", team: 1, x: 10, y: -1, health: 100, maxHealth: 100 }]
+  });
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "mortar", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
+
+test("Shotgun scores pellet coverage inside its real five-unit cone", () => {
+  const snapshot = makeSnapshot({
+    actorX: 10, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 13, y: -1 },
+      confidence: 1, uncertaintyRadius: 0.1
+    }]
+  });
+  const [candidate] = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "slingshot", specialCooldown: 0, difficulty: "medium"
+  });
+  assert.equal(candidate.specialBehavior, "shotgun");
+  assert.ok(candidate.expectedDamage >= 10);
+  assert.equal(candidate.affectedEnemies, 1);
+});
+
+test("Shotgun does not invent hits beyond its five-unit range", () => {
+  const snapshot = makeSnapshot({
+    actorX: 10, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 16, y: -1 },
+      confidence: 1, uncertaintyRadius: 0
+    }]
+  });
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "slingshot", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
+
+test("Scatter Shot evaluates its five offset ballistic rounds and selects a center power", () => {
+  const base = makeSnapshot({ actorX: 4, actorY: 0 });
+  const terrain = {
+    width: 20, height: 100, cellSize: 0.25, originY: -50,
+    columns: 80, rows: 400,
+    mask: new Array(80 * 400).fill(0),
+    materialMask: new Array(80 * 400).fill(0),
+    surfaceHeights: new Array(80).fill(0)
+  };
+  const launch = AiTrajectory.findClearLaunchOrigin(
+    { x: 4, y: 0.65 }, 0, terrain, 0.13, 1.8
+  );
+  const path = AiTrajectory.simulate({
+    origin: launch, angle: 0, power: 65, terrain, worldWidth: 20,
+    gravity: 10, timeStep: 1 / 50, maxTime: 6, projectileRadius: 0.075
+  });
+  const point = path.points[15];
+  const snapshot = AiSnapshot.create({
+    turnNumber: base.turnNumber,
+    actor: base.actor,
+    allies: base.allies,
+    terrain,
+    hazards: base.hazards,
+    enemyTracks: [{
+      id: "blue-1", team: 0,
+      lastKnown: { x: point.x, y: point.y - 0.72 },
+      lastObservedTurn: 4, confidence: 1, uncertaintyRadius: 0
+    }],
+    settings: base.settings
+  });
+  const candidates = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "sprocket", specialCooldown: 0, difficulty: "hard"
+  });
+  assert.ok(candidates.length > 0);
+  assert.equal(candidates[0].specialBehavior, "scatter");
+  assert.ok(candidates[0].expectedDamage > 0);
+  assert.ok([35, 50, 65, 80, 95, 100].includes(candidates[0].power));
 });
