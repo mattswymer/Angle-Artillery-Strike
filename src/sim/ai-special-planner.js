@@ -124,6 +124,97 @@
     });
   }
 
+
+  const FLAME_RANGE = 5.4;
+  const FLAME_CONE_DEGREES = 55;
+  const FLAME_INNER_RANGE = 2.7;
+  const FLAME_INNER_DAMAGE = 50;
+  const FLAME_OUTER_DAMAGE = 25;
+  const FLAME_FRIENDLY_FIRE_WEIGHT = 1.15;
+
+  function terrainBlocks(snapshot, from, to) {
+    const terrain = snapshot.terrain;
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    const steps = Math.max(1, Math.ceil(distance / Math.max(0.04, terrain.cellSize * 0.45)));
+    for (let step = 1; step < steps; step++) {
+      const fraction = step / steps;
+      const x = from.x + (to.x - from.x) * fraction;
+      const y = from.y + (to.y - from.y) * fraction;
+      const column = Math.floor(x / terrain.cellSize);
+      const row = Math.floor((y - terrain.originY) / terrain.cellSize);
+      if (column < 0 || column >= terrain.columns || row < 0 || row >= terrain.rows) continue;
+      if (terrain.mask[row * terrain.columns + column]) return true;
+    }
+    return false;
+  }
+
+  function evaluateFlamethrower(snapshot, options, level) {
+    if (options.characterId !== "torch") return null;
+    const actor = snapshot.actor;
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    if (!enemies.length) return null;
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const confidenceOf = track => Number.isFinite(track.confidence)
+      ? Math.max(0, Math.min(1, track.confidence)) : 0.5;
+    let best = null;
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const radians = angleDegrees * Math.PI / 180;
+      const direction = { x: Math.cos(radians), y: Math.sin(radians) };
+      const origin = { x: actor.x, y: actor.y + 0.65 };
+      let expectedDamage = 0;
+      let expectedFriendlyDamage = 0;
+      let affectedEnemies = 0;
+      for (const enemy of enemies) {
+        const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.65 };
+        const dx = target.x - origin.x, dy = target.y - origin.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance < 0.05 || distance > FLAME_RANGE) continue;
+        const dot = (dx * direction.x + dy * direction.y) / distance;
+        if (dot < Math.cos(FLAME_CONE_DEGREES * Math.PI / 360)) continue;
+        if (terrainBlocks(snapshot, origin, target)) continue;
+        const uncertainty = Number.isFinite(enemy.uncertaintyRadius)
+          ? Math.max(0, enemy.uncertaintyRadius) : 1.5;
+        const confidence = confidenceOf(enemy);
+        const spatialCertainty = 1 / (1 + uncertainty * 0.45);
+        const expected = distance <= FLAME_INNER_RANGE ? FLAME_INNER_DAMAGE : FLAME_OUTER_DAMAGE;
+        expectedDamage += expected * confidence * spatialCertainty;
+        affectedEnemies++;
+      }
+      for (const ally of allies) {
+        const target = { x: ally.x, y: ally.y + 0.65 };
+        const dx = target.x - origin.x, dy = target.y - origin.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance < 0.05 || distance > FLAME_RANGE) continue;
+        const dot = (dx * direction.x + dy * direction.y) / distance;
+        if (dot < Math.cos(FLAME_CONE_DEGREES * Math.PI / 360)) continue;
+        if (terrainBlocks(snapshot, origin, target)) continue;
+        expectedFriendlyDamage += (distance <= FLAME_INNER_RANGE
+          ? FLAME_INNER_DAMAGE : FLAME_OUTER_DAMAGE);
+      }
+      const score = expectedDamage - expectedFriendlyDamage * FLAME_FRIENDLY_FIRE_WEIGHT;
+      if (affectedEnemies && score > (best?.score ?? 0)) {
+        best = Object.freeze({
+          type: "attack",
+          attackType: "special",
+          specialBehavior: "flamethrower",
+          targetId: null,
+          angleDegrees,
+          score,
+          expectedDamage,
+          expectedFriendlyDamage,
+          affectedEnemies,
+          expectedHealing: 0,
+          knockoffScore: 0,
+          indirectScore: 0,
+          reason: "Flamethrower can reach " + affectedEnemies + " enemy target(s)"
+        });
+      }
+    }
+    if (!best || best.score < (level === "easy" ? 12 : 8)) return null;
+    return best;
+  }
+
   function evaluateSpecials(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain ||
         !Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
@@ -135,7 +226,8 @@
     const level = difficulty(options.difficulty || snapshot.settings?.difficulty);
     const candidates = [
       evaluateFortify(snapshot, { ...options, characterId }, level),
-      evaluateShockwave(snapshot, { ...options, characterId }, level)
+      evaluateShockwave(snapshot, { ...options, characterId }, level),
+      evaluateFlamethrower(snapshot, { ...options, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -143,6 +235,7 @@
 
   return {
     FORTIFY_HEAL, FORTIFY_WEIGHTS, SHOCKWAVE_RADIUS, SHOCKWAVE_STRENGTH,
-    SHOCKWAVE_WEIGHTS, FRIENDLY_EDGE_PENALTY, radialImpulse, evaluateSpecials
+    SHOCKWAVE_WEIGHTS, FRIENDLY_EDGE_PENALTY, FLAME_RANGE, FLAME_CONE_DEGREES,
+    terrainBlocks, radialImpulse, evaluateSpecials
   };
 });
