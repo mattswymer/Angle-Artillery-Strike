@@ -228,7 +228,7 @@ Never log hidden enemy coordinates as if they were known to the AI.
 
 ## Implementation sequence
 
-1. **Read-only game adapter and hazard snapshot.** Define exactly what the planner may inspect. Add tests proving that enemy live positions are not included in its input.
+1. **Read-only game adapter and hazard snapshot.** Foundation implemented: the live-state adapter copies the acting character, allies, terrain, hazards, and supplied enemy tracks into an immutable allowlisted snapshot. The hazard manager exposes detached barrel, mine, and fire records. Tests verify that physics bodies and live enemy coordinates do not reach the planner. The remaining part of this step is connecting the observation model that supplies legitimate enemy tracks.
 2. **Information model.** Implement observation, last-known positions, uncertainty growth, confidence, and refresh behavior. Test stationary, moving, hidden, and newly observed targets.
 3. **Tactical evaluator.** Start with direct shots, knock-off estimates, immediate hazard danger, and useful movement. Add indirect damage and special-effect reasoning only after the first cases are reliable.
 4. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
