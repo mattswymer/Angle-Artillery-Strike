@@ -1,0 +1,190 @@
+(function (root, factory) {
+  const api = factory(
+    typeof module === "object" && module.exports ? require("./ai-trajectory.js") : root.AiTrajectory
+  );
+  if (typeof module === "object" && module.exports) module.exports = api;
+  if (root) root.AiAttackPlanner = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function (AiTrajectory) {
+  "use strict";
+
+  const DEFAULT_POWERS = Object.freeze([35, 50, 65, 80, 95, 100]);
+  const DEFAULT_ANGLE_STEP = 5;
+  const TARGET_HEIGHT = 0.72;
+  const TARGET_HIT_RADIUS = 0.46;
+  const FRIENDLY_HIT_RADIUS = 0.5;
+  const CHEST_DAMAGE = 40;
+  const KNOCKOFF_EDGE_RANGE = 6;
+  const KNOCKOFF_CONFIDENCE = 0.65;
+  const KNOCKOFF_WEIGHTS = Object.freeze({ easy: 0, medium: 30, hard: 220 });
+
+  function finite(value, label) {
+    if (!Number.isFinite(value)) throw new TypeError(label + " must be finite");
+    return value;
+  }
+
+  function living(combatant) {
+    return combatant && combatant.eliminated !== true && combatant.health !== 0;
+  }
+
+  function evaluateAttacks(snapshot, options = {}) {
+    if (!snapshot || !snapshot.actor || !snapshot.terrain) {
+      throw new TypeError("an AI battlefield snapshot is required");
+    }
+    if (!Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
+      throw new TypeError("snapshot enemyTracks and allies must be arrays");
+    }
+    const muzzle = options.muzzleOrigin;
+    if (muzzle && (!Number.isFinite(muzzle.x) || !Number.isFinite(muzzle.y))) {
+      throw new TypeError("muzzleOrigin must contain finite coordinates");
+    }
+    const muzzleByAngle = new Map();
+    if (options.muzzleOrigins != null) {
+      if (!Array.isArray(options.muzzleOrigins)) {
+        throw new TypeError("muzzleOrigins must be an array");
+      }
+      for (const entry of options.muzzleOrigins) {
+        if (!entry || !Number.isFinite(entry.angleDegrees) ||
+            !Number.isFinite(entry.x) || !Number.isFinite(entry.y)) {
+          throw new TypeError("each muzzle origin requires finite angleDegrees, x, and y");
+        }
+        muzzleByAngle.set(((entry.angleDegrees % 360) + 360) % 360, {
+          x: entry.x, y: entry.y
+        });
+      }
+    }
+    if (!muzzle && muzzleByAngle.size === 0) {
+      throw new TypeError("muzzleOrigin or angle-specific muzzleOrigins are required");
+    }
+
+    const angleStep = Number.isFinite(options.angleStepDegrees)
+      ? options.angleStepDegrees : DEFAULT_ANGLE_STEP;
+    const powers = Array.isArray(options.powers) ? options.powers.slice() : DEFAULT_POWERS.slice();
+    const targetHeight = Number.isFinite(options.targetHeight) ? options.targetHeight : TARGET_HEIGHT;
+    const hitRadius = Number.isFinite(options.hitRadius) ? options.hitRadius : TARGET_HIT_RADIUS;
+    const friendlyRadius = Number.isFinite(options.friendlyHitRadius)
+      ? options.friendlyHitRadius : FRIENDLY_HIT_RADIUS;
+    const directDamage = Number.isFinite(options.directDamage) ? options.directDamage : CHEST_DAMAGE;
+    const maxCandidates = Number.isInteger(options.maxCandidates)
+      ? Math.max(1, options.maxCandidates) : 12;
+
+    if (!(angleStep > 0 && angleStep <= 45) || !powers.length ||
+        powers.some(power => !Number.isFinite(power) || power < 10 || power > 100) ||
+        !(hitRadius > 0) || !(friendlyRadius > 0) || !(directDamage > 0)) {
+      throw new RangeError("invalid attack-planning parameters");
+    }
+
+    const enemies = snapshot.enemyTracks.filter(track =>
+      track && track.lastKnown && Number.isFinite(track.lastKnown.x) &&
+      Number.isFinite(track.lastKnown.y) && track.uncertaintyRadius >= 0
+    );
+    if (!enemies.length) return Object.freeze([]);
+
+    const allies = snapshot.allies.filter(living);
+    const candidates = [];
+    const terrain = snapshot.terrain;
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : terrain.width;
+
+    for (let angle = 0; angle < 360; angle += angleStep) {
+      const angleMuzzle = muzzleByAngle.get(angle) || muzzle;
+      if (!angleMuzzle) continue;
+      const launch = AiTrajectory.findClearLaunchOrigin(angleMuzzle, angle, terrain, 0.13, 1.8);
+      if (!launch) continue;
+
+      for (const power of powers) {
+        const path = AiTrajectory.simulate({
+          origin: launch,
+          angle,
+          power,
+          terrain,
+          worldWidth,
+          gravity: Number.isFinite(options.gravity) ? options.gravity : 10,
+          timeStep: Number.isFinite(options.timeStep) ? options.timeStep : 1 / 50,
+          maxTime: Number.isFinite(options.maxTime) ? options.maxTime : 6,
+          projectileRadius: 0.105
+        });
+
+        for (const enemy of enemies) {
+          const target = {
+            x: enemy.lastKnown.x,
+            y: enemy.lastKnown.y + targetHeight
+          };
+          const closest = AiTrajectory.closestApproach(path.points, target);
+          const rawProbability = AiTrajectory.hitProbability(
+            closest.distance, enemy.uncertaintyRadius, hitRadius
+          );
+          const confidence = Number.isFinite(enemy.confidence)
+            ? Math.max(0, Math.min(1, enemy.confidence)) : 1;
+          const probability = rawProbability * confidence;
+          if (probability <= 0.015) continue;
+
+          const friendlyBlock = allies.some(ally => {
+            const allyApproach = AiTrajectory.closestApproach(path.points, {
+              x: ally.x,
+              y: ally.y + targetHeight
+            });
+            return allyApproach.distance <= friendlyRadius &&
+              allyApproach.time <= closest.time;
+          });
+          if (friendlyBlock) continue;
+
+          const expectedDamage = directDamage * probability;
+          const horizontalDirection = Math.cos(angle * Math.PI / 180);
+          const edgeDistance = horizontalDirection < -0.05
+            ? enemy.lastKnown.x
+            : horizontalDirection > 0.05
+              ? worldWidth - enemy.lastKnown.x
+              : Infinity;
+          const edgeFactor = Math.max(0, Math.min(1,
+            (KNOCKOFF_EDGE_RANGE - edgeDistance) / KNOCKOFF_EDGE_RANGE));
+          const knockoffProbability = probability * edgeFactor * KNOCKOFF_CONFIDENCE;
+          const difficulty = String(snapshot.settings?.difficulty || "medium").toLowerCase();
+          const knockoffWeight = KNOCKOFF_WEIGHTS[difficulty] ?? KNOCKOFF_WEIGHTS.medium;
+          const knockoffScore = knockoffProbability * knockoffWeight;
+          candidates.push(Object.freeze({
+            type: "attack",
+            attackType: "normal",
+            targetId: enemy.id,
+            angleDegrees: angle,
+            power,
+            score: expectedDamage + knockoffScore,
+            expectedDamage,
+            hitProbability: probability,
+            knockoffProbability,
+            knockoffScore,
+            closestApproach: closest.distance,
+            estimatedImpact: Object.freeze({
+              type: path.impact.type,
+              x: path.impact.x,
+              y: path.impact.y,
+              time: path.impact.time
+            }),
+            reason: knockoffScore > expectedDamage
+              ? "Estimated direct hit also creates a strong knock-off opportunity"
+              : "Best estimated direct-hit opportunity against last-known target position"
+          }));
+        }
+      }
+    }
+
+    candidates.sort((a, b) =>
+      b.score - a.score ||
+      b.hitProbability - a.hitProbability ||
+      a.power - b.power ||
+      a.angleDegrees - b.angleDegrees
+    );
+
+    return Object.freeze(candidates.slice(0, maxCandidates));
+  }
+
+  function chooseAttack(snapshot, options = {}) {
+    return evaluateAttacks(snapshot, { ...options, maxCandidates: 1 })[0] || null;
+  }
+
+  return {
+    evaluateAttacks, chooseAttack,
+    DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
+    TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
+    KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS
+  };
+});

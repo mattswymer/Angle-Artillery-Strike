@@ -1,0 +1,201 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const AiSnapshot = require("../src/sim/ai-snapshot.js");
+const AttackPlanner = require("../src/sim/ai-attack-planner.js");
+
+function createSnapshot({ targetX = 25, targetY = 2.1, uncertainty = 0.1, confidence = 0.95, allies = [], actorX = 5 } = {}) {
+  const width = 84;
+  const height = 15;
+  const cellSize = 1;
+  const columns = width / cellSize;
+  const rows = height / cellSize;
+  return AiSnapshot.create({
+    turnNumber: 10,
+    actor: { id: "red-1", team: 1, x: actorX, y: 3, health: 100, maxHealth: 100, active: true, facing: -1 },
+    allies,
+    terrain: {
+      width, height, cellSize, originY: -7.5, columns, rows,
+      mask: new Array(columns * rows).fill(0),
+      materialMask: new Array(columns * rows).fill(0),
+      surfaceHeights: [2, 2]
+    },
+    hazards: { barrels: [], mines: [], fires: [], constants: {} },
+    enemyTracks: [{
+      id: "blue-1", team: 0,
+      lastKnown: { x: targetX, y: targetY },
+      lastObservedTurn: 8, confidence, uncertaintyRadius: uncertainty,
+      movement: { x: 0, y: 0 }, currentlyObservable: false
+    }],
+    settings: { difficulty: "medium", worldWidth: width, hazardsEnabled: true }
+  });
+}
+
+const launch = { x: 5, y: 3.5 };
+
+test("direct-shot planner finds a useful ballistic shot using only the enemy track", () => {
+  const snapshot = createSnapshot();
+  const result = AttackPlanner.chooseAttack(snapshot, { muzzleOrigin: launch });
+
+  assert.ok(result);
+  assert.equal(result.type, "attack");
+  assert.equal(result.attackType, "normal");
+  assert.equal(result.targetId, "blue-1");
+  assert.ok(result.hitProbability > 0.5);
+  assert.ok(result.expectedDamage > 20);
+  assert.ok(result.angleDegrees >= 0 && result.angleDegrees < 360);
+  assert.ok(result.power >= 10 && result.power <= 100);
+  assert.equal("liveEnemy" in result, false);
+});
+
+test("direct-shot planner ranks candidates by expected damage", () => {
+  const results = AttackPlanner.evaluateAttacks(createSnapshot(), {
+    muzzleOrigin: launch,
+    maxCandidates: 10
+  });
+
+  assert.ok(results.length > 1);
+  for (let index = 1; index < results.length; index++) {
+    assert.ok(results[index - 1].score >= results[index].score);
+  }
+});
+
+test("stale, uncertain enemy tracks produce lower expected damage", () => {
+  const precise = AttackPlanner.chooseAttack(createSnapshot({
+    uncertainty: 0.1, confidence: 0.95
+  }), { muzzleOrigin: launch });
+  const uncertain = AttackPlanner.chooseAttack(createSnapshot({
+    uncertainty: 2, confidence: 0.35
+  }), { muzzleOrigin: launch });
+
+  assert.ok(precise);
+  assert.ok(uncertain);
+  assert.ok(uncertain.expectedDamage < precise.expectedDamage);
+});
+
+test("planner rejects a shot that would hit a teammate before the enemy", () => {
+  const snapshot = createSnapshot({
+    allies: [{
+      id: "red-2", team: 1, x: 25, y: 2.1,
+      health: 100, maxHealth: 100, active: true
+    }]
+  });
+  const result = AttackPlanner.chooseAttack(snapshot, { muzzleOrigin: launch });
+
+  assert.equal(result, null);
+});
+
+test("a solid full-height barrier prevents direct-shot candidates", () => {
+  const snapshot = createSnapshot();
+  const terrain = {
+    width: 84, height: 70, cellSize: 1, originY: -7.5,
+    columns: 84, rows: 70,
+    mask: new Array(84 * 70).fill(0),
+    materialMask: new Array(84 * 70).fill(0),
+    surfaceHeights: [2, 2]
+  };
+  for (let row = 0; row < terrain.rows; row++) terrain.mask[row * terrain.columns + 15] = 1;
+  const blocked = AiSnapshot.create({
+    turnNumber: snapshot.turnNumber,
+    actor: snapshot.actor,
+    allies: snapshot.allies,
+    terrain,
+    hazards: snapshot.hazards,
+    enemyTracks: snapshot.enemyTracks,
+    settings: snapshot.settings
+  });
+
+  assert.equal(AttackPlanner.chooseAttack(blocked, { muzzleOrigin: launch }), null);
+});
+
+test("planner returns no candidates when there are no enemy tracks", () => {
+  const snapshot = createSnapshot();
+  const empty = AiSnapshot.create({
+    turnNumber: snapshot.turnNumber,
+    actor: snapshot.actor,
+    allies: snapshot.allies,
+    terrain: snapshot.terrain,
+    hazards: snapshot.hazards,
+    enemyTracks: [],
+    settings: snapshot.settings
+  });
+
+  assert.deepEqual(AttackPlanner.evaluateAttacks(empty, { muzzleOrigin: launch }), []);
+  assert.equal(AttackPlanner.chooseAttack(empty, { muzzleOrigin: launch }), null);
+});
+
+test("planner requires an explicit muzzle origin and rejects invalid search settings", () => {
+  const snapshot = createSnapshot();
+  assert.throws(() => AttackPlanner.chooseAttack(snapshot), /muzzleOrigin or angle-specific muzzleOrigins are required/);
+  assert.throws(() => AttackPlanner.evaluateAttacks(snapshot, {
+    muzzleOrigin: launch, angleStepDegrees: 0
+  }), /invalid attack-planning parameters/);
+});
+
+test("planner does not mutate the immutable battlefield snapshot", () => {
+  const snapshot = createSnapshot();
+  const before = JSON.stringify(snapshot);
+  AttackPlanner.evaluateAttacks(snapshot, { muzzleOrigin: launch });
+  assert.equal(JSON.stringify(snapshot), before);
+});
+
+test("planner accepts angle-specific muzzle origins for the actor's real firing pose", () => {
+  const muzzleOrigins = Array.from({ length: 72 }, (_, index) => ({
+    angleDegrees: index * 5,
+    x: launch.x + (index % 2 ? 0.015 : -0.015),
+    y: launch.y + (index % 3 ? 0.01 : -0.01)
+  }));
+  const result = AttackPlanner.chooseAttack(createSnapshot(), { muzzleOrigins });
+
+  assert.ok(result);
+  assert.equal(result.targetId, "blue-1");
+});
+
+test("planner validates angle-specific muzzle origin records", () => {
+  assert.throws(() => AttackPlanner.chooseAttack(createSnapshot(), {
+    muzzleOrigins: [{ angleDegrees: 5, x: 1 }]
+  }), /each muzzle origin requires finite/);
+});
+
+test("Hard gives a strong edge knock-off opportunity more weight than Medium or Easy", () => {
+  const snapshotFor = difficulty => {
+    const base = createSnapshot({ targetX: 80, targetY: 2.1, actorX: 78 });
+    return AiSnapshot.create({
+      turnNumber: base.turnNumber,
+      actor: base.actor,
+      allies: base.allies,
+      terrain: base.terrain,
+      hazards: base.hazards,
+      enemyTracks: base.enemyTracks,
+      settings: { ...base.settings, difficulty }
+    });
+  };
+  const hard = AttackPlanner.chooseAttack(snapshotFor("hard"), {
+    muzzleOrigin: { x: 78, y: 3.5 }
+  });
+  const medium = AttackPlanner.chooseAttack(snapshotFor("medium"), {
+    muzzleOrigin: { x: 78, y: 3.5 }
+  });
+  const easy = AttackPlanner.chooseAttack(snapshotFor("easy"), {
+    muzzleOrigin: { x: 78, y: 3.5 }
+  });
+
+  assert.ok(hard);
+  assert.ok(medium);
+  assert.ok(easy);
+  assert.ok(hard.knockoffScore > medium.knockoffScore);
+  assert.ok(medium.knockoffScore > easy.knockoffScore);
+  assert.ok(hard.score > medium.score);
+  assert.equal(easy.knockoffScore, 0);
+});
+
+test("planner does not reward a shot that pushes an edge target back toward safety", () => {
+  const snapshot = createSnapshot({ targetX: 80, targetY: 2.1, actorX: 83 });
+  const result = AttackPlanner.chooseAttack(snapshot, {
+    muzzleOrigin: { x: 83, y: 3.5 }
+  });
+
+  assert.ok(result);
+  assert.equal(result.knockoffScore, 0);
+});

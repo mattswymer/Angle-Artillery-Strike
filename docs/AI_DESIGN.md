@@ -37,6 +37,20 @@ There is no combat AI controller, candidate-action evaluator, movement planner, 
 - Build the planner input through an explicit allowlist snapshot. The planner receives copied actor/allies, terrain occupancy/material arrays, hazard records, settings, and last-known enemy tracks only.
 - Keep the first implementation browser-native JavaScript and consistent with the existing CommonJS/browser-global module pattern.
 
+## Ballistic prediction foundation
+
+The first tactical-planning primitive is `src/sim/ai-trajectory.js`. It predicts ordinary ballistic projectiles using the game's reference speed (`sqrt(worldWidth * gravity)` at 100 power), gravity, and fixed-step timing. It checks the copied terrain occupancy mask along each projectile segment, accounts for projectile radius, and treats the left/right/bottom boundaries as lethal while leaving the upper world open. It also provides closest-approach and uncertainty-weighted hit-probability helpers. The predictor is pure: it reads the snapshot and returns a path/result without changing terrain or physics state.
+
+This is a prediction primitive, not a finished aiming AI. It does not yet model character hitboxes, ragdoll poses, explosive splash, special weapons, knockback, or terrain changes during flight. Those must be layered on deliberately and tested against the live game's behavior.
+
+## Initial direct-shot evaluator
+
+The first evaluator lives in `src/sim/ai-attack-planner.js`. It searches a bounded set of angles and power levels, runs the pure trajectory predictor, and scores the best approach to each enemy's last-known torso area. Hit probability is reduced by both positional uncertainty and track confidence. A candidate is discarded when a known teammate would be hit before the target. The caller supplies either the actor's current muzzle origin or precomputed angle-specific muzzle origins from the actor's firing pose; the planner does not reach into live character or enemy objects.
+
+A first knock-off heuristic adds value when a shot is travelling toward the nearest left/right lethal boundary and the target is already close to that edge. Easy ignores this bonus, Medium gives it modest weight, and Hard gives it substantial weight. This is an opportunity score, not a claim that the target is guaranteed to fall; actual impulse direction, terrain support, and ragdoll motion still need better prediction.
+
+This is intentionally narrow. It currently evaluates normal direct shots only. It does not yet score knock-offs, splash/indirect damage, special weapons, protection, hazards, movement, or difficulty priorities. Those should be added as separate scoring terms with their own scenario tests rather than folded into an opaque score.
+
 ## Core decision model
 
 The AI has three cooperating layers.
@@ -231,7 +245,7 @@ Never log hidden enemy coordinates as if they were known to the AI.
 1. **Read-only game adapter and hazard snapshot.** Implemented: the live-state adapter copies the acting character, allies, terrain, hazards, and supplied enemy tracks into an immutable allowlisted snapshot. The hazard manager exposes detached barrel, mine, and fire records. Tests verify that physics bodies and live enemy coordinates do not reach the planner.
 2. **Enemy information model.** Initial implementation added: start-of-match observations, terrain-based line-of-sight checks, last-known tracks, deterministic difficulty-dependent observation error, and increasing uncertainty/confidence decay while unobserved. Tests cover visibility, stale tracks, refresh, difficulty precision, and elimination cleanup.
 3. **Information model refinement and live integration.** Connect the model to the live match lifecycle and test stationary, moving, hidden, and newly observed targets.
-4. **Tactical evaluator.** Start with direct shots, knock-off estimates, immediate hazard danger, and useful movement. Add indirect damage and special-effect reasoning only after the first cases are reliable.
+4. **Tactical evaluator.** Initial direct-shot candidate search is implemented: ballistic candidates are scored against last-known enemy tracks using uncertainty and confidence, and shots crossing a teammate first are rejected. A preliminary left/right edge knock-off bonus now varies by difficulty (Easy ignores it, Medium values it modestly, Hard values it strongly). Remaining work: reliable knock-off/impulse prediction, immediate hazard danger, protection, useful movement, indirect damage, and special-effect reasoning.
 5. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
 6. **AI turn integration.** Connect the selected action to the same live movement and firing functions used by humans.
 7. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
