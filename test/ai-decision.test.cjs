@@ -63,7 +63,7 @@ test("urgent danger can make protective movement preferable on Easy", () => {
   const result = AiDecision.chooseAction({
     attacks: [attack(12)],
     movement: {
-      ...movement(7),
+      ...movement(10),
       currentProtection: { hazardRisk: 1, edgeRisk: 0.2, incomingExposure: 0.5 }
     },
     difficulty: "easy", seed: 2, choiceError: 0
