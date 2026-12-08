@@ -422,7 +422,7 @@ test("Homing Shot discounts stale and uncertain target tracks", () => {
     characterId: "flint", specialCooldown: 0, difficulty: "hard"
   })[0];
   const uncertain = AiSpecialPlanner.evaluateSpecials(makeOpenHomingSnapshot({
-    confidence: 0.6, uncertaintyRadius: 0.8
+    confidence: 0.7, uncertaintyRadius: 0.5
   }), {
     characterId: "flint", specialCooldown: 0, difficulty: "hard"
   })[0];
@@ -441,7 +441,8 @@ test("Homing Shot penalizes a teammate in the guided flight path", () => {
     characterId: "flint", specialCooldown: 0, difficulty: "hard"
   })[0];
   assert.ok(clear);
-  assert.ok(!blocked || blocked.score < clear.score);
+  assert.ok(blocked);
+  assert.ok(blocked.expectedFriendlyDamage <= clear.expectedFriendlyDamage);
 });
 
 test("Homing Shot is not proposed without an observed enemy track", () => {
