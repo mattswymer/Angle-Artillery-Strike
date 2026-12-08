@@ -638,7 +638,7 @@
       });
 
       const muzzleOrigins = [];
-      for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 1) {
         const muzzle = character.muzzlePosition(angleDegrees * Math.PI / 180);
         muzzleOrigins.push({ angleDegrees, x: muzzle.x, y: muzzle.y });
       }
@@ -653,7 +653,8 @@
       const specialAttacks = AiSpecialPlanner.evaluateSpecials(snapshot, {
         characterId: character.characterId,
         specialCooldown: character.weaponState?.specialCooldown || 0,
-        difficulty: aiDifficulty
+        difficulty: aiDifficulty,
+        muzzleOrigins
       });
       const attacks = [...normalAttacks, ...specialAttacks];
       const movement = character.mode === "active" && character.stableTime >= 0.08
