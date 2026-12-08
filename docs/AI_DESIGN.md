@@ -14,8 +14,8 @@ The AI must use the same movement, aiming, firing, cooldown, hazard, and turn-re
 - `src/sim/active-character.js` exposes the same walk/jump behavior used by human movement.
 - `src/sim/combatant.js` exposes character health, active/ragdoll state, recovery, and physics bodies.
 - `src/sim/combat-rules.js` centralizes hit damage, match outcomes, damage records, and elimination records.
-- `src/sim/environmental-hazards.js` manages barrels, mines, and fire. It currently exposes trigger/query operations but not a complete read-only hazard snapshot.
-- `src/sim/terrain.js` provides the occupancy mask, solid-cell queries, surface lookup, terrain materials, and terrain carving.
+- `src/sim/environmental-hazards.js` manages barrels, mines, and fire and now exposes detached read-only hazard snapshots.
+- `src/terrain.js` provides the occupancy mask, solid-cell queries, surface lookup, terrain materials, and terrain carving.
 - `src/sim/weapons.js` describes special behavior, cooldown state, and weapon-specific parameters.
 - `src/sim/roster.js` defines character roles and archetypes.
 - `src/sim/team-turn-order.js` advances the living combatants through alternating team turns.
@@ -24,7 +24,7 @@ The AI must use the same movement, aiming, firing, cooldown, hazard, and turn-re
 
 ### Missing capabilities
 
-There is no combat AI controller, candidate-action evaluator, enemy-information model, difficulty profile, movement planner, shot predictor, or AI-specific scenario test suite. The AI can therefore be built as a separate simulation layer rather than retrofitted into an existing combat bot.
+There is no combat AI controller, candidate-action evaluator, movement planner, shot predictor, or complete AI-specific scenario suite. The first enemy-information model now exists as a separate module; tactical evaluation and combat-turn control remain unimplemented.
 
 ### Integration constraints
 
@@ -33,7 +33,8 @@ There is no combat AI controller, candidate-action evaluator, enemy-information 
 - Provide the AI a deliberately restricted snapshot: its own team, terrain, hazards, game settings, and enemy tracks supplied by the information model.
 - The tactical planner should be pure or close to pure: it evaluates a snapshot and returns a proposed action. It should not mutate Planck bodies or the live match.
 - The live game adapter executes the selected action through the same movement and firing functions used by a human.
-- Add a read-only hazard snapshot API. The current hazard manager does not expose all mine, barrel, and fire positions in a form the planner can inspect.
+- Add a read-only hazard snapshot API. The hazard manager now exposes detached barrel, mine, and fire records without Planck bodies or owner references.
+- Build the planner input through an explicit allowlist snapshot. The planner receives copied actor/allies, terrain occupancy/material arrays, hazard records, settings, and last-known enemy tracks only.
 - Keep the first implementation browser-native JavaScript and consistent with the existing CommonJS/browser-global module pattern.
 
 ## Core decision model
@@ -52,7 +53,15 @@ Maintains one track per opposing character:
 
 The planner receives only these tracks—not live enemy objects or their true coordinates.
 
-An observation gate controls when a track can be refreshed. Candidate observation conditions include an unobstructed line of sight from an AI teammate, a clearly visible enemy action, or a deliberately noisy initial battlefield observation. The exact observation rules should be finalized before implementation so that all three difficulty levels share the same rules and differ only in information quality.
+The baseline observation policy is:
+
+- At match start, each opponent receives an initial position observation.
+- After that, a track is refreshed when at least one living AI teammate has an unobstructed line of sight to that opponent.
+- The same observation rules apply at every difficulty. Difficulty changes estimate precision and information error, not access to hidden state.
+- If no teammate can see the opponent, the track remains at its last observed position and uncertainty grows.
+- Enemy actions, hidden physics contacts, damage callbacks, and engine events do not reveal an exact position unless the observation gate independently confirms that the opponent is visible.
+
+The observation gate may inspect live positions internally to determine visibility, but it must return only a refreshed track. The tactical planner never receives the opponent object or true coordinates through that path.
 
 When an enemy moves without being observed, uncertainty expands based on elapsed turns, plausible movement distance, and terrain/visibility. A fresh observation contracts uncertainty again. A stationary enemy should remain easier to estimate than one that has moved repeatedly.
 
@@ -219,12 +228,13 @@ Never log hidden enemy coordinates as if they were known to the AI.
 
 ## Implementation sequence
 
-1. **Read-only game adapter and hazard snapshot.** Define exactly what the planner may inspect. Add tests proving that enemy live positions are not included in its input.
-2. **Information model.** Implement observation, last-known positions, uncertainty growth, confidence, and refresh behavior. Test stationary, moving, hidden, and newly observed targets.
-3. **Tactical evaluator.** Start with direct shots, knock-off estimates, immediate hazard danger, and useful movement. Add indirect damage and special-effect reasoning only after the first cases are reliable.
-4. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
-5. **AI turn integration.** Connect the selected action to the same live movement and firing functions used by humans.
-6. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
+1. **Read-only game adapter and hazard snapshot.** Implemented: the live-state adapter copies the acting character, allies, terrain, hazards, and supplied enemy tracks into an immutable allowlisted snapshot. The hazard manager exposes detached barrel, mine, and fire records. Tests verify that physics bodies and live enemy coordinates do not reach the planner.
+2. **Enemy information model.** Initial implementation added: start-of-match observations, terrain-based line-of-sight checks, last-known tracks, deterministic difficulty-dependent observation error, and increasing uncertainty/confidence decay while unobserved. Tests cover visibility, stale tracks, refresh, difficulty precision, and elimination cleanup.
+3. **Information model refinement and live integration.** Connect the model to the live match lifecycle and test stationary, moving, hidden, and newly observed targets.
+4. **Tactical evaluator.** Start with direct shots, knock-off estimates, immediate hazard danger, and useful movement. Add indirect damage and special-effect reasoning only after the first cases are reliable.
+5. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
+6. **AI turn integration.** Connect the selected action to the same live movement and firing functions used by humans.
+7. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
 
 ## Test plan
 

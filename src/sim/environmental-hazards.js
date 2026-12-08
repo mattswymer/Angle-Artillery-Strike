@@ -155,6 +155,45 @@
       return null;
     }
 
+  function snapshot() {
+      const barrels = [];
+      const mines = [];
+      const firePatches = [];
+
+      for (const hazard of hazards.values()) {
+        const position = hazard.body.getPosition();
+        const record = Object.freeze({
+          id: hazard.id,
+          x: position.x,
+          y: position.y,
+          radius: hazard.radius,
+          armed: hazard.type !== "landmine" || hazard.armed
+        });
+        if (hazard.type === "landmine") mines.push(record);
+        else if (hazard.type === "explosive-barrel") barrels.push(record);
+      }
+
+      for (const fire of fires.values()) {
+        const position = fire.body.getPosition();
+        firePatches.push(Object.freeze({
+          id: fire.id,
+          x: position.x,
+          y: position.y,
+          radius: fire.radius
+        }));
+      }
+
+      return Object.freeze({
+        barrels: Object.freeze(barrels),
+        mines: Object.freeze(mines),
+        fires: Object.freeze(firePatches),
+        constants: Object.freeze({
+          mineTriggerRadius: MINE_TRIGGER_RADIUS,
+          fireRadius: FIRE_RADIUS
+        })
+      });
+    }
+
     function draw(context, worldToScreen, time = 0) {
       for (const fire of fires.values()) {
         const p = fire.body.getPosition();
@@ -245,7 +284,7 @@
       add: (x, y) => addType("explosive-barrel", x, y),
       addMine: (x, y, owner = null) => addType("landmine", x, y, owner),
       addFire, tickFire,
-      get, trigger, triggerWithin, triggerTypeWithin, triggerNearby, draw,
+      get, snapshot, trigger, triggerWithin, triggerTypeWithin, triggerNearby, draw,
       get count() { return hazards.size; },
       get barrelCount() { return [...hazards.values()].filter(h => h.type === "explosive-barrel").length; },
       get mineCount() { return [...hazards.values()].filter(h => h.type === "landmine").length; },
