@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const AiSnapshot = require("../src/sim/ai-snapshot.js");
 const AiSpecialPlanner = require("../src/sim/ai-special-planner.js");
 
-function makeSnapshot({ health = 100, maxHealth = 100, actorX = 14, enemies = [], allies = [], difficulty = "medium" } = {}) {
+function makeSnapshot({ health = 100, maxHealth = 100, actorX = 14, actorY = 0.025, enemies = [], allies = [], difficulty = "medium" } = {}) {
   const width = 20, height = 10, cellSize = 0.25, originY = -2.5;
   const columns = width / cellSize, rows = height / cellSize;
   const mask = new Array(columns * rows).fill(0);
@@ -15,7 +15,7 @@ function makeSnapshot({ health = 100, maxHealth = 100, actorX = 14, enemies = []
   }
   return AiSnapshot.create({
     turnNumber: 4,
-    actor: { id: "red-1", team: 1, x: actorX, y: 0.025, health, maxHealth },
+    actor: { id: "red-1", team: 1, x: actorX, y: actorY, health, maxHealth },
     allies,
     terrain: {
       width, height, cellSize, originY, columns, rows, mask,
@@ -131,9 +131,9 @@ test("unknown characters do not receive an invented special ability", () => {
 
 test("Torch evaluates Flamethrower angles using observed enemy tracks and the real cone range", () => {
   const snapshot = makeSnapshot({
-    actorX: 10,
+    actorX: 10, actorY: -1,
     enemies: [{
-      id: "blue-1", lastKnown: { x: 13, y: 0.025 },
+      id: "blue-1", lastKnown: { x: 13, y: -1 },
       confidence: 0.95, uncertaintyRadius: 0.15
     }]
   });
@@ -156,7 +156,7 @@ test("Flamethrower avoids proposing a shot through solid terrain", () => {
   });
   const blockedMask = base.terrain.mask.slice();
   const column = Math.floor(11.5 / base.terrain.cellSize);
-  const row = Math.floor((0.65 - base.terrain.originY) / base.terrain.cellSize);
+  const row = Math.floor((-0.35 - base.terrain.originY) / base.terrain.cellSize);
   blockedMask[row * base.terrain.columns + column] = 1;
   const blocked = AiSnapshot.create({
     turnNumber: base.turnNumber,
@@ -177,10 +177,10 @@ test("Flamethrower score penalizes teammates inside the cone", () => {
     id: "blue-1", lastKnown: { x: 13, y: 0.025 },
     confidence: 1, uncertaintyRadius: 0
   }];
-  const clear = makeSnapshot({ actorX: 10, enemies });
+  const clear = makeSnapshot({ actorX: 10, actorY: -1, enemies });
   const risky = makeSnapshot({
-    actorX: 10, enemies,
-    allies: [{ id: "red-2", team: 1, x: 12, y: 0.025, health: 100, maxHealth: 100 }]
+    actorX: 10, actorY: -1, enemies,
+    allies: [{ id: "red-2", team: 1, x: 12, y: -1, health: 100, maxHealth: 100 }]
   });
   const clearShot = AiSpecialPlanner.evaluateSpecials(clear, {
     characterId: "torch", specialCooldown: 0, difficulty: "hard"
@@ -194,9 +194,9 @@ test("Flamethrower score penalizes teammates inside the cone", () => {
 
 test("Flamethrower is not proposed for an unobserved or low-value target", () => {
   const snapshot = makeSnapshot({
-    actorX: 10,
+    actorX: 10, actorY: -1,
     enemies: [{
-      id: "blue-1", lastKnown: { x: 16, y: 0.025 },
+      id: "blue-1", lastKnown: { x: 16, y: -1 },
       confidence: 0.05, uncertaintyRadius: 8
     }]
   });
