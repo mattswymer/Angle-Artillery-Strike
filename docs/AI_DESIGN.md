@@ -310,3 +310,8 @@ All three use last-known enemy tracks, confidence, and uncertainty. Their estima
 ### Homing Shot evaluation
 
 Homing Shot planning estimates the ballistic ascent to the apex, selects the nearest observed enemy track at acquisition, then simulates the live 85-degree-per-second steering limit. The guided path still collides with terrain, and teammate interception is penalized. The evaluator does not inspect live enemy positions; stale-track confidence and uncertainty reduce its expected damage.
+
+
+### Cluster evaluation
+
+Cluster planning predicts the initial impact, then samples the five bomblets' fan, speed, and lift variation. Each sample follows a bounded bounce-and-detonate simulation using the live three-bounce limit, character/hazard contact, and 4.2-second lifetime. The resulting 2.7-unit blasts are scored against observed tracks and current allies, with uncertainty discounting and capped expected damage. This is a deterministic estimate of a randomized weapon, not a change to its live randomness or physics.
