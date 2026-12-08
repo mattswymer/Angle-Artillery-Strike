@@ -257,3 +257,150 @@ test("AI adapter initializes as a browser global after the snapshot module", () 
   vm.runInNewContext(source, context);
   assert.equal(typeof context.AiAdapter.createSnapshot, "function");
 });
+
+const AiInformation = require("../src/sim/ai-information.js");
+
+function openTerrain(width = 10, height = 6) {
+  return {
+    width, height, cellSize: 1, originY: 0,
+    columns: width, rows: height,
+    mask: new Uint8Array(width * height),
+    materialMask: new Uint8Array(width * height),
+    surfaceHeights: [1, 1]
+  };
+}
+
+function addWall(terrain, column, firstRow = 0, lastRow = terrain.rows - 1) {
+  for (let row = firstRow; row <= lastRow; row++) {
+    terrain.mask[row * terrain.columns + column] = 1;
+  }
+  return terrain;
+}
+
+test("line-of-sight sees across open terrain and is blocked by solid terrain", () => {
+  const clear = openTerrain();
+  const wall = addWall(openTerrain(), 4);
+  const observer = { x: 1, y: 1 };
+  const target = { x: 8, y: 1 };
+
+  assert.equal(AiInformation.hasLineOfSight(observer, target, clear), true);
+  assert.equal(AiInformation.hasLineOfSight(observer, target, wall), false);
+});
+
+test("initial observation creates one noisy, immutable track per living opponent", () => {
+  const opponents = [
+    { id: "red-1", team: 1, x: 8, y: 2, alive: true },
+    { id: "red-2", team: 1, x: 9, y: 2, alive: false }
+  ];
+  const first = AiInformation.create({ seed: 77 }).initialize(opponents, 0, "medium");
+  const second = AiInformation.create({ seed: 77 }).initialize(opponents, 0, "medium");
+
+  assert.equal(first.length, 1);
+  assert.equal(first[0].id, "red-1");
+  assert.equal(first[0].lastObservedTurn, 0);
+  assert.equal(first[0].currentlyObservable, true);
+  assert.ok(first[0].uncertaintyRadius > 0);
+  assert.ok(Math.hypot(first[0].lastKnown.x - 8, first[0].lastKnown.y - 2) <= 0.3);
+  assert.deepEqual(first, second);
+  assert.ok(Object.isFrozen(first));
+  assert.ok(Object.isFrozen(first[0]));
+  assert.ok(Object.isFrozen(first[0].lastKnown));
+});
+
+test("unobserved enemy movement never updates its last-known position", () => {
+  const model = AiInformation.create({ seed: 8 });
+  model.initialize([{ id: "red-1", team: 1, x: 8, y: 2 }], 1, "medium");
+  const initial = model.getTracks()[0];
+
+  const updated = model.update({
+    observers: [],
+    opponents: [{ id: "red-1", team: 1, x: 2, y: 5 }],
+    terrain: openTerrain(),
+    turnNumber: 5,
+    difficulty: "medium"
+  })[0];
+
+  assert.deepEqual(updated.lastKnown, initial.lastKnown);
+  assert.equal(updated.lastObservedTurn, 1);
+  assert.equal(updated.currentlyObservable, false);
+  assert.ok(updated.uncertaintyRadius > initial.uncertaintyRadius);
+  assert.ok(updated.confidence < initial.confidence);
+});
+
+test("one living teammate with line of sight refreshes the track and contracts uncertainty", () => {
+  const model = AiInformation.create({ seed: 12 });
+  model.initialize([{ id: "red-1", team: 1, x: 8, y: 2 }], 1, "medium");
+  model.update({
+    observers: [],
+    opponents: [{ id: "red-1", team: 1, x: 8, y: 2 }],
+    terrain: openTerrain(),
+    turnNumber: 2,
+    difficulty: "medium"
+  });
+  const stale = model.getTracks()[0];
+
+  const refreshed = model.update({
+    observers: [{ id: "blue-1", team: 0, x: 1, y: 1, alive: true }],
+    opponents: [{ id: "red-1", team: 1, x: 7.5, y: 2 }],
+    terrain: openTerrain(),
+    turnNumber: 3,
+    difficulty: "medium"
+  })[0];
+
+  assert.equal(refreshed.currentlyObservable, true);
+  assert.equal(refreshed.lastObservedTurn, 3);
+  assert.ok(refreshed.uncertaintyRadius < stale.uncertaintyRadius);
+  assert.ok(Math.hypot(refreshed.lastKnown.x - 7.5, refreshed.lastKnown.y - 2) <= 0.3);
+  assert.notDeepEqual(refreshed.movement, { x: 0, y: 0 });
+});
+
+test("blocked and eliminated observers cannot refresh enemy tracks", () => {
+  const model = AiInformation.create({ seed: 15 });
+  model.initialize([{ id: "red-1", team: 1, x: 8, y: 2 }], 1, "hard");
+  const wall = addWall(openTerrain(), 4);
+
+  const track = model.update({
+    observers: [
+      { id: "blue-dead", x: 1, y: 1, alive: false },
+      { id: "blue-blocked", x: 1, y: 1, alive: true }
+    ],
+    opponents: [{ id: "red-1", team: 1, x: 8, y: 2 }],
+    terrain: wall,
+    turnNumber: 2,
+    difficulty: "hard"
+  })[0];
+
+  assert.equal(track.currentlyObservable, false);
+  assert.equal(track.lastObservedTurn, 1);
+});
+
+test("difficulty changes estimate precision, not visibility rules", () => {
+  const enemy = [{ id: "red-1", team: 1, x: 8, y: 2 }];
+  const easy = AiInformation.create({ seed: 4 }).initialize(enemy, 0, "easy")[0];
+  const hard = AiInformation.create({ seed: 4 }).initialize(enemy, 0, "hard")[0];
+
+  assert.ok(easy.uncertaintyRadius > hard.uncertaintyRadius);
+  assert.ok(Math.hypot(easy.lastKnown.x - 8, easy.lastKnown.y - 2) >=
+    Math.hypot(hard.lastKnown.x - 8, hard.lastKnown.y - 2));
+});
+
+test("eliminated opponents are removed from the information model", () => {
+  const model = AiInformation.create();
+  model.initialize([{ id: "red-1", team: 1, x: 8, y: 2 }], 0);
+  const tracks = model.update({
+    observers: [],
+    opponents: [{ id: "red-1", team: 1, x: 8, y: 2, eliminated: true }],
+    terrain: openTerrain(),
+    turnNumber: 1
+  });
+
+  assert.equal(tracks.length, 0);
+});
+
+test("information model rejects missing terrain and invalid observation inputs", () => {
+  const model = AiInformation.create();
+  assert.throws(() => model.initialize(null), /opponents must be an array/);
+  assert.throws(() => model.update({
+    observers: [], opponents: [], turnNumber: 1
+  }), /terrain occupancy snapshot is required/);
+});
