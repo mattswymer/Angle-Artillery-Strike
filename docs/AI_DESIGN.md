@@ -24,7 +24,7 @@ The AI must use the same movement, aiming, firing, cooldown, hazard, and turn-re
 
 ### Missing capabilities
 
-There is no combat AI controller, candidate-action evaluator, movement planner, shot predictor, or complete AI-specific scenario suite. The first enemy-information model now exists as a separate module; tactical evaluation and combat-turn control remain unimplemented.
+The information model, shot predictor, attack evaluator, protection evaluator, movement evaluator, and first unified attack-versus-movement decision selector now exist as separate pure modules. The selector produces a difficulty-weighted action proposal and reproducible choice variation. The live information-model lifecycle, character turn controller, and action execution integration remain unimplemented.
 
 ### Integration constraints
 
@@ -252,8 +252,8 @@ Never log hidden enemy coordinates as if they were known to the AI.
 2. **Enemy information model.** Initial implementation added: start-of-match observations, terrain-based line-of-sight checks, last-known tracks, deterministic difficulty-dependent observation error, and increasing uncertainty/confidence decay while unobserved. Tests cover visibility, stale tracks, refresh, difficulty precision, and elimination cleanup.
 3. **Information model refinement and live integration.** Connect the model to the live match lifecycle and test stationary, moving, hidden, and newly observed targets.
 4. **Tactical evaluator.** Initial direct-shot candidate search is implemented: ballistic candidates are scored against last-known enemy tracks using uncertainty and confidence, and shots crossing a teammate first are rejected. A radial-impulse knock-off estimate, terrain-impact splash evaluator, and reusable protection-position evaluator are implemented; splash considers multiple enemies, friendly-fire cost, track uncertainty, and difficulty weighting. Protection estimates terrain cover, incoming exposure, hazard proximity, and side-edge danger. A first movement evaluator now samples destinations, validates the full route against terrain support, step/slope limits, allies, hazards, and edge clearance, and compares protection and firing-lane improvements against the cost of surrendering an attack. It is still a proposal generator, not a live movement controller. Remaining work: validate knock-off, splash, and protection estimates against controlled live scenarios, validate movement scoring in seeded terrain, add chain reactions, and weapon-specific special-effect reasoning.
-5. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
-6. **AI turn integration.** Connect the selected action to the same live movement and firing functions used by humans.
+5. **Difficulty and imperfection.** Initial difficulty-weighted attack-versus-movement selection and reproducible bounded choice variation are implemented. Remaining: aim error, information refinement, and evaluation-error calibration.
+6. **AI turn integration.** Connect the information model and selected action to the live turn lifecycle, then execute movement or firing through the same functions used by humans.
 7. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
 
 ## Test plan
