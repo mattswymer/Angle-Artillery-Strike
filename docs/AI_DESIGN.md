@@ -176,7 +176,7 @@ Choice imperfection is applied once at selection time. A seeded generator may ch
 
 Avoid a flat random-miss percentage. Imperfection should arise from several independent, bounded sources:
 
-1. **Aim error:** The executed angle and power deviate from the selected estimate within a difficulty-dependent range.
+1. **Aim error:** Implemented first pass: once per attack, a seeded offset perturbs angle and power. Easy uses the largest error range, Medium a smaller range, and Hard a narrow but nonzero range. Values are clamped to valid power and wrapped angle bounds.
 2. **Information error:** The planner aims at an uncertain enemy track rather than a guaranteed live position.
 3. **Choice error:** The decision layer sometimes selects a lower-ranked but still reasonable candidate.
 4. **Evaluation error:** The AI occasionally misjudges the value of a complicated terrain or hazard interaction.
@@ -228,7 +228,7 @@ The AI should have a small turn state machine. The first live controller now imp
 6. Execute normal fire or a timed walk through the existing human action path.
 7. Let the existing projectile, damage, ragdoll, hazard, and turn-transition systems resolve the result.
 
-This is deliberately the first integration slice: CPU turns do not yet plan special abilities, apply separate aim-error variation, or expose detailed decision traces in the UI. A CPU character with no useful candidate safely ends its turn. Browser gameplay testing is still required.
+This is deliberately the first integration slice: CPU turns do not yet plan special abilities or expose detailed decision traces in the UI. Seeded difficulty-dependent aim error is now applied once when an attack is executed. A CPU character with no useful candidate safely ends its turn. Browser gameplay testing is still required.
 
 Do not let AI actions bypass cooldowns, action limits, movement constraints, physics, or turn transitions. Keep a short visible thinking/aiming delay so the AI turn is readable, but do not stall the match for lengthy calculations.
 
@@ -255,7 +255,7 @@ Never log hidden enemy coordinates as if they were known to the AI.
 3. **Information model refinement and live integration.** Connect the model to the live match lifecycle and test stationary, moving, hidden, and newly observed targets.
 4. **Tactical evaluator.** Initial direct-shot candidate search is implemented: ballistic candidates are scored against last-known enemy tracks using uncertainty and confidence, and shots crossing a teammate first are rejected. A radial-impulse knock-off estimate, terrain-impact splash evaluator, and reusable protection-position evaluator are implemented; splash considers multiple enemies, friendly-fire cost, track uncertainty, and difficulty weighting. Protection estimates terrain cover, incoming exposure, hazard proximity, and side-edge danger. A first movement evaluator now samples destinations, validates the full route against terrain support, step/slope limits, allies, hazards, and edge clearance, and compares protection and firing-lane improvements against the cost of surrendering an attack. It is still a proposal generator, not a live movement controller. Remaining work: validate knock-off, splash, and protection estimates against controlled live scenarios, validate movement scoring in seeded terrain, add chain reactions, and weapon-specific special-effect reasoning.
 5. **Difficulty and imperfection.** Initial difficulty-weighted attack-versus-movement selection and reproducible bounded choice variation are implemented. Remaining: aim error, information refinement, and evaluation-error calibration.
-6. **AI turn integration.** First live slice implemented for Red CPU turns: refresh observed tracks, evaluate normal attacks and safe movement, select by difficulty, and execute through shared fire/walk/turn paths. Remaining: special-ability planning, aim-error variation, detailed traces, and extensive seeded match testing.
+6. **AI turn integration.** First live slice implemented for Red CPU turns: refresh observed tracks, evaluate normal attacks and safe movement, select by difficulty, and execute through shared fire/walk/turn paths. Remaining: special-ability planning, detailed traces, and extensive seeded match testing. Initial seeded angle/power error is implemented across all three difficulty profiles.
 7. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
 
 ## Test plan
