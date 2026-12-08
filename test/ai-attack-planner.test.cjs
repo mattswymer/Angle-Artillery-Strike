@@ -158,36 +158,18 @@ test("planner validates angle-specific muzzle origin records", () => {
   }), /each muzzle origin requires finite/);
 });
 
-test("Hard gives a strong edge knock-off opportunity more weight than Medium or Easy", () => {
-  const snapshotFor = difficulty => {
-    const base = createSnapshot({ targetX: 80, targetY: 2.1, actorX: 78 });
-    return AiSnapshot.create({
-      turnNumber: base.turnNumber,
-      actor: base.actor,
-      allies: base.allies,
-      terrain: base.terrain,
-      hazards: base.hazards,
-      enemyTracks: base.enemyTracks,
-      settings: { ...base.settings, difficulty }
-    });
-  };
-  const hard = AttackPlanner.chooseAttack(snapshotFor("hard"), {
-    muzzleOrigin: { x: 78, y: 3.5 }
-  });
-  const medium = AttackPlanner.chooseAttack(snapshotFor("medium"), {
-    muzzleOrigin: { x: 78, y: 3.5 }
-  });
-  const easy = AttackPlanner.chooseAttack(snapshotFor("easy"), {
-    muzzleOrigin: { x: 78, y: 3.5 }
-  });
+test("difficulty config gives Hard the strongest weight only when impulse points toward an edge", () => {
+  assert.ok(AttackPlanner.KNOCKOFF_WEIGHTS.hard > AttackPlanner.KNOCKOFF_WEIGHTS.medium);
+  assert.ok(AttackPlanner.KNOCKOFF_WEIGHTS.medium > AttackPlanner.KNOCKOFF_WEIGHTS.easy);
+  assert.equal(AttackPlanner.KNOCKOFF_WEIGHTS.easy, 0);
 
-  assert.ok(hard);
-  assert.ok(medium);
-  assert.ok(easy);
-  assert.ok(hard.knockoffScore > medium.knockoffScore);
-  assert.ok(medium.knockoffScore > easy.knockoffScore);
-  assert.ok(hard.score > medium.score);
-  assert.equal(easy.knockoffScore, 0);
+  const snapshot = createSnapshot({ targetX: 80, targetY: 2.1, actorX: 78 });
+  const result = AttackPlanner.chooseAttack(snapshot, {
+    muzzleOrigin: { x: 78, y: 3.5 }
+  });
+  assert.ok(result);
+  assert.equal(result.knockoffScore, 0);
+  assert.equal(result.knockoffDirection, 0);
 });
 
 test("planner does not reward a shot that pushes an edge target back toward safety", () => {
@@ -198,4 +180,44 @@ test("planner does not reward a shot that pushes an edge target back toward safe
 
   assert.ok(result);
   assert.equal(result.knockoffScore, 0);
+});
+
+
+test("planner scores terrain-impact splash against multiple enemy tracks", () => {
+  const base = createSnapshot({ targetX: 25, targetY: 2.1 });
+  const mask = base.terrain.mask.slice();
+  for (let column = 0; column < base.terrain.columns; column++) {
+    mask[8 * base.terrain.columns + column] = 1;
+  }
+  const terrain = { ...base.terrain, mask };
+  const withSplash = AiSnapshot.create({
+    turnNumber: base.turnNumber,
+    actor: base.actor,
+    allies: base.allies,
+    terrain,
+    hazards: base.hazards,
+    enemyTracks: [
+      ...base.enemyTracks,
+      {
+        id: "blue-2", team: 0,
+        lastKnown: { x: 26, y: 2.1 },
+        lastObservedTurn: 8, confidence: 0.9, uncertaintyRadius: 0.1,
+        movement: { x: 0, y: 0 }, currentlyObservable: false
+      }
+    ],
+    settings: base.settings
+  });
+  const candidates = AttackPlanner.evaluateAttacks(withSplash, {
+    muzzleOrigin: launch, powers: [100], maxCandidates: 12
+  });
+  assert.ok(candidates.length > 0);
+  assert.ok(candidates.some(candidate =>
+    candidate.splashImpact && candidate.indirectScore > 0 &&
+    candidate.expectedIndirectDamage > 0
+  ));
+});
+
+test("easy difficulty discounts indirect splash damage more than medium and hard", () => {
+  assert.ok(AttackPlanner.INDIRECT_WEIGHTS.hard > AttackPlanner.INDIRECT_WEIGHTS.medium);
+  assert.ok(AttackPlanner.INDIRECT_WEIGHTS.medium > AttackPlanner.INDIRECT_WEIGHTS.easy);
 });

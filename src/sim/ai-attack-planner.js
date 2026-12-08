@@ -1,10 +1,12 @@
 (function (root, factory) {
   const api = factory(
-    typeof module === "object" && module.exports ? require("./ai-trajectory.js") : root.AiTrajectory
+    typeof module === "object" && module.exports ? require("./ai-trajectory.js") : root.AiTrajectory,
+    typeof module === "object" && module.exports ? require("./ai-knockback.js") : root.AiKnockback,
+    typeof module === "object" && module.exports ? require("./ai-indirect-damage.js") : root.AiIndirectDamage
   );
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.AiAttackPlanner = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (AiTrajectory) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (AiTrajectory, AiKnockback, AiIndirectDamage) {
   "use strict";
 
   const DEFAULT_POWERS = Object.freeze([35, 50, 65, 80, 95, 100]);
@@ -16,6 +18,7 @@
   const KNOCKOFF_EDGE_RANGE = 6;
   const KNOCKOFF_CONFIDENCE = 0.65;
   const KNOCKOFF_WEIGHTS = Object.freeze({ easy: 0, medium: 30, hard: 220 });
+  const INDIRECT_WEIGHTS = Object.freeze({ easy: 0.35, medium: 0.85, hard: 1 });
 
   function finite(value, label) {
     if (!Number.isFinite(value)) throw new TypeError(label + " must be finite");
@@ -104,6 +107,28 @@
           projectileRadius: 0.105
         });
 
+        const impact = path.impact;
+        const splash = impact.type === "terrain"
+          ? AiIndirectDamage.scoreBlast({
+              point: { x: impact.x, y: impact.y },
+              enemyTracks: enemies,
+              allies,
+              blastRadius: Number.isFinite(options.blastRadius)
+                ? options.blastRadius : AiIndirectDamage.DEFAULT_BLAST_RADIUS,
+              friendlyFirePenalty: Number.isFinite(options.friendlyFirePenalty)
+                ? options.friendlyFirePenalty : AiIndirectDamage.FRIENDLY_FIRE_PENALTY
+            })
+          : null;
+        const indirectWeight = INDIRECT_WEIGHTS[
+          String(snapshot.settings?.difficulty || "medium").toLowerCase()
+        ] ?? INDIRECT_WEIGHTS.medium;
+        const rawIndirectScore = splash
+          ? (splash.expectedEnemyDamage - splash.collateralPenalty) * indirectWeight
+          : 0;
+        const bestSplashTarget = splash
+          ? splash.enemies.slice().sort((a, b) => b.expectedDamage - a.expectedDamage)[0]
+          : null;
+
         for (const enemy of enemies) {
           const target = {
             x: enemy.lastKnown.x,
@@ -116,9 +141,10 @@
           const confidence = Number.isFinite(enemy.confidence)
             ? Math.max(0, Math.min(1, enemy.confidence)) : 1;
           const probability = rawProbability * confidence;
-          if (probability <= 0.015) continue;
+          const indirectScore = rawIndirectScore * (1 - probability);
+          if (probability <= 0.015 && !(indirectScore > 0)) continue;
 
-          const friendlyBlock = allies.some(ally => {
+          const friendlyBlock = probability > 0.015 && allies.some(ally => {
             const allyApproach = AiTrajectory.closestApproach(path.points, {
               x: ally.x,
               y: ally.y + targetHeight
@@ -129,15 +155,22 @@
           if (friendlyBlock) continue;
 
           const expectedDamage = directDamage * probability;
-          const horizontalDirection = Math.cos(angle * Math.PI / 180);
-          const edgeDistance = horizontalDirection < -0.05
-            ? enemy.lastKnown.x
-            : horizontalDirection > 0.05
-              ? worldWidth - enemy.lastKnown.x
-              : Infinity;
-          const edgeFactor = Math.max(0, Math.min(1,
-            (KNOCKOFF_EDGE_RANGE - edgeDistance) / KNOCKOFF_EDGE_RANGE));
-          const knockoffProbability = probability * edgeFactor * KNOCKOFF_CONFIDENCE;
+          const splashTarget = splash?.enemies.find(item => item.targetId === enemy.id);
+          const expectedIndirectDamage = splashTarget
+            ? splashTarget.expectedDamage * (1 - probability)
+            : 0;
+          const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
+            target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
+            impact: { x: closest.x, y: closest.y }
+          });
+          const edgeOpportunity = AiKnockback.scoreEdgeKnockoff({
+            targetX: enemy.lastKnown.x,
+            worldWidth,
+            impulse: estimatedImpulse,
+            edgeRange: KNOCKOFF_EDGE_RANGE
+          });
+          const knockoffProbability = probability *
+            edgeOpportunity.opportunity * KNOCKOFF_CONFIDENCE;
           const difficulty = String(snapshot.settings?.difficulty || "medium").toLowerCase();
           const knockoffWeight = KNOCKOFF_WEIGHTS[difficulty] ?? KNOCKOFF_WEIGHTS.medium;
           const knockoffScore = knockoffProbability * knockoffWeight;
@@ -147,11 +180,20 @@
             targetId: enemy.id,
             angleDegrees: angle,
             power,
-            score: expectedDamage + knockoffScore,
+            score: expectedDamage + indirectScore + knockoffScore,
             expectedDamage,
+            expectedIndirectDamage,
+            indirectScore,
+            expectedFriendlyDamage: splash?.expectedFriendlyDamage || 0,
+            collateralPenalty: splash?.collateralPenalty || 0,
+            splashTargetId: bestSplashTarget?.targetId || null,
+            splashImpact: splash ? Object.freeze({ x: impact.x, y: impact.y }) : null,
             hitProbability: probability,
             knockoffProbability,
             knockoffScore,
+            estimatedImpulse,
+            knockoffDirection: edgeOpportunity.direction,
+            knockoffEdgeDistance: edgeOpportunity.edgeDistance,
             closestApproach: closest.distance,
             estimatedImpact: Object.freeze({
               type: path.impact.type,
@@ -159,9 +201,11 @@
               y: path.impact.y,
               time: path.impact.time
             }),
-            reason: knockoffScore > expectedDamage
+            reason: knockoffScore > expectedDamage + indirectScore
               ? "Estimated direct hit also creates a strong knock-off opportunity"
-              : "Best estimated direct-hit opportunity against last-known target position"
+              : indirectScore > expectedDamage
+                ? "Terrain impact creates the strongest estimated splash opportunity"
+                : "Best estimated direct-hit opportunity against last-known target position"
           }));
         }
       }
@@ -185,6 +229,6 @@
     evaluateAttacks, chooseAttack,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
-    KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS
+    KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS
   };
 });

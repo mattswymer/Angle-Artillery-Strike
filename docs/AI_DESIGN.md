@@ -20,11 +20,11 @@ The AI must use the same movement, aiming, firing, cooldown, hazard, and turn-re
 - `src/sim/roster.js` defines character roles and archetypes.
 - `src/sim/team-turn-order.js` advances the living combatants through alternating team turns.
 - The draft has a simple CPU picker that balances archetypes. This is draft logic only.
-- The current `gameMode === "cpu"` path automates the Red team's draft picks. It does not yet automate combat turns.
+- The `gameMode === "cpu"` path automates the Red team's draft picks and runs a live combat controller for Red turns. It evaluates normal attacks, safe movement, and Fortify, Shockwave, Torch's Flamethrower, and Viper's Sniper at the selected Easy, Medium, or Hard difficulty; the remaining character specials are still deferred.
 
 ### Missing capabilities
 
-There is no combat AI controller, candidate-action evaluator, movement planner, shot predictor, or complete AI-specific scenario suite. The first enemy-information model now exists as a separate module; tactical evaluation and combat-turn control remain unimplemented.
+The information model, shot predictor, attack evaluator, knock-off and splash estimators, protection evaluator, movement evaluator, unified action selector, seeded aim error, and the first four special evaluators now exist. The live CPU turn controller executes normal attacks, Fortify, Shockwave, or useful movement through the normal game action paths. Remaining gaps include evaluators for the other character specials, more extensive scenario coverage, decision traces, and seeded match tuning.
 
 ### Integration constraints
 
@@ -32,7 +32,7 @@ There is no combat AI controller, candidate-action evaluator, movement planner, 
 - Do not let the AI read live opponent coordinates directly during planning.
 - Provide the AI a deliberately restricted snapshot: its own team, terrain, hazards, game settings, and enemy tracks supplied by the information model.
 - The tactical planner should be pure or close to pure: it evaluates a snapshot and returns a proposed action. It should not mutate Planck bodies or the live match.
-- The live game adapter executes the selected action through the same movement and firing functions used by a human.
+- The live game adapter executes the selected action through the same movement and firing functions used by a human. The first CPU turn integration now uses the existing `fire("normal")` path and the existing walk controls; it does not create projectiles, damage, movement physics, or turn transitions independently.
 - Add a read-only hazard snapshot API. The hazard manager now exposes detached barrel, mine, and fire records without Planck bodies or owner references.
 - Build the planner input through an explicit allowlist snapshot. The planner receives copied actor/allies, terrain occupancy/material arrays, hazard records, settings, and last-known enemy tracks only.
 - Keep the first implementation browser-native JavaScript and consistent with the existing CommonJS/browser-global module pattern.
@@ -47,7 +47,7 @@ This is a prediction primitive, not a finished aiming AI. It does not yet model 
 
 The first evaluator lives in `src/sim/ai-attack-planner.js`. It searches a bounded set of angles and power levels, runs the pure trajectory predictor, and scores the best approach to each enemy's last-known torso area. Hit probability is reduced by both positional uncertainty and track confidence. A candidate is discarded when a known teammate would be hit before the target. The caller supplies either the actor's current muzzle origin or precomputed angle-specific muzzle origins from the actor's firing pose; the planner does not reach into live character or enemy objects.
 
-A first knock-off heuristic adds value when a shot is travelling toward the nearest left/right lethal boundary and the target is already close to that edge. Easy ignores this bonus, Medium gives it modest weight, and Hard gives it substantial weight. This is an opportunity score, not a claim that the target is guaranteed to fall; actual impulse direction, terrain support, and ragdoll motion still need better prediction.
+A knock-off estimate now starts with the direct-hit radial impulse used by `resolveBlast`: the vector from the projectile impact point to the target's tracked body position, the live direct-hit delta-V and minimum falloff, plus the vertical bias. The planner then scores only the horizontal impulse component that points toward a nearby left/right lethal boundary. A target being near an edge is no longer enough by itself; a near-vertical hit or an impulse toward safety receives no edge bonus. Easy ignores the bonus, Medium gives it modest weight, and Hard gives it substantial weight. This remains an opportunity estimate rather than a ragdoll/terrain simulation, so terrain support, joints, and actual post-impact motion still need scenario validation.
 
 This is intentionally narrow. It currently evaluates normal direct shots only. It does not yet score knock-offs, splash/indirect damage, special weapons, protection, hazards, movement, or difficulty priorities. Those should be added as separate scoring terms with their own scenario tests rather than folded into an opaque score.
 
@@ -129,7 +129,7 @@ For early implementation, support only effects that can be predicted reliably. C
 
 ### Movement
 
-Movement is a full turn cost, not a free adjustment. It should be selected only when the expected positional improvement justifies giving up an attack.
+Movement is a full turn cost, not a free adjustment. The initial movement evaluator samples short and medium destinations on both sides, follows the terrain occupancy mask, and rejects unsupported paths, excessive steps/slopes, ally obstruction, lethal-edge clearance violations, and routes that enter mine, fire, or barrel danger. A character already inside a hazard may move monotonically away from it, but cannot finish inside its danger radius. It compares protection, hazard relief, edge risk, and a coarse clear-firing-lane estimate against the current position, then subtracts a turn cost and travel penalty. It returns a proposed move only when the estimated benefit clears a minimum threshold; it does not execute movement. The evaluator uses the same active-character movement limits and remains separate from live physics.
 
 Valid reasons include:
 
@@ -144,7 +144,7 @@ Do not move simply because the current shot is imperfect. If a useful attack alr
 
 ### Protection
 
-Evaluate actual protection, not just proximity to terrain. Consider line-of-sight obstruction, cover thickness/material, exposed approach angles, nearby hazards, proximity to lethal edges, and whether the position creates a trap.
+Evaluate actual protection, not just proximity to terrain. Consider line-of-sight obstruction, cover thickness/material, exposed approach angles, nearby hazards, proximity to lethal edges, and whether the position creates a trap. An initial position evaluator now samples terrain between each enemy track and a candidate position, estimates cover from the thickness of intervening terrain, and penalizes incoming exposure, armed mine/fire/barrel danger, and proximity to lethal side boundaries. It is a reusable position scorer for comparing the current position with future movement candidates; it does not move characters or select a defensive action yet.
 
 Protection is always relevant, but its relative priority changes by difficulty.
 
@@ -166,11 +166,17 @@ The priorities are relative preferences, not rigid rules. A clearly available le
 
 Personality is separate from difficulty and is deferred. The first release should have one coherent baseline style so that difficulty can be tuned independently.
 
+## Unified action selection
+
+The first decision selector now lives in `src/sim/ai-decision.js`. It compares the best available attack candidates with the movement proposal using difficulty-specific weights. Easy gives protective movement more influence and adds urgency when the current position has high hazard, edge, or incoming-exposure risk. Medium generally favors reliable attacks but can select meaningful movement. Hard gives attacks greater weight while retaining movement as an option when it has clear strategic value. The selector returns a ranked decision trace and a single proposed action; it does not execute that action or alter the snapshot.
+
+Choice imperfection is applied once at selection time. A seeded generator may choose a lower-ranked candidate only when it falls inside a bounded reasonable-choice window. The same seed and inputs produce the same choice. Callers may supply already evaluated attacks and movement for testing, or pass attack-planning options to evaluate attacks from the restricted snapshot. This is a decision layer, not yet the live turn controller; the caller must still supply a valid muzzle pose and execute the chosen action through the normal game controls.
+
 ## Controlled imperfection
 
 Avoid a flat random-miss percentage. Imperfection should arise from several independent, bounded sources:
 
-1. **Aim error:** The executed angle and power deviate from the selected estimate within a difficulty-dependent range.
+1. **Aim error:** Implemented first pass: once per attack, a seeded offset perturbs angle and power. Easy uses the largest error range, Medium a smaller range, and Hard a narrow but nonzero range. Values are clamped to valid power and wrapped angle bounds.
 2. **Information error:** The planner aims at an uncertain enemy track rather than a guaranteed live position.
 3. **Choice error:** The decision layer sometimes selects a lower-ranked but still reasonable candidate.
 4. **Evaluation error:** The AI occasionally misjudges the value of a complicated terrain or hazard interaction.
@@ -186,7 +192,7 @@ Generate a bounded set of angle/power candidates for the normal attack and any a
 
 The predictor should use the same constants and behavior definitions as the live simulation. Avoid a second set of weapon damage/range values. If exact prediction is too expensive, use a coarse pass to shortlist shots followed by a more precise evaluation of the best candidates.
 
-Score each candidate for expected knock-off value, direct damage, indirect damage, collateral risk, and self-risk.
+Score each candidate for expected knock-off value, direct damage, indirect damage, collateral risk, and self-risk. The initial indirect evaluator handles terrain-impact splash for the standard explosive attack: it applies the live splash-damage falloff, discounts uncertain/stale enemy tracks, values multiple enemies caught in one blast, and subtracts expected friendly-fire damage. It discounts splash when a direct hit is likely to stop the projectile before the predicted terrain impact. Difficulty weights are Easy 0.35, Medium 0.85, Hard 1.0. This first pass does not yet predict chain reactions, terrain collapse, or weapon-specific special effects.
 
 ### Movement
 
@@ -198,7 +204,7 @@ A destination in fire or beyond a mine's trigger area is invalid when a safer vi
 
 ### Special abilities
 
-Use the existing weapon behavior identifiers and cooldown state. Add explicit tactical evaluators for special effects rather than assuming every special is simply a stronger projectile.
+Use the existing weapon behavior identifiers and cooldown state. The special evaluator supports Fortify (healing value based on missing health), Shockwave (radial impulse and edge-directed knock-off estimates, with a friendly knock-off penalty), and Flamethrower (cone/range evaluation against observed enemy tracks, terrain line-of-sight checks, inner/outer damage estimates, and friendly-fire penalties), and Sniper (straight-line targeting against observed tracks, terrain obstruction, uncertainty-weighted hit estimates, and teammate-crossing penalties). It uses the existing `fire("special")` path and does not alter either ability. Other character specials still need dedicated evaluators rather than being treated as stronger ordinary projectiles.
 
 ## Cross-cutting safety and risk
 
@@ -212,15 +218,17 @@ Use the existing weapon behavior identifiers and cooldown state. Add explicit ta
 
 ## Turn execution
 
-The AI should have a small turn state machine:
+The AI should have a small turn state machine. The first live controller now implements this sequence for the Red team in CPU mode:
 
-1. Wait until the character is active and able to act.
-2. Build the restricted observation/planning snapshot.
-3. Generate and score candidate actions.
-4. Select one action using the difficulty profile and controlled imperfection.
-5. Execute movement or attack through the existing human action path.
-6. Let the existing projectile, damage, ragdoll, hazard, and turn-transition systems resolve the result.
-7. Record a compact decision trace in development mode.
+1. Wait until the character is active in the turn order and able to act.
+2. Refresh enemy tracks through the information model's line-of-sight observation gate.
+3. Build the restricted observation/planning snapshot.
+4. Generate normal-attack candidates from the character's current muzzle pose and evaluate safe movement when the character can walk.
+5. Select one action using the selected difficulty profile and seeded choice variation.
+6. Execute normal fire or a timed walk through the existing human action path.
+7. Let the existing projectile, damage, ragdoll, hazard, and turn-transition systems resolve the result.
+
+This is deliberately an incremental integration: CPU turns evaluate Fortify, Shockwave, Torch's Flamethrower, and Viper's Sniper in addition to normal attacks and movement, but the other character specials are not yet modeled. Detailed decision traces are not exposed in the UI. Seeded difficulty-dependent aim error is applied once to normal attacks when executed. A CPU character with no useful candidate safely ends its turn. Browser gameplay testing is still required.
 
 Do not let AI actions bypass cooldowns, action limits, movement constraints, physics, or turn transitions. Keep a short visible thinking/aiming delay so the AI turn is readable, but do not stall the match for lengthy calculations.
 
@@ -245,9 +253,9 @@ Never log hidden enemy coordinates as if they were known to the AI.
 1. **Read-only game adapter and hazard snapshot.** Implemented: the live-state adapter copies the acting character, allies, terrain, hazards, and supplied enemy tracks into an immutable allowlisted snapshot. The hazard manager exposes detached barrel, mine, and fire records. Tests verify that physics bodies and live enemy coordinates do not reach the planner.
 2. **Enemy information model.** Initial implementation added: start-of-match observations, terrain-based line-of-sight checks, last-known tracks, deterministic difficulty-dependent observation error, and increasing uncertainty/confidence decay while unobserved. Tests cover visibility, stale tracks, refresh, difficulty precision, and elimination cleanup.
 3. **Information model refinement and live integration.** Connect the model to the live match lifecycle and test stationary, moving, hidden, and newly observed targets.
-4. **Tactical evaluator.** Initial direct-shot candidate search is implemented: ballistic candidates are scored against last-known enemy tracks using uncertainty and confidence, and shots crossing a teammate first are rejected. A preliminary left/right edge knock-off bonus now varies by difficulty (Easy ignores it, Medium values it modestly, Hard values it strongly). Remaining work: reliable knock-off/impulse prediction, immediate hazard danger, protection, useful movement, indirect damage, and special-effect reasoning.
-5. **Difficulty and imperfection.** Add the three profiles and reproducible aim/choice/evaluation variation.
-6. **AI turn integration.** Connect the selected action to the same live movement and firing functions used by humans.
+4. **Tactical evaluator.** Initial direct-shot candidate search is implemented: ballistic candidates are scored against last-known enemy tracks using uncertainty and confidence, and shots crossing a teammate first are rejected. A radial-impulse knock-off estimate, terrain-impact splash evaluator, and reusable protection-position evaluator are implemented; splash considers multiple enemies, friendly-fire cost, track uncertainty, and difficulty weighting. Protection estimates terrain cover, incoming exposure, hazard proximity, and side-edge danger. A first movement evaluator now samples destinations, validates the full route against terrain support, step/slope limits, allies, hazards, and edge clearance, and compares protection and firing-lane improvements against the cost of surrendering an attack. It is still a proposal generator, not a live movement controller. Remaining work: validate knock-off, splash, and protection estimates against controlled live scenarios, validate movement scoring in seeded terrain, add chain reactions, and weapon-specific special-effect reasoning.
+5. **Difficulty and imperfection.** Initial difficulty-weighted attack-versus-movement selection and reproducible bounded choice variation are implemented. Remaining: aim error, information refinement, and evaluation-error calibration.
+6. **AI turn integration.** First live slice implemented for Red CPU turns: refresh observed tracks, evaluate normal attacks, Fortify, Shockwave, and safe movement, select by difficulty, and execute through shared fire/walk/turn paths. Remaining: evaluators for the other character specials, detailed traces, and extensive seeded match testing. Initial seeded angle/power error is implemented across all three difficulty profiles.
 7. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
 
 ## Test plan
@@ -286,3 +294,49 @@ After unit/scenario tests, run seeded matches at each difficulty and review deci
 - Do not add arbitrary randomness to compensate for weak evaluation.
 - Do not expose live enemy positions to the tactical planner.
 - Do not let AI use actions or information unavailable to a human under the same rules.
+
+
+### Multi-projectile special evaluation
+
+The special planner evaluates the three multi-projectile attacks without changing their live weapon behavior:
+
+- **Machine Gun:** searches straight firing lanes over the weapon's 24-unit range, estimates the five-round damage against the nearest observed target, and rejects a lane when a teammate crosses it.
+- **Scatter Shot:** simulates all five ballistic rounds with their actual angular and power offsets, checks terrain impact and teammate interception, and compares center-power choices.
+- **Shotgun:** evaluates the 25 straight pellets across the 40-degree cone and five-unit range, caps expected damage per target at the live 50-damage limit, and penalizes teammate exposure.
+
+All three use last-known enemy tracks, confidence, and uncertainty. Their estimates do not read live enemy positions or modify weapon balance.
+
+
+### Homing Shot evaluation
+
+Homing Shot planning estimates the ballistic ascent to the apex, selects the nearest observed enemy track at acquisition, then simulates the live 85-degree-per-second steering limit. The guided path still collides with terrain, and teammate interception is penalized. The evaluator does not inspect live enemy positions; stale-track confidence and uncertainty reduce its expected damage.
+
+
+### Cluster evaluation
+
+Cluster planning predicts the initial impact, then samples the five bomblets' fan, speed, and lift variation. Each sample follows a bounded bounce-and-detonate simulation using the live three-bounce limit, character/hazard contact, and 4.2-second lifetime. The resulting 2.7-unit blasts are scored against observed tracks and current allies, with uncertainty discounting and capped expected damage. This is a deterministic estimate of a randomized weapon, not a change to its live randomness or physics.
+
+
+### Special-attack aim imperfection
+
+CPU attacks with a selected aim angle now receive the same deterministic, difficulty-scaled aim error as normal shots. This includes angle-only specials such as Sniper, Machine Gun, Shotgun, and Flamethrower; power is perturbed only when the selected action actually has a power value. Non-aimed actions such as Fortify and Shockwave remain unchanged.
+
+
+### Grenade and Bunker Buster evaluation
+
+Grenade planning uses its live square-root range adjustment and 5.2-unit blast radius. Bunker Buster uses a separate penetration-aware trajectory that clears a 3.38-unit tunnel after its first terrain contact, matching the live three-unit penetration plus exit offset, then predicts the next impact. Both score direct and splash damage, friendly exposure, and edge-directed blast impulse using the shared blast estimator.
+
+
+### Saw and Ricochet evaluation
+
+Saw planning evaluates its fixed-speed, terrain-cutting straight path without treating soil as an obstruction, but rejects shots where a teammate intercepts the line. Ricochet planning simulates the fixed 65% launch speed, one terrain reflection using the local surface normal, and 82% retained speed before scoring the first observed target hit. Both use uncertainty-weighted direct damage and edge-directed impulse scoring.
+
+
+### Mine, Blastwave, and Disintegration Ray
+
+Mine planning evaluates where the projectile places a persistent mine, predicts enemy movement from the last observed movement vector, and scores the 1.05-unit trigger area against the 2.25-unit blast while accounting for the owner arming distance and friendly exposure. Blastwave planning scores only its actual knockback potential and subtracts teammate edge risk; it does not invent damage. Disintegration Ray is treated as a setup action: it receives value only when its 40-degree, nine-unit cone can remove terrain blocking a tracked enemy's firing lane.
+
+
+### Angle-specific projectile origins
+
+The live CPU adapter now supplies the active character's actual muzzle position for every integer aim angle. Projectile-based special evaluators use those same pose-specific origins rather than assuming a fixed point above the actor. Immediate abilities that originate from the character body remain unchanged.

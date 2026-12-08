@@ -16,6 +16,7 @@
   const hazardsButton = document.getElementById("hazards-toggle");
   const aimModeButton = document.getElementById("aim-mode");
   const cancelAimButton = document.getElementById("cancel-aim");
+  const aiDifficultyInput = document.getElementById("ai-difficulty");
 
   if (!window.planck) {
     statusEl.textContent = "Physics library failed to load";
@@ -34,6 +35,12 @@
   const CharacterRoster = window.CharacterRoster;
   const WeaponSystem = window.WeaponSystem;
   const EnvironmentalHazards = window.EnvironmentalHazards;
+  const AiInformation = window.AiInformation;
+  const AiAdapter = window.AiAdapter;
+  const AiAttackPlanner = window.AiAttackPlanner;
+  const AiMovement = window.AiMovement;
+  const AiDecision = window.AiDecision;
+  const AiSpecialPlanner = window.AiSpecialPlanner;
   const WORLD_WIDTH = 84;
   const WORLD_HEIGHT = 13.5;
   const TERRAIN_DEPTH = 7.5;
@@ -114,6 +121,12 @@
   let shotRagdollFocus = [];
   let blockedTurnTime = 0;
   let activeCanActLastFrame = false;
+  let aiInformation = null;
+  let aiDifficulty = "medium";
+  let aiScheduledCharacter = null;
+  let aiThinkingUntil = 0;
+  let aiMovementAutoEnd = false;
+  let aiExecutingAction = false;
   let jumpQueued = false;
   let jumpBufferTime = 0;
   let coyoteTime = 0;
@@ -506,6 +519,20 @@
       character.body.setLinearVelocity(V(0, 0));
       character.stableTime = Math.max(character.stableTime || 0, 0.12);
     }
+    aiInformation = gameMode === "cpu" && typeof AiInformation?.create === "function"
+      ? AiInformation.create({ seed }) : null;
+    if (aiInformation) {
+      const initialOpponents = characters.filter(character => character.team === 0 && !character.eliminated)
+        .map(character => {
+          const position = character.body.getPosition();
+          return { id: `${character.team}-${character.number}`, team: character.team, x: position.x, y: position.y, alive: true };
+        });
+      aiInformation.initialize(initialOpponents, turnNumber, aiDifficulty);
+    }
+    aiScheduledCharacter = null;
+    aiThinkingUntil = 0;
+    aiMovementAutoEnd = false;
+    aiExecutingAction = false;
     damagePopups = [];
     activeFlames = [];
     explosionEffects = [];
@@ -565,6 +592,130 @@
     return characters[activeIndex];
   }
 
+  function aiObservationRecord(character) {
+    const position = character.body.getPosition();
+    return {
+      id: String(character.team) + "-" + String(character.number),
+      team: character.team,
+      x: position.x,
+      y: position.y,
+      alive: !character.eliminated,
+      eliminated: character.eliminated
+    };
+  }
+
+  function executeCpuTurn(character) {
+    if (gameMode !== "cpu" || character !== activeCharacter() ||
+        character.team !== 1 || !canAct(character) || projectile ||
+        pendingTurnChange || activeAction) return;
+
+    try {
+      const observers = characters.filter(item => item.team === 1 && !item.eliminated)
+        .map(aiObservationRecord);
+      const opponents = characters.filter(item => item.team === 0 && !item.eliminated)
+        .map(aiObservationRecord);
+      aiInformation.update({
+        observers, opponents,
+        terrain: AiAdapter.captureTerrain(terrainSystem),
+        turnNumber, difficulty: aiDifficulty
+      });
+
+      const snapshot = AiAdapter.createSnapshot({
+        actor: character,
+        allies: characters.filter(item => item.team === 1 && item !== character && !item.eliminated),
+        terrain: terrainSystem,
+        hazards,
+        enemyTracks: aiInformation.getTracks(),
+        settings: {
+          difficulty: aiDifficulty,
+          hazardsEnabled: true,
+          worldWidth: WORLD_WIDTH,
+          worldHeight: WORLD_HEIGHT,
+          windX: 0,
+          windY: 0
+        },
+        turnNumber
+      });
+
+      const muzzleOrigins = [];
+      for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 1) {
+        const muzzle = character.muzzlePosition(angleDegrees * Math.PI / 180);
+        muzzleOrigins.push({ angleDegrees, x: muzzle.x, y: muzzle.y });
+      }
+      const normalAttacks = AiAttackPlanner.evaluateAttacks(snapshot, {
+        muzzleOrigins,
+        gravity: GRAVITY,
+        timeStep: FIXED_STEP,
+        maxTime: 6,
+        powers: [35, 50, 65, 80, 95, 100],
+        maxCandidates: 8
+      });
+      const specialAttacks = AiSpecialPlanner.evaluateSpecials(snapshot, {
+        characterId: character.characterId,
+        specialCooldown: character.weaponState?.specialCooldown || 0,
+        difficulty: aiDifficulty,
+        muzzleOrigins
+      });
+      const attacks = [...normalAttacks, ...specialAttacks];
+      const movement = character.mode === "active" && character.stableTime >= 0.08
+        ? AiMovement.evaluateMovement(snapshot)
+        : { action: null, currentProtection: null, candidates: [] };
+      const decisionSeed = String(seed) + ":" + String(turnNumber) + ":" + String(character.number);
+      const decision = AiDecision.chooseAction({
+        snapshot, attacks, movement, difficulty: aiDifficulty,
+        seed: decisionSeed
+      });
+
+      if (!decision.action) {
+        statusEl.textContent = "CPU found no safe, useful action";
+        changeTurn();
+        return;
+      }
+
+      if (decision.action.type === "attack") {
+        const attackType = decision.action.attackType === "special" ? "special" : "normal";
+        const executionAction = Number.isFinite(decision.action.angleDegrees)
+          ? AiDecision.applyAimError(decision.action, {
+              difficulty: aiDifficulty,
+              seed: decisionSeed
+            })
+          : decision.action;
+        if (Number.isFinite(executionAction.angleDegrees)) {
+          angleInput.value = String(Math.round(executionAction.angleDegrees));
+        }
+        if (Number.isFinite(executionAction.power)) {
+          powerInput.value = String(Math.round(executionAction.power));
+        }
+        setAimLabels();
+        saveActiveAim();
+        statusEl.textContent = "CPU attack — " + decision.reason;
+        aiExecutingAction = true;
+        fire(attackType);
+        aiExecutingAction = false;
+        if (!projectile && !pendingTurnChange && activeAction !== "attack") changeTurn();
+        return;
+      }
+
+      const position = character.body.getPosition();
+      const direction = Math.sign(decision.action.destination.x - position.x);
+      if (!direction || character.mode !== "active") {
+        statusEl.textContent = "CPU movement proposal was no longer actionable";
+        changeTurn();
+        return;
+      }
+      held = { left: false, right: false, jump: false };
+      tapMoveDirection = direction;
+      tapMoveRemaining = decision.action.distance / ActiveCharacter.BODY.walkSpeed;
+      aiMovementAutoEnd = true;
+      statusEl.textContent = "CPU movement — " + decision.reason;
+    } catch (error) {
+      aiExecutingAction = false;
+      aiMovementAutoEnd = false;
+      statusEl.textContent = "CPU turn skipped: " + (error?.message || "planning error");
+      changeTurn();
+    }
+  }
+
   function fitButtonLabels(container) {
     if (!container) return;
     const buttons = Array.from(container.querySelectorAll("button:not([hidden])"))
@@ -607,10 +758,11 @@
     }
     fireButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "normal");
     specialButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "special");
-    fireButton.disabled = !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
-    specialButton.disabled = !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
+    const cpuControlled = gameMode === "cpu" && active?.team === 1;
+    fireButton.disabled = cpuControlled || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
+    specialButton.disabled = cpuControlled || !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     cancelAimButton.disabled = aimMode !== "pullback" || pullbackPointer === null;
-    endTurnButton.disabled = !canAct(active) || Boolean(projectile) || scatterPellets.length > 0 || clusterBombs.length > 0 || pendingTurnChange;
+    endTurnButton.disabled = cpuControlled || !canAct(active) || Boolean(projectile) || scatterPellets.length > 0 || clusterBombs.length > 0 || pendingTurnChange;
   }
 
   function evaluateMatchOutcome() {
@@ -639,6 +791,7 @@
 
   function moveActive() {
     const character = activeCharacter();
+    if (gameMode === "cpu" && character?.team === 1 && !aiMovementAutoEnd) return;
     if (!canMove(character) || activeAction === "attack") return;
     const heldDirection = (held.right ? 1 : 0) - (held.left ? 1 : 0);
     let direction = heldDirection || (tapMoveRemaining > 0 ? tapMoveDirection : 0);
@@ -681,6 +834,11 @@
         coyoteTime = 0;
         jumpQueued = false;
       }
+    }
+    if (aiMovementAutoEnd && tapMoveRemaining <= 0 && activeAction === "move") {
+      aiMovementAutoEnd = false;
+      tapMoveDirection = 0;
+      changeTurn();
     }
   }
 
@@ -871,6 +1029,7 @@
 
   function fire(attackType = "normal") {
     const character = activeCharacter();
+    if (gameMode === "cpu" && character?.team === 1 && !aiExecutingAction) return;
     if (attackType === "special" && !WeaponSystem.canUseSpecial(character?.weaponState)) return;
     if (!canAct(character) || character !== activeCharacter() || projectile || pendingTurnChange ||
         activeAction === "move" || activeAction === "attack") return;
@@ -2998,6 +3157,9 @@
       activeIndex = characters.indexOf(next);
     }
     pendingTurnChange = false;
+    aiScheduledCharacter = null;
+    aiThinkingUntil = 0;
+    aiMovementAutoEnd = false;
     turnTransitionElapsed = 0;
     turnCameraHoldUntil = 0;
     cameraHoldUntil = 0;
@@ -3085,6 +3247,19 @@
       activeCanActLastFrame = activeReady;
       updateHud();
     }
+
+    if (gameMode === "cpu" && active?.team === 1 && activeReady &&
+        !activeAction && !projectile && !pendingTurnChange && !gameOver) {
+      if (aiScheduledCharacter !== active) {
+        aiScheduledCharacter = active;
+        aiThinkingUntil = performance.now() + 420;
+      } else if (performance.now() >= aiThinkingUntil) {
+        aiScheduledCharacter = null;
+        executeCpuTurn(active);
+      }
+    } else if (gameMode !== "cpu" || active?.team !== 1) {
+      aiScheduledCharacter = null;
+    }
   }
 
   function bindHoldButton(id, key) {
@@ -3092,6 +3267,7 @@
     let pressedAt = 0;
     const start = event => {
       event.preventDefault();
+      if (gameMode === "cpu" && activeCharacter()?.team === 1) return;
       pressedAt = Date.now();
       held[key] = true;
       if (key === "jump") {
@@ -3120,6 +3296,7 @@
 
   function renderDraft() {
     const state = draft.getState();
+    aiDifficultyInput.disabled = gameMode !== "cpu";
     const currentTeam = state.currentTeam;
     const teamName = currentTeam === 0 ? "Blue" : "Red";
     document.getElementById("draft-turn").textContent = state.complete
@@ -3195,6 +3372,9 @@
     gameMode = event.target.value;
     openDraft();
   });
+  aiDifficultyInput.addEventListener("change", () => {
+    aiDifficulty = aiDifficultyInput.value;
+  });
   document.getElementById("blue-team-size").addEventListener("change", openDraft);
   document.getElementById("red-team-size").addEventListener("change", openDraft);
   document.getElementById("draft-cpu-pick").addEventListener("click", () => {
@@ -3266,7 +3446,7 @@
       event.preventDefault();
       return;
     }
-    if (aimMode !== "pullback" || projectile || activeAction === "move" || activeAction === "attack") return;
+    if ((gameMode === "cpu" && activeCharacter()?.team === 1) || aimMode !== "pullback" || projectile || activeAction === "move" || activeAction === "attack") return;
     const character = activeCharacter();
     if (!canAct(character)) return;
     event.preventDefault();
