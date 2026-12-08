@@ -422,7 +422,7 @@ test("Homing Shot discounts stale and uncertain target tracks", () => {
     characterId: "flint", specialCooldown: 0, difficulty: "hard"
   })[0];
   const uncertain = AiSpecialPlanner.evaluateSpecials(makeOpenHomingSnapshot({
-    confidence: 0.3, uncertaintyRadius: 2
+    confidence: 0.6, uncertaintyRadius: 0.8
   }), {
     characterId: "flint", specialCooldown: 0, difficulty: "hard"
   })[0];
