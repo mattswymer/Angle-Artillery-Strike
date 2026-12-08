@@ -759,3 +759,28 @@ test("Disintegration Ray values terrain removal only when it opens a blocked fir
     candidate.specialBehavior === "disintegration-ray"
   ), false);
 });
+
+
+test("projectile special evaluators use the actor's angle-specific muzzle pose", () => {
+  const snapshot = makeSnapshot({
+    actorX: 4, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 18, y: -1 },
+      confidence: 0.95, uncertaintyRadius: 0.1
+    }]
+  });
+  const baseline = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "mortar", specialCooldown: 0, difficulty: "medium"
+  }).find(candidate => candidate.specialBehavior === "machine-gun");
+  const muzzleOrigins = Array.from({ length: 360 }, (_, angleDegrees) => ({
+    angleDegrees, x: 4, y: 0.15
+  }));
+  const posed = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "mortar", specialCooldown: 0, difficulty: "medium",
+    muzzleOrigins
+  }).find(candidate => candidate.specialBehavior === "machine-gun");
+  assert.ok(baseline);
+  assert.ok(posed);
+  assert.equal(baseline.angleDegrees, 0);
+  assert.equal(posed.angleDegrees, 358);
+});
