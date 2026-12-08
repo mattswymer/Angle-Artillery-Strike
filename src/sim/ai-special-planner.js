@@ -215,6 +215,73 @@
     return best;
   }
 
+
+  const SNIPER_TORSO_DAMAGE = 50;
+  const SNIPER_HEADSHOT_BONUS = 5;
+  const SNIPER_FRIENDLY_FIRE_PENALTY = 65;
+
+  function pointSegmentDistance(point, start, end) {
+    const dx = end.x - start.x, dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared <= 1e-9) return Math.hypot(point.x - start.x, point.y - start.y);
+    const t = Math.max(0, Math.min(1,
+      ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+    return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
+  }
+
+  function evaluateSniper(snapshot, options, level) {
+    if (options.characterId !== "viper") return null;
+    const actor = snapshot.actor;
+    const origin = { x: actor.x, y: actor.y + 0.65 };
+    const maxRange = Math.max(snapshot.settings?.worldWidth || snapshot.terrain.width, snapshot.terrain.width);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    let best = null;
+    for (const enemy of snapshot.enemyTracks) {
+      if (!enemy?.lastKnown || !Number.isFinite(enemy.lastKnown.x) ||
+          !Number.isFinite(enemy.lastKnown.y)) continue;
+      const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.65 };
+      const dx = target.x - origin.x, dy = target.y - origin.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 0.1 || distance > maxRange) continue;
+      if (terrainBlocks(snapshot, origin, target)) continue;
+
+      const uncertainty = Number.isFinite(enemy.uncertaintyRadius)
+        ? Math.max(0, enemy.uncertaintyRadius) : 2;
+      const confidence = Number.isFinite(enemy.confidence)
+        ? Math.max(0, Math.min(1, enemy.confidence)) : 0.5;
+      const hitProbability = confidence / (1 + uncertainty * 0.8);
+      if (hitProbability < (level === "easy" ? 0.22 : 0.12)) continue;
+
+      const friendlyRisk = allies.reduce((risk, ally) => {
+        const point = { x: ally.x, y: ally.y + 0.65 };
+        const separation = pointSegmentDistance(point, origin, target);
+        if (separation > 0.28) return risk;
+        return risk + (1 - separation / 0.28);
+      }, 0);
+      const expectedDamage = hitProbability * (SNIPER_TORSO_DAMAGE + SNIPER_HEADSHOT_BONUS);
+      const friendlyPenalty = friendlyRisk * SNIPER_FRIENDLY_FIRE_PENALTY;
+      const score = expectedDamage - friendlyPenalty;
+      if (score <= 0 || score <= (best?.score ?? 0)) continue;
+      const angleDegrees = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+      best = Object.freeze({
+        type: "attack",
+        attackType: "special",
+        specialBehavior: "sniper",
+        targetId: enemy.id || null,
+        angleDegrees,
+        score,
+        expectedDamage,
+        hitProbability,
+        expectedHealing: 0,
+        knockoffScore: 0,
+        indirectScore: 0,
+        expectedFriendlyDamage: friendlyPenalty,
+        reason: "Sniper has a clear line to an observed target"
+      });
+    }
+    return best ? Object.freeze([best]) : null;
+  }
+
   function evaluateSpecials(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain ||
         !Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
@@ -227,7 +294,8 @@
     const candidates = [
       evaluateFortify(snapshot, { ...options, characterId }, level),
       evaluateShockwave(snapshot, { ...options, characterId }, level),
-      evaluateFlamethrower(snapshot, { ...options, characterId }, level)
+      evaluateFlamethrower(snapshot, { ...options, characterId }, level),
+      evaluateSniper(snapshot, { ...options, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -236,6 +304,6 @@
   return {
     FORTIFY_HEAL, FORTIFY_WEIGHTS, SHOCKWAVE_RADIUS, SHOCKWAVE_STRENGTH,
     SHOCKWAVE_WEIGHTS, FRIENDLY_EDGE_PENALTY, FLAME_RANGE, FLAME_CONE_DEGREES,
-    terrainBlocks, radialImpulse, evaluateSpecials
+    terrainBlocks, pointSegmentDistance, radialImpulse, evaluateSpecials
   };
 });
