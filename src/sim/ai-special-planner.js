@@ -1118,6 +1118,195 @@
     return evaluateExplosiveSpecial(snapshot, options, level, "bunker-buster");
   }
 
+
+  function evaluateTerrainSaw(snapshot, options, level) {
+    if (options.characterId !== "butcher") return null;
+    const actor = snapshot.actor;
+    const origin = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    const maxRange = Math.hypot(worldWidth, snapshot.terrain.height) * 1.5;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 2) {
+      const radians = angleDegrees * Math.PI / 180;
+      const direction = { x: Math.cos(radians), y: Math.sin(radians) };
+      let nearest = null;
+      for (const enemy of enemies) {
+        const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.65 };
+        const projection = projectOnRay(origin, direction, target);
+        if (projection.along <= 0 || projection.along > maxRange ||
+            projection.lateral > 0.48 + Math.max(0, enemy.uncertaintyRadius || 0)) continue;
+        const probability = AiTrajectory.hitProbability(
+          projection.lateral,
+          Number.isFinite(enemy.uncertaintyRadius) ? enemy.uncertaintyRadius : 1.5,
+          0.48
+        ) * trackConfidence(enemy);
+        if (probability <= 0.02) continue;
+        if (!nearest || projection.along < nearest.along) {
+          nearest = { enemy, along: projection.along, probability };
+        }
+      }
+      if (!nearest) continue;
+      const allyBlocks = allies.some(ally => {
+        const projection = projectOnRay(origin, direction, { x: ally.x, y: ally.y + 0.65 });
+        return projection.along > 0 && projection.along < nearest.along &&
+          projection.lateral <= 0.5;
+      });
+      if (allyBlocks) continue;
+
+      const expectedDamage = 40 * nearest.probability;
+      const impulse = { x: direction.x * 16, y: direction.y * 16 + 2.5 };
+      const edge = AiKnockback.scoreEdgeKnockoff({
+        targetX: nearest.enemy.lastKnown.x, worldWidth, impulse
+      });
+      const knockoffScore = nearest.probability *
+        edge.opportunity * MULTI_KNOCKOFF_WEIGHTS[level];
+      const score = expectedDamage + knockoffScore;
+      if (!best || score > best.score) {
+        best = Object.freeze({
+          type: "attack", attackType: "special", specialBehavior: "terrain-saw",
+          targetId: nearest.enemy.id || null, angleDegrees, score,
+          expectedDamage, hitProbability: nearest.probability,
+          expectedFriendlyDamage: 0, knockoffScore, indirectScore: 0,
+          expectedHealing: 0, affectedEnemies: 1,
+          reason: "Saw cuts through terrain along a straight line to the observed target"
+        });
+      }
+    }
+    return best;
+  }
+
+  function simulateRicochet(snapshot, origin, angleDegrees, worldWidth) {
+    const radians = angleDegrees * Math.PI / 180;
+    const speed = Math.sqrt(worldWidth * 10) * 0.65;
+    let vx = Math.cos(radians) * speed;
+    let vy = Math.sin(radians) * speed;
+    let x = origin.x, y = origin.y, elapsed = 0;
+    let bouncesRemaining = 1;
+    const points = [{ x, y, time: 0 }];
+    const dt = 1 / 50;
+
+    while (elapsed < 6) {
+      const nextVy = vy - 10 * dt;
+      const next = { x: x + vx * dt, y: y + nextVy * dt };
+      const collision = firstTerrainPoint(snapshot, { x, y }, next, 0.19);
+      elapsed += dt;
+      if (collision) {
+        if (bouncesRemaining > 0) {
+          const heights = snapshot.terrain.surfaceHeights || [];
+          const column = Math.max(1, Math.min(heights.length - 2,
+            Math.floor(collision.x / snapshot.terrain.cellSize)));
+          const slope = heights.length > 2
+            ? Math.atan2(heights[column + 1] - heights[column - 1],
+              2 * snapshot.terrain.cellSize) : 0;
+          let normal = { x: -Math.sin(slope), y: Math.cos(slope) };
+          const dot = vx * normal.x + nextVy * normal.y;
+          if (dot > 0) normal = { x: -normal.x, y: -normal.y };
+          const adjustedDot = vx * normal.x + nextVy * normal.y;
+          const reflected = {
+            x: (vx - 2 * adjustedDot * normal.x) * 0.82,
+            y: (nextVy - 2 * adjustedDot * normal.y) * 0.82
+          };
+          points.push({ x: collision.x, y: collision.y, time: elapsed });
+          x = collision.x + normal.x * 0.24;
+          y = collision.y + normal.y * 0.24;
+          vx = reflected.x;
+          vy = reflected.y;
+          points.push({ x, y, time: elapsed });
+          bouncesRemaining--;
+          continue;
+        }
+        points.push({ x: collision.x, y: collision.y, time: elapsed });
+        return Object.freeze({
+          points: Object.freeze(points.map(point => Object.freeze(point))),
+          impact: Object.freeze({ type: "terrain", x: collision.x, y: collision.y, time: elapsed })
+        });
+      }
+      x = next.x;
+      y = next.y;
+      vy = nextVy;
+      points.push({ x, y, time: elapsed });
+      if (x < 0 || x > worldWidth || y < snapshot.terrain.originY - 1) {
+        return Object.freeze({
+          points: Object.freeze(points.map(point => Object.freeze(point))),
+          impact: Object.freeze({ type: "boundary", x, y, time: elapsed })
+        });
+      }
+    }
+    return Object.freeze({
+      points: Object.freeze(points.map(point => Object.freeze(point))),
+      impact: Object.freeze({ type: "timeout", x, y, time: elapsed })
+    });
+  }
+
+  function evaluateRicochet(snapshot, options, level) {
+    if (options.characterId !== "buzzsaw") return null;
+    const actor = snapshot.actor;
+    const muzzle = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 5) {
+      const launch = AiTrajectory.findClearLaunchOrigin(
+        muzzle, angleDegrees, snapshot.terrain, 0.19, 1.8
+      );
+      if (!launch) continue;
+      const path = simulateRicochet(snapshot, launch, angleDegrees, worldWidth);
+      let nearest = null;
+      for (const enemy of enemies) {
+        const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.72 };
+        const closest = AiTrajectory.closestApproach(path.points, target);
+        if (closest.time > path.impact.time ||
+            closest.distance > 0.46 + Math.max(0, enemy.uncertaintyRadius || 0)) continue;
+        const probability = AiTrajectory.hitProbability(
+          closest.distance,
+          Number.isFinite(enemy.uncertaintyRadius) ? enemy.uncertaintyRadius : 1.5,
+          0.46
+        ) * trackConfidence(enemy);
+        if (probability > 0.02 && (!nearest || closest.time < nearest.closest.time)) {
+          nearest = { enemy, closest, probability };
+        }
+      }
+      if (!nearest) continue;
+      const allyBlocks = allies.some(ally => {
+        const closest = AiTrajectory.closestApproach(path.points, { x: ally.x, y: ally.y + 0.65 });
+        return closest.time <= nearest.closest.time && closest.distance <= 0.5;
+      });
+      if (allyBlocks) continue;
+
+      const expectedDamage = 40 * nearest.probability;
+      const impulse = AiKnockback.estimateDirectHitImpulse({
+        target: { x: nearest.enemy.lastKnown.x, y: nearest.enemy.lastKnown.y },
+        impact: { x: nearest.closest.x, y: nearest.closest.y }
+      });
+      const edge = AiKnockback.scoreEdgeKnockoff({
+        targetX: nearest.enemy.lastKnown.x, worldWidth, impulse
+      });
+      const knockoffScore = nearest.probability *
+        edge.opportunity * MULTI_KNOCKOFF_WEIGHTS[level];
+      const score = expectedDamage + knockoffScore;
+      if (!best || score > best.score) {
+        best = Object.freeze({
+          type: "attack", attackType: "special", specialBehavior: "ricochet",
+          targetId: nearest.enemy.id || null, angleDegrees, score,
+          expectedDamage, hitProbability: nearest.probability,
+          expectedFriendlyDamage: 0, knockoffScore, indirectScore: 0,
+          expectedHealing: 0, affectedEnemies: 1,
+          reason: "Ricochet can strike an observed target after its terrain bounce"
+        });
+      }
+    }
+    return best;
+  }
+
   function evaluateSpecials(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain ||
         !Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
@@ -1138,7 +1327,9 @@
       evaluateHoming(snapshot, { ...options, characterId }, level),
       evaluateCluster(snapshot, { ...options, characterId }, level),
       evaluateGrenade(snapshot, { ...options, characterId }, level),
-      evaluateBunkerBuster(snapshot, { ...options, characterId }, level)
+      evaluateBunkerBuster(snapshot, { ...options, characterId }, level),
+      evaluateTerrainSaw(snapshot, { ...options, characterId }, level),
+      evaluateRicochet(snapshot, { ...options, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -1151,6 +1342,7 @@
     evaluateMachineGun, evaluateScatter, evaluateShotgun,
     simulateHomingPath, evaluateHoming, simulateClusterBomblet, evaluateCluster,
     terrainSolidAt, firstTerrainPoint, simulateBunkerBuster,
-    evaluateGrenade, evaluateBunkerBuster
+    evaluateGrenade, evaluateBunkerBuster, evaluateTerrainSaw,
+    simulateRicochet, evaluateRicochet
   };
 });
