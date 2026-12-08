@@ -48,7 +48,7 @@
     return AiSnapshot.create({
       actor: captureCombatant(actor),
       allies: allies.map(captureCombatant),
-      terrain: captureTerrain(terrain),
+      terrain,
       hazards: hazards.snapshot(),
       enemyTracks,
       settings,
