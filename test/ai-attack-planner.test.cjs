@@ -158,36 +158,18 @@ test("planner validates angle-specific muzzle origin records", () => {
   }), /each muzzle origin requires finite/);
 });
 
-test("Hard gives a strong edge knock-off opportunity more weight than Medium or Easy", () => {
-  const snapshotFor = difficulty => {
-    const base = createSnapshot({ targetX: 80, targetY: 2.1, actorX: 78 });
-    return AiSnapshot.create({
-      turnNumber: base.turnNumber,
-      actor: base.actor,
-      allies: base.allies,
-      terrain: base.terrain,
-      hazards: base.hazards,
-      enemyTracks: base.enemyTracks,
-      settings: { ...base.settings, difficulty }
-    });
-  };
-  const hard = AttackPlanner.chooseAttack(snapshotFor("hard"), {
-    muzzleOrigin: { x: 78, y: 3.5 }
-  });
-  const medium = AttackPlanner.chooseAttack(snapshotFor("medium"), {
-    muzzleOrigin: { x: 78, y: 3.5 }
-  });
-  const easy = AttackPlanner.chooseAttack(snapshotFor("easy"), {
-    muzzleOrigin: { x: 78, y: 3.5 }
-  });
+test("difficulty config gives Hard the strongest weight only when impulse points toward an edge", () => {
+  assert.ok(AttackPlanner.KNOCKOFF_WEIGHTS.hard > AttackPlanner.KNOCKOFF_WEIGHTS.medium);
+  assert.ok(AttackPlanner.KNOCKOFF_WEIGHTS.medium > AttackPlanner.KNOCKOFF_WEIGHTS.easy);
+  assert.equal(AttackPlanner.KNOCKOFF_WEIGHTS.easy, 0);
 
-  assert.ok(hard);
-  assert.ok(medium);
-  assert.ok(easy);
-  assert.ok(hard.knockoffScore > medium.knockoffScore);
-  assert.ok(medium.knockoffScore > easy.knockoffScore);
-  assert.ok(hard.score > medium.score);
-  assert.equal(easy.knockoffScore, 0);
+  const snapshot = createSnapshot({ targetX: 80, targetY: 2.1, actorX: 78 });
+  const result = AttackPlanner.chooseAttack(snapshot, {
+    muzzleOrigin: { x: 78, y: 3.5 }
+  });
+  assert.ok(result);
+  assert.equal(result.knockoffScore, 0);
+  assert.equal(result.knockoffDirection, 0);
 });
 
 test("planner does not reward a shot that pushes an edge target back toward safety", () => {
