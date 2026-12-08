@@ -1,0 +1,163 @@
+(function (root, factory) {
+  const api = factory(
+    typeof module === "object" && module.exports ? require("./ai-attack-planner.js") : root.AiAttackPlanner,
+    typeof module === "object" && module.exports ? require("./ai-movement.js") : root.AiMovement
+  );
+  if (typeof module === "object" && module.exports) module.exports = api;
+  if (root) root.AiDecision = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function (AiAttackPlanner, AiMovement) {
+  "use strict";
+
+  const PROFILES = Object.freeze({
+    easy: Object.freeze({
+      attackWeight: 0.92,
+      movementWeight: 1.12,
+      protectionUrgency: 2.8,
+      choiceError: 0.24,
+      choiceWindow: 0.34
+    }),
+    medium: Object.freeze({
+      attackWeight: 1.08,
+      movementWeight: 0.88,
+      protectionUrgency: 1.45,
+      choiceError: 0.13,
+      choiceWindow: 0.22
+    }),
+    hard: Object.freeze({
+      attackWeight: 1.2,
+      movementWeight: 0.72,
+      protectionUrgency: 0.9,
+      choiceError: 0.07,
+      choiceWindow: 0.12
+    })
+  });
+
+  function difficultyProfile(value) {
+    return PROFILES[String(value || "medium").toLowerCase()] || PROFILES.medium;
+  }
+
+  function hashSeed(seed) {
+    const value = String(seed == null ? 0 : seed);
+    let hash = 2166136261;
+    for (let index = 0; index < value.length; index++) {
+      hash ^= value.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  }
+
+  function randomFromSeed(seed) {
+    let state = hashSeed(seed) || 0x6d2b79f5;
+    return function () {
+      state += 0x6d2b79f5;
+      let value = state;
+      value = Math.imul(value ^ (value >>> 15), value | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function scoreAttack(candidate, profile) {
+    if (!candidate || candidate.type !== "attack" || !Number.isFinite(candidate.score)) return -Infinity;
+    const direct = Number.isFinite(candidate.expectedDamage) ? candidate.expectedDamage : 0;
+    const knockoff = Number.isFinite(candidate.knockoffScore) ? candidate.knockoffScore : 0;
+    const indirect = Number.isFinite(candidate.indirectScore) ? candidate.indirectScore : 0;
+    return candidate.score * profile.attackWeight +
+      direct * 0.08 + knockoff * (profile.attackWeight - 1) * 0.35 +
+      indirect * (profile.attackWeight - 1) * 0.25;
+  }
+
+  function scoreMovement(movement, profile) {
+    const action = movement?.action;
+    if (!action || action.type !== "move" || !Number.isFinite(action.rawBenefit)) return -Infinity;
+    const protection = movement.currentProtection || action.currentProtection || {};
+    const urgency = Math.max(
+      Number.isFinite(protection.hazardRisk) ? protection.hazardRisk : 0,
+      Number.isFinite(protection.edgeRisk) ? protection.edgeRisk : 0,
+      Number.isFinite(protection.incomingExposure) ? protection.incomingExposure * 0.5 : 0
+    );
+    const urgencyBonus = urgency * profile.protectionUrgency;
+    return action.score * profile.movementWeight + urgencyBonus;
+  }
+
+  function chooseAction(input = {}) {
+    const attacks = Array.isArray(input.attacks) ? input.attacks : [];
+    const movement = input.movement || null;
+    const difficulty = String(input.difficulty || input.snapshot?.settings?.difficulty || "medium").toLowerCase();
+    const profile = difficultyProfile(difficulty);
+    const rng = randomFromSeed(input.seed);
+    const choiceError = Number.isFinite(input.choiceError)
+      ? Math.max(0, Math.min(1, input.choiceError))
+      : profile.choiceError;
+    const choiceWindow = Number.isFinite(input.choiceWindow)
+      ? Math.max(0, input.choiceWindow)
+      : profile.choiceWindow;
+
+    const candidates = [];
+    for (const attack of attacks) {
+      const utility = scoreAttack(attack, profile);
+      if (Number.isFinite(utility)) candidates.push({ action: attack, utility, category: "attack" });
+    }
+    const movementUtility = scoreMovement(movement, profile);
+    if (Number.isFinite(movementUtility)) {
+      candidates.push({ action: movement.action, utility: movementUtility, category: "move" });
+    }
+
+    candidates.sort((a, b) => b.utility - a.utility ||
+      (a.category === "attack" ? -1 : 1));
+
+    if (!candidates.length) {
+      return Object.freeze({
+        action: null, candidates: Object.freeze([]), selectedUtility: null,
+        difficulty, reason: "No safe, useful action was found."
+      });
+    }
+
+    const bestUtility = candidates[0].utility;
+    const reasonable = candidates.filter(candidate =>
+      candidate.utility >= bestUtility - Math.max(0.01, Math.abs(bestUtility) * choiceWindow)
+    );
+    const mayChooseLower = choiceError > 0 && reasonable.length > 1 && rng() < choiceError;
+    const selectedIndex = mayChooseLower
+      ? 1 + Math.floor(rng() * (reasonable.length - 1))
+      : 0;
+    const selected = reasonable[selectedIndex];
+
+    return Object.freeze({
+      action: selected.action,
+      selectedUtility: selected.utility,
+      difficulty,
+      reason: selected.category === "move"
+        ? selected.action.reason || "Movement offers the best estimated strategic value."
+        : selected.action.reason || "Attack offers the best estimated strategic value.",
+      candidates: Object.freeze(candidates.map(candidate => Object.freeze({
+        type: candidate.category,
+        utility: candidate.utility,
+        selected: candidate === selected,
+        action: candidate.action
+      }))),
+      choiceVariationApplied: selectedIndex !== 0
+    });
+  }
+
+  function evaluateTurn(snapshot, options = {}) {
+    if (!snapshot || !snapshot.actor || !snapshot.terrain) {
+      throw new TypeError("an AI battlefield snapshot is required");
+    }
+    const difficulty = String(options.difficulty || snapshot.settings?.difficulty || "medium").toLowerCase();
+    let attacks = Array.isArray(options.attackCandidates) ? options.attackCandidates : null;
+    if (!attacks && options.attackOptions) {
+      attacks = AiAttackPlanner.evaluateAttacks(snapshot, options.attackOptions);
+    }
+    if (!attacks) attacks = [];
+    const movement = options.movementResult || AiMovement.evaluateMovement(snapshot, options.movementOptions);
+    return chooseAction({
+      snapshot, attacks, movement, difficulty,
+      seed: options.seed == null ? snapshot.turnNumber : options.seed,
+      choiceError: options.choiceError,
+      choiceWindow: options.choiceWindow
+    });
+  }
+
+  return { PROFILES, difficultyProfile, scoreAttack, scoreMovement, chooseAction, evaluateTurn };
+});
