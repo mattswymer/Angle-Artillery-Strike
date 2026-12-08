@@ -378,3 +378,75 @@ test("Scatter Shot evaluates its five offset ballistic rounds and selects a cent
   assert.ok(candidates[0].expectedDamage > 0);
   assert.ok([35, 50, 65, 80, 95, 100].includes(candidates[0].power));
 });
+
+
+function makeOpenHomingSnapshot({ confidence = 1, uncertaintyRadius = 0.1, allies = [] } = {}) {
+  const base = makeSnapshot({
+    actorX: 4, actorY: 0,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 12, y: 0.1 },
+      confidence, uncertaintyRadius
+    }],
+    allies
+  });
+  const terrain = {
+    width: 20, height: 100, cellSize: 0.25, originY: -50,
+    columns: 80, rows: 400,
+    mask: new Array(80 * 400).fill(0),
+    materialMask: new Array(80 * 400).fill(0),
+    surfaceHeights: new Array(80).fill(0)
+  };
+  return AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
+    terrain, hazards: base.hazards, enemyTracks: base.enemyTracks,
+    settings: base.settings
+  });
+}
+
+test("Homing Shot evaluates an observed target acquired at the ballistic apex", () => {
+  const snapshot = makeOpenHomingSnapshot();
+  const candidates = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "flint", specialCooldown: 0, difficulty: "medium"
+  });
+  assert.ok(candidates.length > 0);
+  assert.equal(candidates[0].specialBehavior, "homing");
+  assert.equal(candidates[0].targetId, "blue-1");
+  assert.ok(candidates[0].expectedDamage > 10);
+  assert.ok(candidates[0].power >= 10 && candidates[0].power <= 100);
+});
+
+test("Homing Shot discounts stale and uncertain target tracks", () => {
+  const precise = AiSpecialPlanner.evaluateSpecials(makeOpenHomingSnapshot({
+    confidence: 0.95, uncertaintyRadius: 0.1
+  }), {
+    characterId: "flint", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  const uncertain = AiSpecialPlanner.evaluateSpecials(makeOpenHomingSnapshot({
+    confidence: 0.3, uncertaintyRadius: 2
+  }), {
+    characterId: "flint", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  assert.ok(precise);
+  assert.ok(uncertain);
+  assert.ok(uncertain.expectedDamage < precise.expectedDamage);
+});
+
+test("Homing Shot penalizes a teammate in the guided flight path", () => {
+  const clear = AiSpecialPlanner.evaluateSpecials(makeOpenHomingSnapshot(), {
+    characterId: "flint", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  const blocked = AiSpecialPlanner.evaluateSpecials(makeOpenHomingSnapshot({
+    allies: [{ id: "red-2", team: 1, x: 8, y: 0.1, health: 100, maxHealth: 100 }]
+  }), {
+    characterId: "flint", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  assert.ok(clear);
+  assert.ok(!blocked || blocked.score < clear.score);
+});
+
+test("Homing Shot is not proposed without an observed enemy track", () => {
+  const snapshot = makeSnapshot({ actorX: 4, actorY: 0, enemies: [] });
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "flint", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
