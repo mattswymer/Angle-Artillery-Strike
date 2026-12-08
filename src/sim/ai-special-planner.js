@@ -691,6 +691,209 @@
     return best;
   }
 
+
+  const CLUSTER_BOMBLETS = 5;
+  const CLUSTER_BOUNCE_LIMIT = 3;
+  const CLUSTER_BLAST_RADIUS = 2.7;
+  const CLUSTER_MAX_DAMAGE = 34;
+  const CLUSTER_GRAVITY_SCALE = 0.72;
+  const CLUSTER_TIME_STEP = 1 / 50;
+  const CLUSTER_MAX_TIME = 4.2;
+  const CLUSTER_KNOCKOFF_WEIGHT = 0.15;
+
+  function simulateClusterBomblet(snapshot, origin, velocity, sampleIndex, allies, enemies) {
+    let x = origin.x, y = origin.y;
+    let vx = velocity.x, vy = velocity.y;
+    let bounces = 0;
+    const sampleOffsets = [-0.06, 0, 0.06];
+    const sampleSpeeds = [5.6, 6.4, 7.2];
+    const sampleLifts = [0.4, 0.9, 1.4];
+    const dt = CLUSTER_TIME_STEP;
+    let elapsed = 0;
+
+    while (elapsed < CLUSTER_MAX_TIME) {
+      vy -= 10 * CLUSTER_GRAVITY_SCALE * dt;
+      const next = { x: x + vx * dt, y: y + vy * dt };
+      const terrainContact = terrainBlocks(snapshot, { x, y }, next);
+      let enemyContact = false;
+      let allyContact = false;
+      for (const enemy of enemies) {
+        if (Math.hypot(enemy.lastKnown.x - next.x, enemy.lastKnown.y - next.y) <= 0.52) {
+          enemyContact = true;
+          break;
+        }
+      }
+      for (const ally of allies) {
+        if (Math.hypot(ally.x - next.x, ally.y - next.y) <= 0.52) {
+          allyContact = true;
+          break;
+        }
+      }
+      const hazardContact = snapshot.settings?.hazardsEnabled !== false &&
+        [...snapshot.hazards.barrels, ...snapshot.hazards.mines.filter(mine => mine.armed)]
+          .some(hazard => Math.hypot(hazard.x - next.x, hazard.y - next.y) <= hazard.radius + 0.14);
+
+      if (enemyContact || allyContact || hazardContact) {
+        return Object.freeze({ x: next.x, y: next.y, contact: enemyContact ? "enemy" : allyContact ? "ally" : hazardContact ? "hazard" : null });
+      }
+      if (terrainContact) {
+        bounces++;
+        if (bounces >= CLUSTER_BOUNCE_LIMIT) {
+          return Object.freeze({ x, y, contact: null });
+        }
+        vy = Math.abs(vy) * 0.92;
+      } else {
+        x = next.x;
+        y = next.y;
+      }
+      elapsed += dt;
+      if (x < 0 || x > snapshot.terrain.width ||
+          y < snapshot.terrain.originY - 1) break;
+    }
+    return Object.freeze({ x, y, contact: null });
+  }
+
+  function evaluateCluster(snapshot, options, level) {
+    if (options.characterId !== "quarry") return null;
+    const actor = snapshot.actor;
+    const muzzle = { x: actor.x, y: actor.y + 0.65 };
+    const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
+      Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
+    if (!enemies.length) return null;
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : snapshot.terrain.width;
+    let best = null;
+
+    for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 10) {
+      const launch = AiTrajectory.findClearLaunchOrigin(
+        muzzle, angleDegrees, snapshot.terrain, 0.13, 1.8
+      );
+      if (!launch) continue;
+      const radians = angleDegrees * Math.PI / 180;
+      const direction = { x: Math.cos(radians), y: Math.sin(radians) };
+      for (const power of [40, 60, 80, 100]) {
+        const path = AiTrajectory.simulate({
+          origin: launch, angle: angleDegrees, power, terrain: snapshot.terrain,
+          worldWidth, gravity: 10, timeStep: CLUSTER_TIME_STEP,
+          maxTime: 6, projectileRadius: 0.13
+        });
+        if (path.impact.type === "timeout") continue;
+
+        let clusterPoint = { x: path.impact.x, y: path.impact.y };
+        let directDamage = 0;
+        let directFriendlyPenalty = 0;
+        let directTarget = null;
+        let directTime = Infinity;
+        for (const enemy of enemies) {
+          const closest = AiTrajectory.closestApproach(path.points, {
+            x: enemy.lastKnown.x, y: enemy.lastKnown.y + 0.72
+          });
+          if (closest.time > path.impact.time || closest.distance > 0.46 + Math.max(0, enemy.uncertaintyRadius || 0)) continue;
+          const probability = AiTrajectory.hitProbability(
+            closest.distance,
+            Number.isFinite(enemy.uncertaintyRadius) ? enemy.uncertaintyRadius : 1.5,
+            0.46
+          ) * trackConfidence(enemy);
+          if (probability > 0.02 && closest.time < directTime) {
+            directTime = closest.time;
+            directTarget = enemy;
+            clusterPoint = { x: closest.x, y: closest.y };
+            directDamage = 8 * probability;
+          }
+        }
+        const allyDirectHit = allies.some(ally => {
+          const closest = AiTrajectory.closestApproach(path.points, { x: ally.x, y: ally.y + 0.65 });
+          return closest.time <= path.impact.time && closest.distance <= 0.5 &&
+            closest.time < directTime;
+        });
+        if (allyDirectHit) directFriendlyPenalty = 8 * MULTI_FRIENDLY_FIRE_WEIGHT;
+
+        const launchPoint = { x: clusterPoint.x, y: clusterPoint.y + 0.22 };
+        const baseAngle = Math.atan2(direction.y, direction.x);
+        const damageByEnemy = new Map();
+        let expectedFriendlyDamage = directFriendlyPenalty;
+        let knockoffScore = 0;
+        const sampleCount = 3;
+
+        for (let bombletIndex = 0; bombletIndex < CLUSTER_BOMBLETS; bombletIndex++) {
+          const fanCenter = (bombletIndex - 2) * 0.48;
+          for (let sample = 0; sample < sampleCount; sample++) {
+            const fan = fanCenter + [-0.09, 0, 0.09][sample];
+            const speed = [5.6, 6.4, 7.2][sample];
+            const extraLift = [0.4, 0.9, 1.4][sample];
+            const bombletAngle = baseAngle + fan;
+            const velocity = {
+              x: Math.cos(bombletAngle) * speed,
+              y: Math.max(2.2, Math.sin(bombletAngle) * speed + 2 + extraLift)
+            };
+            const blast = simulateClusterBomblet(
+              snapshot, launchPoint, velocity, sample, allies, enemies
+            );
+
+            for (const enemy of enemies) {
+              const dx = enemy.lastKnown.x - blast.x;
+              const dy = enemy.lastKnown.y - blast.y;
+              const distance = Math.hypot(dx, dy);
+              if (distance > CLUSTER_BLAST_RADIUS) continue;
+              const rawDamage = Math.max(0, Math.round(
+                CLUSTER_MAX_DAMAGE * (1 - distance / CLUSTER_BLAST_RADIUS)
+              ));
+              if (rawDamage <= 0) continue;
+              const uncertainty = Number.isFinite(enemy.uncertaintyRadius)
+                ? Math.max(0, enemy.uncertaintyRadius) : 1.5;
+              const probability = AiTrajectory.hitProbability(
+                distance, uncertainty, CLUSTER_BLAST_RADIUS
+              ) * trackConfidence(enemy);
+              const expected = rawDamage * probability / sampleCount;
+              damageByEnemy.set(enemy, (damageByEnemy.get(enemy) || 0) + expected);
+
+              const falloff = Math.max(0, 1 - distance / CLUSTER_BLAST_RADIUS);
+              const safeDistance = Math.max(0.1, distance);
+              const impulse = {
+                x: dx / safeDistance * 11.5 * falloff,
+                y: dy / safeDistance * 11.5 * falloff + 2.2
+              };
+              const edge = AiKnockback.scoreEdgeKnockoff({
+                targetX: enemy.lastKnown.x, worldWidth, impulse
+              });
+              knockoffScore += probability * edge.opportunity *
+                MULTI_KNOCKOFF_WEIGHTS[level] * CLUSTER_KNOCKOFF_WEIGHT / sampleCount;
+            }
+
+            for (const ally of allies) {
+              const distance = Math.hypot(ally.x - blast.x, ally.y - blast.y);
+              if (distance > CLUSTER_BLAST_RADIUS) continue;
+              expectedFriendlyDamage += Math.max(0, Math.round(
+                CLUSTER_MAX_DAMAGE * (1 - distance / CLUSTER_BLAST_RADIUS)
+              )) / sampleCount;
+            }
+          }
+        }
+
+        let expectedDamage = directDamage;
+        let affectedEnemies = directTarget ? 1 : 0;
+        for (const damage of damageByEnemy.values()) {
+          expectedDamage += damage;
+          if (damage > 1) affectedEnemies++;
+        }
+        const score = expectedDamage + knockoffScore -
+          expectedFriendlyDamage * MULTI_FRIENDLY_FIRE_WEIGHT;
+        if (affectedEnemies && score > (best?.score ?? 0)) {
+          best = Object.freeze({
+            type: "attack", attackType: "special", specialBehavior: "cluster",
+            targetId: directTarget?.id || null, angleDegrees, power, score,
+            expectedDamage, expectedFriendlyDamage, knockoffScore,
+            indirectScore: 0, expectedHealing: 0, affectedEnemies,
+            estimatedImpact: Object.freeze({ x: clusterPoint.x, y: clusterPoint.y }),
+            reason: "Cluster releases five bouncing bomblets across the estimated impact area"
+          });
+        }
+      }
+    }
+    return best;
+  }
+
   function evaluateSpecials(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain ||
         !Array.isArray(snapshot.enemyTracks) || !Array.isArray(snapshot.allies)) {
@@ -708,7 +911,8 @@
       evaluateMachineGun(snapshot, { ...options, characterId }, level),
       evaluateScatter(snapshot, { ...options, characterId }, level),
       evaluateShotgun(snapshot, { ...options, characterId }, level),
-      evaluateHoming(snapshot, { ...options, characterId }, level)
+      evaluateHoming(snapshot, { ...options, characterId }, level),
+      evaluateCluster(snapshot, { ...options, characterId }, level)
     ].filter(Boolean);
     candidates.sort((a, b) => b.score - a.score);
     return Object.freeze(candidates);
@@ -719,6 +923,6 @@
     SHOCKWAVE_WEIGHTS, FRIENDLY_EDGE_PENALTY, FLAME_RANGE, FLAME_CONE_DEGREES,
     terrainBlocks, pointSegmentDistance, radialImpulse, evaluateSpecials,
     evaluateMachineGun, evaluateScatter, evaluateShotgun,
-    simulateHomingPath, evaluateHoming
+    simulateHomingPath, evaluateHoming, simulateClusterBomblet, evaluateCluster
   };
 });
