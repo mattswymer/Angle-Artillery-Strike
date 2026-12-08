@@ -643,3 +643,119 @@ test("Ricochet simulation reflects once from a terrain wall", () => {
   );
   assert.ok(bouncedBack);
 });
+
+
+function makeMineSnapshot({ allies = [] } = {}) {
+  const base = makeSnapshot({
+    actorX: 4, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 13, y: -1 },
+      confidence: 0.95, uncertaintyRadius: 0.15,
+      movement: { x: -1, y: 0 }
+    }],
+    allies
+  });
+  const mask = base.terrain.mask.slice();
+  const wallColumn = Math.floor(12 / base.terrain.cellSize);
+  for (let row = 0; row < base.terrain.rows; row++) {
+    for (let column = wallColumn; column < wallColumn + 2; column++) {
+      mask[row * base.terrain.columns + column] = 1;
+    }
+  }
+  const terrain = { ...base.terrain, mask };
+  return AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
+    terrain, hazards: base.hazards,
+    enemyTracks: base.enemyTracks.map(track => ({
+      ...track, movement: { x: -1, y: 0 }
+    })),
+    settings: base.settings
+  });
+}
+
+function makeBlastwaveSnapshot({ allies = [] } = {}) {
+  const base = makeOpenHomingSnapshot();
+  const mask = base.terrain.mask.slice();
+  const wallColumn = Math.floor(16 / base.terrain.cellSize);
+  for (let row = 0; row < base.terrain.rows; row++) {
+    mask[row * base.terrain.columns + wallColumn] = 1;
+  }
+  const terrain = { ...base.terrain, mask };
+  const launch = AiTrajectory.findClearLaunchOrigin(
+    { x: base.actor.x, y: base.actor.y + 0.65 }, 0, terrain, 0.105, 1.8
+  );
+  const path = AiTrajectory.simulate({
+    origin: launch, angle: 0, power: 100, terrain,
+    worldWidth: 20, gravity: 10, timeStep: 1 / 50, maxTime: 6,
+    projectileRadius: 0.105
+  });
+  return AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor,
+    allies: allies.length ? allies : base.allies,
+    terrain, hazards: base.hazards,
+    enemyTracks: [{
+      id: "blue-1", team: 0,
+      lastKnown: { x: 18, y: path.impact.y },
+      lastObservedTurn: 4, confidence: 1, uncertaintyRadius: 0.1
+    }],
+    settings: base.settings
+  });
+}
+
+test("Mine evaluator places a persistent hazard along an observed enemy movement path", () => {
+  const candidates = AiSpecialPlanner.evaluateSpecials(makeMineSnapshot(), {
+    characterId: "fuse", specialCooldown: 0, difficulty: "medium"
+  });
+  const mine = candidates.find(candidate => candidate.specialBehavior === "mine");
+  assert.ok(mine);
+  assert.ok(mine.expectedDamage > 0);
+  assert.ok(mine.estimatedImpact);
+});
+
+test("Mine evaluator rejects placements that expose teammates to the blast", () => {
+  const clear = AiSpecialPlanner.evaluateSpecials(makeMineSnapshot(), {
+    characterId: "fuse", specialCooldown: 0, difficulty: "hard"
+  }).find(candidate => candidate.specialBehavior === "mine");
+  const risky = AiSpecialPlanner.evaluateSpecials(makeMineSnapshot({
+    allies: [{ id: "red-2", team: 1, x: 12, y: -1.95, health: 100, maxHealth: 100 }]
+  }), {
+    characterId: "fuse", specialCooldown: 0, difficulty: "hard"
+  }).find(candidate => candidate.specialBehavior === "mine");
+  assert.ok(clear);
+  assert.ok(!risky || (
+    risky.expectedFriendlyDamage > 0 && risky.score < clear.score
+  ));
+});
+
+test("Blastwave scores edge-directed knockback without inventing damage", () => {
+  const candidates = AiSpecialPlanner.evaluateSpecials(makeBlastwaveSnapshot(), {
+    characterId: "ricochet", specialCooldown: 0, difficulty: "hard"
+  });
+  const blastwave = candidates.find(candidate => candidate.specialBehavior === "blastwave");
+  assert.ok(blastwave);
+  assert.equal(blastwave.expectedDamage, 0);
+  assert.ok(blastwave.knockoffScore > 0);
+});
+
+test("Disintegration Ray values terrain removal only when it opens a blocked firing lane", () => {
+  const blocked = AiSpecialPlanner.evaluateSpecials(makeExplosiveSnapshot({
+    enemyY: -1
+  }), {
+    characterId: "eraser", specialCooldown: 0, difficulty: "medium"
+  }).find(candidate => candidate.specialBehavior === "disintegration-ray");
+  const clear = makeSnapshot({
+    actorX: 4, actorY: -1,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 12, y: -1 },
+      confidence: 1, uncertaintyRadius: 0.1
+    }]
+  });
+  const noValue = AiSpecialPlanner.evaluateSpecials(clear, {
+    characterId: "eraser", specialCooldown: 0, difficulty: "medium"
+  });
+  assert.ok(blocked);
+  assert.ok(blocked.terrainClearedValue > 0);
+  assert.equal(noValue.some(candidate =>
+    candidate.specialBehavior === "disintegration-ray"
+  ), false);
+});
