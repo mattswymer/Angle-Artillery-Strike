@@ -335,3 +335,8 @@ Saw planning evaluates its fixed-speed, terrain-cutting straight path without tr
 ### Mine, Blastwave, and Disintegration Ray
 
 Mine planning evaluates where the projectile places a persistent mine, predicts enemy movement from the last observed movement vector, and scores the 1.05-unit trigger area against the 2.25-unit blast while accounting for the owner arming distance and friendly exposure. Blastwave planning scores only its actual knockback potential and subtracts teammate edge risk; it does not invent damage. Disintegration Ray is treated as a setup action: it receives value only when its 40-degree, nine-unit cone can remove terrain blocking a tracked enemy's firing lane.
+
+
+### Angle-specific projectile origins
+
+The live CPU adapter now supplies the active character's actual muzzle position for every integer aim angle. Projectile-based special evaluators use those same pose-specific origins rather than assuming a fixed point above the actor. Immediate abilities that originate from the character body remain unchanged.
