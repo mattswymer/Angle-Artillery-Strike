@@ -325,3 +325,8 @@ CPU attacks with a selected aim angle now receive the same deterministic, diffic
 ### Grenade and Bunker Buster evaluation
 
 Grenade planning uses its live square-root range adjustment and 5.2-unit blast radius. Bunker Buster uses a separate penetration-aware trajectory that clears a 3.38-unit tunnel after its first terrain contact, matching the live three-unit penetration plus exit offset, then predicts the next impact. Both score direct and splash damage, friendly exposure, and edge-directed blast impulse using the shared blast estimator.
+
+
+### Saw and Ricochet evaluation
+
+Saw planning evaluates its fixed-speed, terrain-cutting straight path without treating soil as an obstruction, but rejects shots where a teammate intercepts the line. Ricochet planning simulates the fixed 65% launch speed, one terrain reflection using the local surface normal, and 82% retained speed before scoring the first observed target hit. Both use uncertainty-weighted direct damage and edge-directed impulse scoring.
