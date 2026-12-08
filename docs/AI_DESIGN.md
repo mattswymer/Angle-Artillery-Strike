@@ -20,11 +20,11 @@ The AI must use the same movement, aiming, firing, cooldown, hazard, and turn-re
 - `src/sim/roster.js` defines character roles and archetypes.
 - `src/sim/team-turn-order.js` advances the living combatants through alternating team turns.
 - The draft has a simple CPU picker that balances archetypes. This is draft logic only.
-- The `gameMode === "cpu"` path automates the Red team's draft picks and runs a live combat controller for Red turns. It evaluates normal attacks, safe movement, and Fortify, Shockwave, and Torch's Flamethrower at the selected Easy, Medium, or Hard difficulty; the remaining character specials are still deferred.
+- The `gameMode === "cpu"` path automates the Red team's draft picks and runs a live combat controller for Red turns. It evaluates normal attacks, safe movement, and Fortify, Shockwave, Torch's Flamethrower, and Viper's Sniper at the selected Easy, Medium, or Hard difficulty; the remaining character specials are still deferred.
 
 ### Missing capabilities
 
-The information model, shot predictor, attack evaluator, knock-off and splash estimators, protection evaluator, movement evaluator, unified action selector, seeded aim error, and the first three special evaluators now exist. The live CPU turn controller executes normal attacks, Fortify, Shockwave, or useful movement through the normal game action paths. Remaining gaps include evaluators for the other character specials, more extensive scenario coverage, decision traces, and seeded match tuning.
+The information model, shot predictor, attack evaluator, knock-off and splash estimators, protection evaluator, movement evaluator, unified action selector, seeded aim error, and the first four special evaluators now exist. The live CPU turn controller executes normal attacks, Fortify, Shockwave, or useful movement through the normal game action paths. Remaining gaps include evaluators for the other character specials, more extensive scenario coverage, decision traces, and seeded match tuning.
 
 ### Integration constraints
 
@@ -204,7 +204,7 @@ A destination in fire or beyond a mine's trigger area is invalid when a safer vi
 
 ### Special abilities
 
-Use the existing weapon behavior identifiers and cooldown state. The special evaluator supports Fortify (healing value based on missing health), Shockwave (radial impulse and edge-directed knock-off estimates, with a friendly knock-off penalty), and Flamethrower (cone/range evaluation against observed enemy tracks, terrain line-of-sight checks, inner/outer damage estimates, and friendly-fire penalties). It uses the existing `fire("special")` path and does not alter either ability. Other character specials still need dedicated evaluators rather than being treated as stronger ordinary projectiles.
+Use the existing weapon behavior identifiers and cooldown state. The special evaluator supports Fortify (healing value based on missing health), Shockwave (radial impulse and edge-directed knock-off estimates, with a friendly knock-off penalty), and Flamethrower (cone/range evaluation against observed enemy tracks, terrain line-of-sight checks, inner/outer damage estimates, and friendly-fire penalties), and Sniper (straight-line targeting against observed tracks, terrain obstruction, uncertainty-weighted hit estimates, and teammate-crossing penalties). It uses the existing `fire("special")` path and does not alter either ability. Other character specials still need dedicated evaluators rather than being treated as stronger ordinary projectiles.
 
 ## Cross-cutting safety and risk
 
@@ -228,7 +228,7 @@ The AI should have a small turn state machine. The first live controller now imp
 6. Execute normal fire or a timed walk through the existing human action path.
 7. Let the existing projectile, damage, ragdoll, hazard, and turn-transition systems resolve the result.
 
-This is deliberately an incremental integration: CPU turns evaluate Fortify, Shockwave, and Torch's Flamethrower in addition to normal attacks and movement, but the other character specials are not yet modeled. Detailed decision traces are not exposed in the UI. Seeded difficulty-dependent aim error is applied once to normal attacks when executed. A CPU character with no useful candidate safely ends its turn. Browser gameplay testing is still required.
+This is deliberately an incremental integration: CPU turns evaluate Fortify, Shockwave, Torch's Flamethrower, and Viper's Sniper in addition to normal attacks and movement, but the other character specials are not yet modeled. Detailed decision traces are not exposed in the UI. Seeded difficulty-dependent aim error is applied once to normal attacks when executed. A CPU character with no useful candidate safely ends its turn. Browser gameplay testing is still required.
 
 Do not let AI actions bypass cooldowns, action limits, movement constraints, physics, or turn transitions. Keep a short visible thinking/aiming delay so the AI turn is readable, but do not stall the match for lengthy calculations.
 
