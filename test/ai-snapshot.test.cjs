@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const planck = require("planck");
 const Hazards = require("../src/sim/environmental-hazards.js");
 const AiSnapshot = require("../src/sim/ai-snapshot.js");
+const AiAdapter = require("../src/sim/ai-adapter.js");
 
 function createInput(hazards = {
   barrels: [{ id: 1, x: 3, y: 2, radius: 0.24 }],
@@ -166,4 +167,81 @@ test("AI snapshot module parses as a browser script", () => {
   assert.doesNotThrow(() => new vm.Script(
     fs.readFileSync(require.resolve("../src/sim/ai-snapshot.js"), "utf8")
   ));
+});
+
+test("live-state adapter exposes only actor, allies, terrain, hazards, and supplied enemy tracks", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  const hazards = Hazards.create(planck, world);
+  hazards.addMine(8, 1);
+  hazards.addFire(9, 1);
+
+  const actor = {
+    team: 0, number: 2, health: 75, maxHealth: 100, mode: "active",
+    body: { getPosition: () => ({ x: 2.5, y: 3 }) }
+  };
+  const ally = {
+    team: 0, number: 3, health: 60, maxHealth: 100, mode: "ragdoll",
+    body: { getPosition: () => ({ x: 4.5, y: 2 }) }
+  };
+  const hiddenEnemy = {
+    team: 1, number: 1,
+    body: { getPosition: () => ({ x: 18, y: 7 }) }
+  };
+  const terrain = {
+    width: 20, height: 10, cellSize: 0.1, originY: -1,
+    columns: 2, rows: 2,
+    mask: new Uint8Array([1, 0, 1, 1]),
+    materialMask: new Uint8Array([0, 1, 0, 0]),
+    surfaceHeights: [2, 2.5]
+  };
+
+  const snapshot = AiAdapter.createSnapshot({
+    actor, allies: [ally], terrain, hazards,
+    enemyTracks: [{
+      id: "1-1", team: 1, lastKnown: { x: 12, y: 4 },
+      lastObservedTurn: 7, confidence: 0.5, uncertaintyRadius: 3
+    }],
+    settings: { difficulty: "easy", hazardsEnabled: true },
+    turnNumber: 8
+  });
+
+  assert.deepEqual(snapshot.actor, {
+    id: "0-2", team: 0, x: 2.5, y: 3,
+    health: 75, maxHealth: 100, active: true, eliminated: false, facing: null
+  });
+  assert.equal(snapshot.allies[0].active, false);
+  assert.equal(snapshot.allies[0].x, 4.5);
+  assert.deepEqual(snapshot.enemyTracks[0].lastKnown, { x: 12, y: 4 });
+  assert.notEqual(snapshot.enemyTracks[0].lastKnown.x, hiddenEnemy.body.getPosition().x);
+  assert.equal(JSON.stringify(snapshot).includes("hiddenEnemy"), false);
+  assert.equal(JSON.stringify(snapshot).includes('"x":18'), false);
+  assert.equal("body" in snapshot.actor, false);
+  assert.equal("body" in snapshot.allies[0], false);
+  assert.equal(snapshot.hazards.mines.length, 1);
+  assert.equal(snapshot.hazards.fires.length, 1);
+  assert.ok(Object.isFrozen(snapshot));
+});
+
+test("live-state adapter rejects missing actor, ally, terrain, or hazard interfaces", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  const hazards = Hazards.create(planck, world);
+  const actor = {
+    team: 0, number: 1,
+    body: { getPosition: () => ({ x: 1, y: 1 }) }
+  };
+  const terrain = {
+    width: 2, height: 2, cellSize: 1, originY: 0,
+    columns: 2, rows: 2, mask: [1, 1, 1, 1],
+    materialMask: [0, 0, 0, 0], surfaceHeights: [1, 1]
+  };
+
+  assert.throws(() => AiAdapter.createSnapshot({
+    actor, allies: [], terrain, hazards, enemyTracks: []
+  }), /AI snapshot input|settings/);
+  assert.throws(() => AiAdapter.createSnapshot({
+    actor, allies: null, terrain, hazards, enemyTracks: [], settings: {}
+  }), /allies must be an array/);
+  assert.throws(() => AiAdapter.createSnapshot({
+    actor, allies: [], terrain, hazards: {}, enemyTracks: [], settings: {}
+  }), /hazard manager/);
 });
