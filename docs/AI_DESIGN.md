@@ -305,3 +305,8 @@ The special planner evaluates the three multi-projectile attacks without changin
 - **Shotgun:** evaluates the 25 straight pellets across the 40-degree cone and five-unit range, caps expected damage per target at the live 50-damage limit, and penalizes teammate exposure.
 
 All three use last-known enemy tracks, confidence, and uncertainty. Their estimates do not read live enemy positions or modify weapon balance.
+
+
+### Homing Shot evaluation
+
+Homing Shot planning estimates the ballistic ascent to the apex, selects the nearest observed enemy track at acquisition, then simulates the live 85-degree-per-second steering limit. The guided path still collides with terrain, and teammate interception is penalized. The evaluator does not inspect live enemy positions; stale-track confidence and uncertainty reduce its expected damage.
