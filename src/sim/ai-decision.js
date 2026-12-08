@@ -14,21 +14,27 @@
       movementWeight: 1.12,
       protectionUrgency: 2.8,
       choiceError: 0.24,
-      choiceWindow: 0.34
+      choiceWindow: 0.34,
+      aimAngleErrorDegrees: 4.5,
+      aimPowerError: 9
     }),
     medium: Object.freeze({
       attackWeight: 1.08,
       movementWeight: 0.88,
       protectionUrgency: 1.45,
       choiceError: 0.13,
-      choiceWindow: 0.22
+      choiceWindow: 0.22,
+      aimAngleErrorDegrees: 2.2,
+      aimPowerError: 4.5
     }),
     hard: Object.freeze({
       attackWeight: 1.2,
       movementWeight: 0.72,
       protectionUrgency: 0.9,
       choiceError: 0.07,
-      choiceWindow: 0.12
+      choiceWindow: 0.12,
+      aimAngleErrorDegrees: 0.9,
+      aimPowerError: 2
     })
   });
 
@@ -55,6 +61,25 @@
       value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
       return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
     };
+  }
+
+  function applyAimError(action, options = {}) {
+    if (!action || action.type !== "attack" ||
+        !Number.isFinite(action.angleDegrees) || !Number.isFinite(action.power)) return action;
+    const profile = difficultyProfile(options.difficulty);
+    const rng = randomFromSeed(String(options.seed == null ? 0 : options.seed) + ":aim");
+    const angleRange = Number.isFinite(options.angleRange)
+      ? Math.max(0, options.angleRange) : profile.aimAngleErrorDegrees;
+    const powerRange = Number.isFinite(options.powerRange)
+      ? Math.max(0, options.powerRange) : profile.aimPowerError;
+    const angleError = (rng() * 2 - 1) * angleRange;
+    const powerError = (rng() * 2 - 1) * powerRange;
+    return Object.freeze({
+      ...action,
+      angleDegrees: ((action.angleDegrees + angleError) % 360 + 360) % 360,
+      power: Math.max(10, Math.min(100, action.power + powerError)),
+      aimError: Object.freeze({ angleDegrees: angleError, power: powerError })
+    });
   }
 
   function scoreAttack(candidate, profile) {
@@ -159,5 +184,5 @@
     });
   }
 
-  return { PROFILES, difficultyProfile, scoreAttack, scoreMovement, chooseAction, evaluateTurn };
+  return { PROFILES, difficultyProfile, applyAimError, scoreAttack, scoreMovement, chooseAction, evaluateTurn };
 });
