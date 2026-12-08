@@ -477,6 +477,7 @@
       for (const centerPower of [35, 50, 65, 80, 95, 100]) {
         const damageByEnemy = new Map();
         const hitProbabilities = new Map();
+        const impactByEnemy = new Map();
         let expectedFriendlyDamage = 0;
         let validPellets = 0;
         for (let pelletIndex = 0; pelletIndex < SCATTER_PELLETS; pelletIndex++) {
@@ -522,6 +523,7 @@
             (damageByEnemy.get(nearest.enemy) || 0) + 10 * nearest.probability);
           const previousMiss = hitProbabilities.get(nearest.enemy) ?? 1;
           hitProbabilities.set(nearest.enemy, previousMiss * (1 - nearest.probability));
+          impactByEnemy.set(nearest.enemy, { x: nearest.closest.x, y: nearest.closest.y });
         }
         if (!validPellets) continue;
 
@@ -534,7 +536,7 @@
           if (anyHitProbability > 0.02) affectedEnemies++;
           const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
             target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
-            impact: { x: enemy.lastKnown.x, y: enemy.lastKnown.y }
+            impact: impactByEnemy.get(enemy) || { x: enemy.lastKnown.x, y: enemy.lastKnown.y }
           });
           const edge = AiKnockback.scoreEdgeKnockoff({
             targetX: enemy.lastKnown.x, worldWidth, impulse: estimatedImpulse
