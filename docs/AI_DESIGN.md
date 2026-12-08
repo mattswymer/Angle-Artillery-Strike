@@ -20,7 +20,7 @@ The AI must use the same movement, aiming, firing, cooldown, hazard, and turn-re
 - `src/sim/roster.js` defines character roles and archetypes.
 - `src/sim/team-turn-order.js` advances the living combatants through alternating team turns.
 - The draft has a simple CPU picker that balances archetypes. This is draft logic only.
-- The current `gameMode === "cpu"` path automates the Red team's draft picks. It does not yet automate combat turns.
+- The `gameMode === "cpu"` path automates the Red team's draft picks and now runs a first live combat controller for Red turns. It evaluates normal attacks and safe movement at the selected Easy, Medium, or Hard difficulty; special-ability planning remains deferred.
 
 ### Missing capabilities
 
@@ -32,7 +32,7 @@ The information model, shot predictor, attack evaluator, protection evaluator, m
 - Do not let the AI read live opponent coordinates directly during planning.
 - Provide the AI a deliberately restricted snapshot: its own team, terrain, hazards, game settings, and enemy tracks supplied by the information model.
 - The tactical planner should be pure or close to pure: it evaluates a snapshot and returns a proposed action. It should not mutate Planck bodies or the live match.
-- The live game adapter executes the selected action through the same movement and firing functions used by a human.
+- The live game adapter executes the selected action through the same movement and firing functions used by a human. The first CPU turn integration now uses the existing `fire("normal")` path and the existing walk controls; it does not create projectiles, damage, movement physics, or turn transitions independently.
 - Add a read-only hazard snapshot API. The hazard manager now exposes detached barrel, mine, and fire records without Planck bodies or owner references.
 - Build the planner input through an explicit allowlist snapshot. The planner receives copied actor/allies, terrain occupancy/material arrays, hazard records, settings, and last-known enemy tracks only.
 - Keep the first implementation browser-native JavaScript and consistent with the existing CommonJS/browser-global module pattern.
@@ -218,15 +218,17 @@ Use the existing weapon behavior identifiers and cooldown state. Add explicit ta
 
 ## Turn execution
 
-The AI should have a small turn state machine:
+The AI should have a small turn state machine. The first live controller now implements this sequence for the Red team in CPU mode:
 
-1. Wait until the character is active and able to act.
-2. Build the restricted observation/planning snapshot.
-3. Generate and score candidate actions.
-4. Select one action using the difficulty profile and controlled imperfection.
-5. Execute movement or attack through the existing human action path.
-6. Let the existing projectile, damage, ragdoll, hazard, and turn-transition systems resolve the result.
-7. Record a compact decision trace in development mode.
+1. Wait until the character is active in the turn order and able to act.
+2. Refresh enemy tracks through the information model's line-of-sight observation gate.
+3. Build the restricted observation/planning snapshot.
+4. Generate normal-attack candidates from the character's current muzzle pose and evaluate safe movement when the character can walk.
+5. Select one action using the selected difficulty profile and seeded choice variation.
+6. Execute normal fire or a timed walk through the existing human action path.
+7. Let the existing projectile, damage, ragdoll, hazard, and turn-transition systems resolve the result.
+
+This is deliberately the first integration slice: CPU turns do not yet plan special abilities, apply separate aim-error variation, or expose detailed decision traces in the UI. A CPU character with no useful candidate safely ends its turn. Browser gameplay testing is still required.
 
 Do not let AI actions bypass cooldowns, action limits, movement constraints, physics, or turn transitions. Keep a short visible thinking/aiming delay so the AI turn is readable, but do not stall the match for lengthy calculations.
 
@@ -253,7 +255,7 @@ Never log hidden enemy coordinates as if they were known to the AI.
 3. **Information model refinement and live integration.** Connect the model to the live match lifecycle and test stationary, moving, hidden, and newly observed targets.
 4. **Tactical evaluator.** Initial direct-shot candidate search is implemented: ballistic candidates are scored against last-known enemy tracks using uncertainty and confidence, and shots crossing a teammate first are rejected. A radial-impulse knock-off estimate, terrain-impact splash evaluator, and reusable protection-position evaluator are implemented; splash considers multiple enemies, friendly-fire cost, track uncertainty, and difficulty weighting. Protection estimates terrain cover, incoming exposure, hazard proximity, and side-edge danger. A first movement evaluator now samples destinations, validates the full route against terrain support, step/slope limits, allies, hazards, and edge clearance, and compares protection and firing-lane improvements against the cost of surrendering an attack. It is still a proposal generator, not a live movement controller. Remaining work: validate knock-off, splash, and protection estimates against controlled live scenarios, validate movement scoring in seeded terrain, add chain reactions, and weapon-specific special-effect reasoning.
 5. **Difficulty and imperfection.** Initial difficulty-weighted attack-versus-movement selection and reproducible bounded choice variation are implemented. Remaining: aim error, information refinement, and evaluation-error calibration.
-6. **AI turn integration.** Connect the information model and selected action to the live turn lifecycle, then execute movement or firing through the same functions used by humans.
+6. **AI turn integration.** First live slice implemented for Red CPU turns: refresh observed tracks, evaluate normal attacks and safe movement, select by difficulty, and execute through shared fire/walk/turn paths. Remaining: special-ability planning, aim-error variation, detailed traces, and extensive seeded match testing.
 7. **Scenario and match testing.** Validate decisions in controlled situations before running seeded full matches. Tune difficulty based on behavior, not just win rate.
 
 ## Test plan
