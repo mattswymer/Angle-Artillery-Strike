@@ -204,3 +204,76 @@ test("Flamethrower is not proposed for an unobserved or low-value target", () =>
     characterId: "torch", specialCooldown: 0, difficulty: "hard"
   }), []);
 });
+
+
+test("Viper evaluates a clear straight-line Sniper shot against an observed target", () => {
+  const snapshot = makeSnapshot({
+    actorX: 4,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 18, y: 0.025 },
+      confidence: 0.95, uncertaintyRadius: 0.15
+    }]
+  });
+  const [candidate] = AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "viper", specialCooldown: 0, difficulty: "medium"
+  });
+  assert.equal(candidate.specialBehavior, "sniper");
+  assert.ok(Math.abs(candidate.angleDegrees) < 0.001 ||
+    Math.abs(candidate.angleDegrees - 360) < 0.001);
+  assert.ok(candidate.expectedDamage > 45);
+  assert.ok(candidate.hitProbability > 0.8);
+});
+
+test("Sniper does not fire through solid terrain", () => {
+  const base = makeSnapshot({
+    actorX: 4,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 18, y: 0.025 },
+      confidence: 1, uncertaintyRadius: 0
+    }]
+  });
+  const blockedMask = base.terrain.mask.slice();
+  const column = Math.floor(10 / base.terrain.cellSize);
+  const row = Math.floor((0.675 - base.terrain.originY) / base.terrain.cellSize);
+  blockedMask[row * base.terrain.columns + column] = 1;
+  const blocked = AiSnapshot.create({
+    turnNumber: base.turnNumber, actor: base.actor, allies: base.allies,
+    terrain: { ...base.terrain, mask: blockedMask }, hazards: base.hazards,
+    enemyTracks: base.enemyTracks, settings: base.settings
+  });
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(blocked, {
+    characterId: "viper", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
+
+test("Sniper rejects uncertain tracks and does not use hidden enemy positions", () => {
+  const snapshot = makeSnapshot({
+    actorX: 4,
+    enemies: [{
+      id: "blue-1", lastKnown: { x: 18, y: 0.025 },
+      confidence: 0.05, uncertaintyRadius: 8
+    }]
+  });
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(snapshot, {
+    characterId: "viper", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
+
+test("Sniper avoids a clear shot that crosses a teammate", () => {
+  const enemies = [{
+    id: "blue-1", lastKnown: { x: 18, y: 0.025 },
+    confidence: 1, uncertaintyRadius: 0
+  }];
+  const clear = makeSnapshot({ actorX: 4, enemies });
+  const blockedByAlly = makeSnapshot({
+    actorX: 4, enemies,
+    allies: [{ id: "red-2", team: 1, x: 10, y: 0.025, health: 100, maxHealth: 100 }]
+  });
+  const clearCandidate = AiSpecialPlanner.evaluateSpecials(clear, {
+    characterId: "viper", specialCooldown: 0, difficulty: "hard"
+  })[0];
+  assert.equal(clearCandidate.specialBehavior, "sniper");
+  assert.deepEqual(AiSpecialPlanner.evaluateSpecials(blockedByAlly, {
+    characterId: "viper", specialCooldown: 0, difficulty: "hard"
+  }), []);
+});
