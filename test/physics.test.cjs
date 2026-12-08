@@ -866,6 +866,9 @@ test("an 8v8 draft starts a match with all sixteen selected combatants", () => {
     "changing both team sizes to eight should rebuild the active draft");
   elements.get("draft-finish-random").listeners.click();
   elements.get("draft-start").listeners.click();
+  assert.match(elements.get("draft-turn").textContent, /Coin toss: (Blue|Red) goes first/);
+  assert.equal(elements.get("draft-start").textContent, "Start match");
+  elements.get("draft-start").listeners.click();
 
   assert.equal(worlds.length, 2);
   const spawned = [];
