@@ -652,9 +652,10 @@
       const movement = character.mode === "active" && character.stableTime >= 0.08
         ? AiMovement.evaluateMovement(snapshot)
         : { action: null, currentProtection: null, candidates: [] };
+      const decisionSeed = String(seed) + ":" + String(turnNumber) + ":" + String(character.number);
       const decision = AiDecision.chooseAction({
         snapshot, attacks, movement, difficulty: aiDifficulty,
-        seed: String(seed) + ":" + String(turnNumber) + ":" + String(character.number)
+        seed: decisionSeed
       });
 
       if (!decision.action) {
@@ -664,8 +665,12 @@
       }
 
       if (decision.action.type === "attack") {
-        angleInput.value = String(decision.action.angleDegrees);
-        powerInput.value = String(decision.action.power);
+        const executionAction = AiDecision.applyAimError(decision.action, {
+          difficulty: aiDifficulty,
+          seed: decisionSeed
+        });
+        angleInput.value = String(Math.round(executionAction.angleDegrees));
+        powerInput.value = String(Math.round(executionAction.power));
         setAimLabels();
         saveActiveAim();
         statusEl.textContent = "CPU attack — " + decision.reason;
