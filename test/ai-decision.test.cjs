@@ -1,0 +1,135 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const AiSnapshot = require("../src/sim/ai-snapshot.js");
+const AiDecision = require("../src/sim/ai-decision.js");
+
+function makeSnapshot(difficulty = "medium") {
+  const width = 20, height = 10, cellSize = 0.25, originY = -2.5;
+  const columns = width / cellSize, rows = height / cellSize;
+  const mask = new Array(columns * rows).fill(0);
+  const surfaceRow = Math.floor((0 - originY) / cellSize);
+  for (let row = surfaceRow; row < rows; row++) {
+    for (let column = 0; column < columns; column++) mask[row * columns + column] = 1;
+  }
+  return AiSnapshot.create({
+    turnNumber: 17,
+    actor: { id: "red-1", team: 1, x: 5, y: 0.025, health: 100, maxHealth: 100 },
+    allies: [],
+    terrain: {
+      width, height, cellSize, originY, columns, rows, mask,
+      materialMask: new Array(columns * rows).fill(0),
+      surfaceHeights: new Array(80).fill(0)
+    },
+    hazards: { barrels: [], mines: [], fires: [], constants: { mineTriggerRadius: 1.05 } },
+    enemyTracks: [],
+    settings: { difficulty, worldWidth: width, worldHeight: height, hazardsEnabled: true }
+  });
+}
+
+function attack(score = 10) {
+  return Object.freeze({
+    type: "attack", attackType: "normal", targetId: "blue-1",
+    score, expectedDamage: score, knockoffScore: 0, indirectScore: 0,
+    reason: "Reliable direct damage"
+  });
+}
+
+function movement(score = 9) {
+  return {
+    currentProtection: { hazardRisk: 0, edgeRisk: 0, incomingExposure: 0 },
+    action: {
+      type: "move", score, rawBenefit: score + 1,
+      reason: "Reach better cover", destination: { x: 7, y: 0.025 }
+    }
+  };
+}
+
+test("difficulty profiles change the balance between attacking and protective movement", () => {
+  const easy = AiDecision.chooseAction({
+    attacks: [attack(10)], movement: movement(9.2),
+    difficulty: "easy", seed: 1, choiceError: 0
+  });
+  const hard = AiDecision.chooseAction({
+    attacks: [attack(10)], movement: movement(9.2),
+    difficulty: "hard", seed: 1, choiceError: 0
+  });
+  assert.equal(easy.action.type, "move");
+  assert.equal(hard.action.type, "attack");
+});
+
+test("urgent danger can make protective movement preferable on Easy", () => {
+  const result = AiDecision.chooseAction({
+    attacks: [attack(12)],
+    movement: {
+      ...movement(7),
+      currentProtection: { hazardRisk: 1, edgeRisk: 0.2, incomingExposure: 0.5 }
+    },
+    difficulty: "easy", seed: 2, choiceError: 0
+  });
+  assert.equal(result.action.type, "move");
+});
+
+test("Hard still values a credible knock-off opportunity", () => {
+  const ordinary = attack(12);
+  const knockoff = { ...attack(10), score: 14, expectedDamage: 10, knockoffScore: 20 };
+  const result = AiDecision.chooseAction({
+    attacks: [ordinary, knockoff], difficulty: "hard", seed: 3, choiceError: 0
+  });
+  assert.equal(result.action, knockoff);
+});
+
+test("choice variation is reproducible for a fixed seed", () => {
+  const input = {
+    attacks: [attack(10), attack(9.5), attack(9.2)],
+    difficulty: "medium", seed: "turn-17", choiceError: 1, choiceWindow: 0.2
+  };
+  const first = AiDecision.chooseAction(input);
+  const second = AiDecision.chooseAction(input);
+  assert.equal(first.action, second.action);
+  assert.equal(first.choiceVariationApplied, second.choiceVariationApplied);
+});
+
+test("decision selection never returns a candidate outside the reasonable choice window", () => {
+  const result = AiDecision.chooseAction({
+    attacks: [attack(10), attack(1)],
+    difficulty: "medium", seed: 4, choiceError: 1, choiceWindow: 0.1
+  });
+  assert.equal(result.action.score, 10);
+  assert.equal(result.candidates.some(candidate => candidate.selected), true);
+});
+
+test("no available safe action returns a deliberate no-op result", () => {
+  const result = AiDecision.chooseAction({ attacks: [], movement: null, seed: 5 });
+  assert.equal(result.action, null);
+  assert.match(result.reason, /No safe, useful action/);
+});
+
+test("turn evaluation combines supplied attack candidates with movement evaluation", () => {
+  const snapshot = makeSnapshot();
+  const result = AiDecision.evaluateTurn(snapshot, {
+    attackCandidates: [attack(10)],
+    movementResult: movement(3),
+    seed: 17,
+    choiceError: 0
+  });
+  assert.equal(result.action.type, "attack");
+  assert.equal(result.difficulty, "medium");
+  assert.equal(result.candidates.length, 2);
+});
+
+test("decision evaluation does not mutate its input snapshot", () => {
+  const snapshot = makeSnapshot();
+  const before = JSON.stringify(snapshot);
+  AiDecision.evaluateTurn(snapshot, {
+    attackCandidates: [attack(10)],
+    movementResult: movement(3),
+    choiceError: 0
+  });
+  assert.equal(JSON.stringify(snapshot), before);
+});
+
+test("difficulty lookup safely falls back to Medium for unknown values", () => {
+  assert.equal(AiDecision.difficultyProfile("unknown"), AiDecision.PROFILES.medium);
+});
