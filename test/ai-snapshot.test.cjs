@@ -1,0 +1,169 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const planck = require("planck");
+const Hazards = require("../src/sim/environmental-hazards.js");
+const AiSnapshot = require("../src/sim/ai-snapshot.js");
+
+function createInput(hazards = {
+  barrels: [{ id: 1, x: 3, y: 2, radius: 0.24 }],
+  mines: [{ id: 2, x: 5, y: 2, radius: 0.19, armed: true }],
+  fires: [{ id: 3, x: 7, y: 2, radius: 0.72 }],
+  constants: { mineTriggerRadius: 1.05, fireRadius: 0.72 }
+}) {
+  const terrainMask = new Uint8Array([1, 0, 1, 1]);
+  return {
+    turnNumber: 12,
+    actor: { id: "blue-1", team: "blue", x: 2, y: 3, health: 80, maxHealth: 100, active: true },
+    allies: [{ id: "blue-2", team: "blue", x: 4, y: 3, health: 65, maxHealth: 100 }],
+    terrain: {
+      width: 20, height: 10, cellSize: 0.1, originY: -1,
+      columns: 4, rows: 1, mask: terrainMask,
+      materialMask: [0, 1, 0, 0], surfaceHeights: [2, 2.5]
+    },
+    hazards,
+    enemyTracks: [{
+      id: "red-1", team: "red",
+      lastKnown: { x: 14, y: 4 },
+      lastObservedTurn: 9, confidence: 0.6, uncertaintyRadius: 2.5,
+      movement: { x: 1, y: 0 }, currentlyObservable: false,
+      x: 19, y: 9,
+      liveEnemy: { x: 19, y: 9, body: { secret: true } }
+    }],
+    settings: { difficulty: "medium", hazardsEnabled: true, windX: 0.1, windY: 0 }
+  };
+}
+
+test("AI snapshot copies and freezes actor, allies, terrain, hazards, and enemy tracks", () => {
+  const input = createInput();
+  const snapshot = AiSnapshot.create(input);
+
+  assert.equal(snapshot.turnNumber, 12);
+  assert.deepEqual(snapshot.actor, {
+    id: "blue-1", team: "blue", x: 2, y: 3,
+    health: 80, maxHealth: 100, active: true,
+    eliminated: null, facing: null
+  });
+  assert.equal(snapshot.allies.length, 1);
+  assert.deepEqual(snapshot.terrain.mask, [1, 0, 1, 1]);
+  assert.deepEqual(snapshot.hazards.mines[0], {
+    id: "2", x: 5, y: 2, radius: 0.19, armed: true
+  });
+  assert.deepEqual(snapshot.enemyTracks[0].lastKnown, { x: 14, y: 4 });
+  assert.equal(snapshot.enemyTracks[0].uncertaintyRadius, 2.5);
+  assert.equal(snapshot.enemyTracks[0].x, undefined);
+  assert.equal(snapshot.enemyTracks[0].liveEnemy, undefined);
+
+  assert.ok(Object.isFrozen(snapshot));
+  assert.ok(Object.isFrozen(snapshot.actor));
+  assert.ok(Object.isFrozen(snapshot.allies));
+  assert.ok(Object.isFrozen(snapshot.terrain));
+  assert.ok(Object.isFrozen(snapshot.terrain.mask));
+  assert.ok(Object.isFrozen(snapshot.hazards.mines));
+  assert.ok(Object.isFrozen(snapshot.hazards.mines[0]));
+  assert.ok(Object.isFrozen(snapshot.enemyTracks[0].lastKnown));
+  assert.throws(() => { snapshot.actor.x = 100; }, TypeError);
+  assert.throws(() => { snapshot.terrain.mask[0] = 0; }, TypeError);
+});
+
+test("AI snapshot data is detached from mutable source objects", () => {
+  const input = createInput();
+  const snapshot = AiSnapshot.create(input);
+
+  input.actor.x = 100;
+  input.terrain.mask[0] = 0;
+  input.hazards.barrels[0].x = 100;
+  input.enemyTracks[0].lastKnown.x = 100;
+
+  assert.equal(snapshot.actor.x, 2);
+  assert.equal(snapshot.terrain.mask[0], 1);
+  assert.equal(snapshot.hazards.barrels[0].x, 3);
+  assert.equal(snapshot.enemyTracks[0].lastKnown.x, 14);
+});
+
+test("enemy track allowlist excludes live coordinates, bodies, and unknown properties", () => {
+  const snapshot = AiSnapshot.create(createInput());
+  const track = snapshot.enemyTracks[0];
+
+  assert.deepEqual(Object.keys(track).sort(), [
+    "confidence", "currentlyObservable", "id", "lastKnown",
+    "lastObservedTurn", "movement", "team", "uncertaintyRadius"
+  ]);
+  assert.equal(track.lastKnown.x, 14);
+  assert.notEqual(track.lastKnown.x, 19);
+  assert.equal(JSON.stringify(snapshot).includes("secret"), false);
+});
+
+test("snapshot rejects missing or invalid position data rather than guessing", () => {
+  const input = createInput();
+  input.enemyTracks[0].lastKnown.x = undefined;
+  assert.throws(() => AiSnapshot.create(input), /lastKnown.x must be a finite number/);
+});
+
+test("terrain snapshot copies typed arrays into immutable plain arrays", () => {
+  const source = {
+    width: 4, height: 2, cellSize: 0.1, originY: 0,
+    columns: 2, rows: 2,
+    mask: new Uint8Array([1, 0, 1, 1]),
+    materialMask: new Uint8Array([0, 1, 0, 0]),
+    surfaceHeights: new Float32Array([1, 1.5])
+  };
+  const terrain = AiSnapshot.snapshotTerrain(source);
+  source.mask[0] = 0;
+
+  assert.deepEqual(terrain.mask, [1, 0, 1, 1]);
+  assert.ok(Array.isArray(terrain.mask));
+  assert.ok(Object.isFrozen(terrain.mask));
+});
+
+test("hazard manager snapshot includes barrels, mines, and fire without exposing physics bodies", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, -10) });
+  const hazards = Hazards.create(planck, world);
+  hazards.add(2, 1);
+  hazards.addMine(4, 1);
+  hazards.addFire(6, 1);
+
+  const snapshot = hazards.snapshot();
+  assert.equal(snapshot.barrels.length, 1);
+  assert.equal(snapshot.mines.length, 1);
+  assert.equal(snapshot.fires.length, 1);
+  assert.deepEqual(snapshot.barrels[0], {
+    id: 1, x: 2, y: 1, radius: Hazards.BARREL_RADIUS, armed: true
+  });
+  assert.deepEqual(snapshot.mines[0], {
+    id: 2, x: 4, y: 1, radius: Hazards.MINE_RADIUS, armed: true
+  });
+  assert.deepEqual(snapshot.fires[0], {
+    id: 3, x: 6, y: 1, radius: Hazards.FIRE_RADIUS
+  });
+  assert.equal("body" in snapshot.barrels[0], false);
+  assert.equal("owner" in snapshot.mines[0], false);
+  assert.ok(Object.isFrozen(snapshot));
+  assert.ok(Object.isFrozen(snapshot.barrels));
+  assert.ok(Object.isFrozen(snapshot.barrels[0]));
+  assert.throws(() => { snapshot.barrels[0].x = 100; }, TypeError);
+  assert.throws(() => snapshot.mines.push({}), TypeError);
+});
+
+test("hazard snapshots are fresh and reflect consumed hazards without mutating prior snapshots", () => {
+  const world = new planck.World({ gravity: planck.Vec2(0, 0) });
+  const hazards = Hazards.create(planck, world);
+  const barrel = hazards.add(2, 1);
+  const first = hazards.snapshot();
+
+  hazards.trigger(barrel.id);
+  const second = hazards.snapshot();
+
+  assert.equal(first.barrels.length, 1);
+  assert.equal(second.barrels.length, 0);
+  assert.equal(hazards.count, 0);
+});
+
+test("AI snapshot module parses as a browser script", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  assert.doesNotThrow(() => new vm.Script(
+    fs.readFileSync(require.resolve("../src/sim/ai-snapshot.js"), "utf8")
+  ));
+});
