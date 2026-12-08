@@ -180,7 +180,7 @@ test("Flamethrower score penalizes teammates inside the cone", () => {
   const clear = makeSnapshot({ actorX: 10, actorY: -1, enemies });
   const risky = makeSnapshot({
     actorX: 10, actorY: -1, enemies,
-    allies: [{ id: "red-2", team: 1, x: 12, y: -1, health: 100, maxHealth: 100 }]
+    allies: [{ id: "red-2", team: 1, x: 14, y: -1, health: 100, maxHealth: 100 }]
   });
   const clearShot = AiSpecialPlanner.evaluateSpecials(clear, {
     characterId: "torch", specialCooldown: 0, difficulty: "hard"
