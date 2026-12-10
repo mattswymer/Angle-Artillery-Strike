@@ -37,3 +37,13 @@ test("special preference never makes a negative-value special selectable", () =>
   });
   assert.equal(result.action, normal);
 });
+
+test("equal-value normal attacks retain priority over specials on Easy", () => {
+  const normal = { type: "attack", attackType: "normal", score: 30, expectedDamage: 30 };
+  const special = { type: "attack", attackType: "special", score: 30, expectedDamage: 30 };
+  const result = AiDecision.chooseAction({
+    attacks: [normal, special], difficulty: "easy", seed: "stable-equal-actions",
+    choiceError: 0, choiceWindow: 0
+  });
+  assert.equal(result.action, normal);
+});
