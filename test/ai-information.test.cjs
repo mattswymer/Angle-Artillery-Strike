@@ -4,11 +4,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const AiInformation = require("../src/sim/ai-information.js");
 
-function terrain() {
+function terrain(withWall = true) {
   const width = 40, height = 12, cellSize = 1, columns = 40, rows = 12, originY = -4;
   const mask = new Array(columns * rows).fill(0);
   for (let row = 5; row < rows; row++) {
     for (let column = 0; column < columns; column++) mask[row * columns + column] = 1;
+  }
+  if (withWall) {
+    for (let row = 0; row < rows; row++) mask[row * columns + 15] = 1;
   }
   return { width, height, cellSize, columns, rows, originY, mask };
 }
@@ -44,7 +47,7 @@ test("a fresh line-of-sight observation resets stale uncertainty", () => {
   memory.initialize(opponents, 0, "medium");
   memory.update({
     observers: [{ id: "red-1", team: 1, x: 2, y: 0.1, alive: true }],
-    opponents, terrain: terrain(), turnNumber: 1, difficulty: "medium"
+    opponents, terrain: terrain(false), turnNumber: 1, difficulty: "medium"
   });
   const fresh = memory.getTracks()[0];
   assert.equal(fresh.currentlyObservable, true);
