@@ -94,3 +94,11 @@ test("enemy movement is stored as per-turn velocity across observations", () => 
   assert.ok(Number.isFinite(track.movement.x));
   assert.ok(Math.abs(track.movement.x) <= 0.6);
 });
+
+test("normal-shot direction must point toward a clearly offset enemy", () => {
+  assert.equal(AiAttackPlanner.isDirectionTowardTarget(70, 10, 180), true);
+  assert.equal(AiAttackPlanner.isDirectionTowardTarget(70, 10, 0), false);
+  assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 70, 0), true);
+  assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 70, 180), false);
+  assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 10.4, 270), true);
+});
