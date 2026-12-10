@@ -68,6 +68,14 @@
     }, 0);
   }
 
+  function isShooterBlastSafe(actor, impact, blastRadius = AiIndirectDamage.DEFAULT_BLAST_RADIUS) {
+    if (!actor || !impact || ![actor.x, actor.y, impact.x, impact.y, blastRadius].every(Number.isFinite) ||
+        blastRadius <= 0) return false;
+    const shooterX = actor.x;
+    const shooterY = actor.y + TARGET_HEIGHT;
+    return Math.hypot(impact.x - shooterX, impact.y - shooterY) >= blastRadius;
+  }
+
   function friendlyBlocksPath(points, friendlies, targetTime, friendlyRadius, shooterId) {
     return friendlies.some(ally => {
       // The projectile starts near the shooter's body. Remove only the initial
@@ -173,20 +181,26 @@
         });
 
         const impact = path.impact;
-        // The firing character is a friendly too. Omitting it made self-damaging
-        // shots look artificially attractive, especially in caves and close quarters.
+        const blastRadius = Number.isFinite(options.blastRadius)
+          ? options.blastRadius : AiIndirectDamage.DEFAULT_BLAST_RADIUS;
+        // Never consider a terrain impact that can blast the shooter. A
+        // player would not deliberately fire into the ground at their own feet.
+        if (impact.type === "terrain" &&
+            !isShooterBlastSafe(snapshot.actor, impact, blastRadius)) continue;
         const friendlies = [snapshot.actor, ...allies];
         const splash = impact.type === "terrain"
           ? AiIndirectDamage.scoreBlast({
               point: { x: impact.x, y: impact.y },
               enemyTracks: enemies,
               allies: friendlies,
-              blastRadius: Number.isFinite(options.blastRadius)
-                ? options.blastRadius : AiIndirectDamage.DEFAULT_BLAST_RADIUS,
+              blastRadius,
               friendlyFirePenalty: Number.isFinite(options.friendlyFirePenalty)
                 ? options.friendlyFirePenalty : AiIndirectDamage.FRIENDLY_FIRE_PENALTY
             })
           : null;
+        // Friendly damage is a hard safety constraint, not merely a score
+        // deduction that can be outweighed by a speculative enemy hit.
+        if (splash?.friendlies.some(item => item.expectedDamage > 0)) continue;
         const indirectWeight = INDIRECT_WEIGHTS[
           String(snapshot.settings?.difficulty || "medium").toLowerCase()
         ] ?? INDIRECT_WEIGHTS.medium;
@@ -221,10 +235,13 @@
           // Never let a low estimated enemy-hit probability bypass friendly
           // interception. Also check the shooter after the projectile has cleared
           // the muzzle; same-team collision filtering does not protect against blasts.
-          const friendlyBlock = friendlyBlocksPath(
-            path.points, friendlies, closest.time, friendlyRadius, snapshot.actor.id
+          const shooterBlock = friendlyBlocksPath(
+            path.points, [snapshot.actor], path.duration, friendlyRadius, snapshot.actor.id
           );
-          if (friendlyBlock) continue;
+          const allyBlock = friendlyBlocksPath(
+            path.points, allies, closest.time, friendlyRadius, snapshot.actor.id
+          );
+          if (shooterBlock || allyBlock) continue;
 
           const expectedDamage = directDamage * probability;
           const missPenalty = impact.type === "terrain"
@@ -234,6 +251,9 @@
           const expectedIndirectDamage = splashTarget
             ? splashTarget.expectedDamage * (1 - probability)
             : 0;
+          // Require a plausible payoff. The AI should estimate range and
+          // choose a trajectory, not launch a low-probability guess.
+          if (probability < 0.08 && expectedIndirectDamage < 4) continue;
           const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
             target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
             impact: { x: closest.x, y: closest.y }
@@ -288,7 +308,10 @@
     }
 
     const usefulCandidates = candidates.filter(candidate =>
-      candidate.score > 0.05 || candidate.repeatMissPenalty === 0
+      candidate.score >= 3 &&
+      (candidate.expectedDamage >= 4 ||
+        candidate.expectedIndirectDamage >= 4 ||
+        candidate.knockoffScore >= 8)
     );
     usefulCandidates.sort((a, b) =>
       b.score - a.score ||
@@ -305,7 +328,7 @@
   }
 
   return {
-    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget, scoreRepeatMissPenalty,
+    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget, scoreRepeatMissPenalty, isShooterBlastSafe,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
     KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS
