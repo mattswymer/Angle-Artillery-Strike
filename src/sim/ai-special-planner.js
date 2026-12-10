@@ -96,7 +96,7 @@
       }
     }
 
-    for (const ally of [snapshot.actor, ...snapshot.allies]) {
+    for (const ally of snapshot.allies) {
       if (!ally || ally.eliminated === true || ally.health === 0) continue;
       const impulse = radialImpulse(origin, ally,
         SHOCKWAVE_RADIUS, SHOCKWAVE_STRENGTH, 1.2);
@@ -158,7 +158,7 @@
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const confidenceOf = track => Number.isFinite(track.confidence)
       ? Math.max(0, Math.min(1, track.confidence)) : 0.5;
     let best = null;
@@ -237,7 +237,7 @@
     if (options.characterId !== "viper") return null;
     const actor = snapshot.actor;
     const maxRange = Math.max(snapshot.settings?.worldWidth || snapshot.terrain.width, snapshot.terrain.width);
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     let best = null;
     for (const enemy of snapshot.enemyTracks) {
       if (!enemy?.lastKnown || !Number.isFinite(enemy.lastKnown.x) ||
@@ -329,7 +329,7 @@
     const actor = snapshot.actor;
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     let best = null;
@@ -396,7 +396,7 @@
     const actor = snapshot.actor;
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     let best = null;
@@ -480,7 +480,7 @@
     const actor = snapshot.actor;
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     let best = null;
@@ -637,7 +637,7 @@
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     let best = null;
@@ -772,7 +772,7 @@
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     let best = null;
@@ -1013,7 +1013,7 @@
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     let best = null;
@@ -1135,7 +1135,7 @@
     const actor = snapshot.actor;
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     const maxRange = Math.hypot(worldWidth, snapshot.terrain.height) * 1.5;
@@ -1259,7 +1259,7 @@
     const actor = snapshot.actor;
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     let best = null;
@@ -1325,7 +1325,7 @@
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     let best = null;
@@ -1459,7 +1459,7 @@
     const enemies = snapshot.enemyTracks.filter(enemy => enemy?.lastKnown &&
       Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y));
     if (!enemies.length) return null;
-    const allies = [snapshot.actor, ...snapshot.allies].filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
+    const allies = snapshot.allies.filter(ally => ally && ally.eliminated !== true && ally.health !== 0);
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     const blastRadius = 4.2;
