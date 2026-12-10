@@ -7,7 +7,7 @@ const AiIndirectDamage = require("./ai-indirect-damage.js");
 
 test("friendly path interception is checked even when enemy hit probability is low", () => {
   const path = [
-    { x: 0.2, y:: 0.72, time: 0 },
+    { x: 0.2, y: 0.72, time: 0 },
     { x: 1, y: 0.72, time: 0.2 },
     { x: 2, y: 0.72, time: 0.4 }
   ];
@@ -46,7 +46,7 @@ test("the initial muzzle-clearance interval does not falsely block the shooter",
 
 test("blast scoring includes the firing character as friendly collateral", () => {
   const result = AiIndirectDamage.scoreBlast({
-    point: { x:: 0, y: 0 },
+    point: { x: 0, y: 0 },
     enemyTracks: [{
       id: "0-1",
       lastKnown: { x: 1, y: 0 },
