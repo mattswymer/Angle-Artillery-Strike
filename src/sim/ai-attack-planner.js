@@ -308,9 +308,9 @@
     }
 
     const usefulCandidates = candidates.filter(candidate =>
-      candidate.score >= 0.5 &&
+      candidate.score > 0.05 &&
       (candidate.expectedDamage >= 4 ||
-        candidate.indirectScore >= 0.5 ||
+        candidate.indirectScore > 0.05 ||
         candidate.knockoffScore >= 8)
     );
     usefulCandidates.sort((a, b) =>
