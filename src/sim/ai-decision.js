@@ -134,8 +134,12 @@
       candidates.push({ action: movement.action, utility: movementUtility, category: "move" });
     }
 
-    candidates.sort((a, b) => b.utility - a.utility ||
-      (a.category === "attack" ? -1 : 1));
+    candidates.sort((a, b) => {
+      const difference = b.utility - a.utility;
+      if (difference) return difference;
+      if (a.category === b.category) return 0;
+      return a.category === "attack" ? -1 : 1;
+    });
 
     if (!candidates.length) {
       return Object.freeze({
