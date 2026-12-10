@@ -54,6 +54,20 @@
     return { x: lastKnown.x + dx, y: lastKnown.y + dy };
   }
 
+  function scoreRepeatMissPenalty(impact, turnNumber, recentMisses, basePenalty = 12) {
+    if (!impact || !Number.isFinite(impact.x) || !Number.isFinite(impact.y) ||
+        !Array.isArray(recentMisses) || !Number.isFinite(basePenalty) || basePenalty <= 0) return 0;
+    return recentMisses.reduce((penalty, miss) => {
+      if (!miss || !Number.isFinite(miss.x) || !Number.isFinite(miss.y)) return penalty;
+      const age = Number.isFinite(turnNumber) && Number.isFinite(miss.turnNumber)
+        ? Math.max(0, turnNumber - miss.turnNumber) : 0;
+      const distance = Math.hypot(impact.x - miss.x, impact.y - miss.y);
+      if (distance > 2.4 || age > 8) return penalty;
+      const value = basePenalty * Math.exp(-distance / 1.1) * Math.exp(-age / 4);
+      return Math.max(penalty, value);
+    }, 0);
+  }
+
   function friendlyBlocksPath(points, friendlies, targetTime, friendlyRadius, shooterId) {
     return friendlies.some(ally => {
       // The projectile starts near the shooter's body. Remove only the initial
@@ -214,15 +228,7 @@
 
           const expectedDamage = directDamage * probability;
           const missPenalty = impact.type === "terrain"
-            ? recentMisses.reduce((penalty, miss) => {
-                if (!miss || !Number.isFinite(miss.x) || !Number.isFinite(miss.y)) return penalty;
-                const age = Number.isFinite(snapshot.turnNumber) && Number.isFinite(miss.turnNumber)
-                  ? Math.max(0, snapshot.turnNumber - miss.turnNumber) : 0;
-                const distance = Math.hypot(impact.x - miss.x, impact.y - miss.y);
-                if (distance > 2.4 || age > 8) return penalty;
-                const value = repeatMissPenalty * Math.exp(-distance / 1.1) * Math.exp(-age / 4);
-                return Math.max(penalty, value);
-              }, 0)
+            ? scoreRepeatMissPenalty(impact, snapshot.turnNumber, recentMisses, repeatMissPenalty)
             : 0;
           const splashTarget = splash?.enemies.find(item => item.targetId === enemy.id);
           const expectedIndirectDamage = splashTarget
@@ -299,7 +305,7 @@
   }
 
   return {
-    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget,
+    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget, scoreRepeatMissPenalty,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
     KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS
