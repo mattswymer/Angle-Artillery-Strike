@@ -74,6 +74,19 @@ test("stale, uncertain enemy tracks produce lower expected damage", () => {
   assert.ok(uncertain.expectedDamage < precise.expectedDamage);
 });
 
+test("repeat-miss penalty strongly suppresses a shot that lands in a recent miss area", () => {
+  const impact = { x: 31, y: 2 };
+  const recent = [{ x: 31.2, y: 2.1, turnNumber: 10 }];
+  const penalty = AttackPlanner.scoreRepeatMissPenalty(impact, 11, recent);
+  assert.ok(penalty > 60);
+  assert.equal(AttackPlanner.scoreRepeatMissPenalty(
+    { x: 40, y: 2 }, 11, recent
+  ), 0);
+  assert.ok(AttackPlanner.scoreRepeatMissPenalty(
+    impact, 20, recent
+  ) > 20);
+});
+
 test("planner rejects a shot that would hit a teammate before the enemy", () => {
   const snapshot = createSnapshot({
     allies: [{
