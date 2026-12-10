@@ -3710,6 +3710,127 @@
     setAimLabels();
     saveActiveAim();
   });
+  // Motion-reactive power wedge: the canvas is purely decorative; the
+  // native range input remains authoritative for value, keyboard, and touch.
+  const powerWedgeCanvas = document.getElementById("power-wedge-canvas");
+  const powerWedgeContext = powerWedgeCanvas?.getContext("2d");
+  let powerWedgeLastX = null;
+  let powerWedgeEnergy = 0;
+  let powerWedgeLastFrame = 0;
+
+  function drawPowerWedgeCrackle(ctx, activeX, edgeTopY, energy, leftX, bottomY) {
+    if (energy <= 0.02 || activeX <= leftX + 1.5) return;
+    const edgeHeight = Math.max(2, bottomY - edgeTopY);
+    const maxFilaments = Math.min(20, Math.max(4, Math.round(edgeHeight * 0.8)));
+    const count = Math.ceil(maxFilaments * energy);
+    for (let i = 0; i < count; i++) {
+      if (Math.random() < 0.18) continue;
+      const x0 = activeX + (Math.random() - 0.5) * 2.5;
+      const y0 = edgeTopY + Math.random() * edgeHeight;
+      const x1 = x0 + (Math.random() - 0.45) * 5;
+      const y1 = Math.max(edgeTopY - 2, Math.min(bottomY + 2, y0 + (Math.random() - 0.5) * 5));
+      const x2 = x1 + (Math.random() - 0.45) * 4.5;
+      const y2 = Math.max(edgeTopY - 2, Math.min(bottomY + 2, y1 + (Math.random() - 0.5) * 4.5));
+      const hot = Math.random() < 0.45;
+      const alpha = Math.min(1, energy * 1.25);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.strokeStyle = hot
+        ? "rgba(255,240,240," + (0.85 * alpha) + ")"
+        : "rgba(255,65,65," + (0.8 * alpha) + ")";
+      ctx.lineWidth = hot ? 0.9 : 0.8;
+      ctx.shadowColor = hot ? "#ff3b3b" : "#ff1414";
+      ctx.shadowBlur = (hot ? 8 : 11) * alpha;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function renderPowerWedge(now) {
+    if (!powerWedgeContext || !powerWedgeCanvas) return;
+    const ctx = powerWedgeContext;
+    const width = powerWedgeCanvas.width;
+    const height = powerWedgeCanvas.height;
+    const leftX = 10;
+    const rightX = width - 10;
+    const topY = 8;
+    const bottomY = height - 8;
+    const min = Number(powerInput.min) || 0;
+    const max = Number(powerInput.max) || 100;
+    const value = Number(powerInput.value) || min;
+    const ratio = Math.max(0, Math.min(1, (value - min) / (max - min)));
+    const activeX = leftX + ratio * (rightX - leftX);
+
+    if (powerWedgeLastX === null) powerWedgeLastX = activeX;
+    const delta = Math.abs(activeX - powerWedgeLastX);
+    powerWedgeLastX = activeX;
+    if (delta > 0.05) {
+      powerWedgeEnergy = Math.min(1, Math.max(powerWedgeEnergy, 0.45) + delta * 0.12);
+    } else {
+      powerWedgeEnergy *= 0.82;
+      if (powerWedgeEnergy < 0.02) powerWedgeEnergy = 0;
+    }
+
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.012) * 0.65 +
+      (0.5 + 0.5 * Math.sin(now * 0.047 + 1.3)) * 0.35 * 0.5;
+    const glow = Math.min(1, pulse * 0.7 + powerWedgeEnergy * 0.45);
+    ctx.clearRect(0, 0, width, height);
+
+    function traceWedge() {
+      ctx.beginPath();
+      ctx.moveTo(leftX, bottomY);
+      ctx.lineTo(rightX, topY);
+      ctx.lineTo(rightX, bottomY);
+      ctx.closePath();
+    }
+
+    ctx.save();
+    traceWedge();
+    ctx.fillStyle = "#1f232e";
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#383f52";
+    ctx.stroke();
+    ctx.restore();
+
+    if (ratio > 0) {
+      const edgeHeight = Math.max(0, ratio * (bottomY - topY));
+      const edgeTopY = bottomY - edgeHeight;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, activeX, height);
+      ctx.clip();
+      traceWedge();
+      const gradient = ctx.createLinearGradient(leftX, bottomY, rightX, topY);
+      gradient.addColorStop(0, "#b91c1c");
+      gradient.addColorStop(0.55, "#ef4444");
+      gradient.addColorStop(1, "#ff5a5a");
+      ctx.fillStyle = gradient;
+      ctx.shadowColor = "#ff1e1e";
+      ctx.shadowBlur = 16 + glow * 10;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(leftX, bottomY);
+      ctx.lineTo(rightX, topY);
+      ctx.strokeStyle = "rgba(255,228,228," + (0.65 + glow * 0.35) + ")";
+      ctx.lineWidth = 1.5;
+      ctx.shadowColor = "#ff6b6b";
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+      ctx.restore();
+      drawPowerWedgeCrackle(ctx, activeX, edgeTopY, powerWedgeEnergy, leftX, bottomY);
+    }
+
+    powerWedgeLastFrame = now;
+    requestAnimationFrame(renderPowerWedge);
+  }
+
+  if (powerWedgeContext) requestAnimationFrame(renderPowerWedge);
+
   powerInput.addEventListener("input", () => {
     setAimLabels();
     saveActiveAim();
