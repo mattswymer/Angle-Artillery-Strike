@@ -123,6 +123,7 @@
   let blockedTurnTime = 0;
   let activeCanActLastFrame = false;
   let aiInformation = null;
+  let aiRecentMisses = [];
   let aiDifficulty = "medium";
   let aiScheduledCharacter = null;
   let aiThinkingUntil = 0;
@@ -521,6 +522,7 @@
     }
     aiInformation = gameMode === "cpu" && typeof AiInformation?.create === "function"
       ? AiInformation.create({ seed }) : null;
+    aiRecentMisses = [];
     if (aiInformation) {
       const initialOpponents = characters.filter(character => character.team === 0 && !character.eliminated)
         .map(character => {
@@ -648,7 +650,8 @@
         timeStep: FIXED_STEP,
         maxTime: 6,
         powers: [35, 50, 65, 80, 95, 100],
-        maxCandidates: 8
+        maxCandidates: 8,
+        recentMisses: aiRecentMisses
       });
       const specialAttacks = AiSpecialPlanner.evaluateSpecials(snapshot, {
         characterId: character.characterId,
@@ -1614,6 +1617,16 @@
     }
 
     if (removedCells > 0) rebuildTerrain();
+    if (wasShot && attackOwner?.team === 1) {
+      const affectedEnemy = damageEvents.some(event =>
+        event.character.team === 0 && event.damage > 0
+      ) || [...ragdollFocus].some(character => character.team === 0);
+      if (!affectedEnemy) {
+        aiRecentMisses.push({ x: point.x, y: point.y, turnNumber });
+        if (aiRecentMisses.length > 6) aiRecentMisses.shift();
+      }
+    }
+
     const damageSummary = damageEvents.map(event =>
       (event.character.team === 0 ? "Blue " : "Red ") + event.character.number +
       " -" + event.damage + (event.direct ? " direct " + event.location : " " + event.source)
