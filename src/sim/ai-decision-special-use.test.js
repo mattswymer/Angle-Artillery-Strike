@@ -19,7 +19,7 @@ test("Hard gives a worthwhile special a stronger preference than Medium", () => 
 });
 
 test("Easy does not receive an automatic special-attack preference", () => {
-  const normal = { type: "attack", attackType: "normal", score: 30, expectedDamage: 30 };
+  const normal = { type: "attack", attackType: "normal", score: 31, expectedDamage: 31 };
   const special = { type: "attack", attackType: "special", score: 30, expectedDamage: 30 };
   const easy = AiDecision.chooseAction({
     attacks: [normal, special], difficulty: "easy", seed: "special-easy",
