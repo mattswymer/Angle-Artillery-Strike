@@ -102,3 +102,19 @@ test("normal-shot direction must point toward a clearly offset enemy", () => {
   assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 70, 180), false);
   assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 10.4, 270), true);
 });
+
+test("recent misses discourage repeating the same terrain impact", () => {
+  const recent = [{ x: 20, y: 3, turnNumber: 8 }];
+  const sameSpot = AiAttackPlanner.scoreRepeatMissPenalty(
+    { x: 20.1, y: 3 }, 9, recent
+  );
+  const newSpot = AiAttackPlanner.scoreRepeatMissPenalty(
+    { x: 26, y: 3 }, 9, recent
+  );
+  const staleSpot = AiAttackPlanner.scoreRepeatMissPenalty(
+    { x: 20, y: 3 }, 20, recent
+  );
+  assert.ok(sameSpot > 0);
+  assert.equal(newSpot, 0);
+  assert.equal(staleSpot, 0);
+});
