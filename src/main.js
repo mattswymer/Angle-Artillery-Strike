@@ -3713,7 +3713,9 @@
   // Motion-reactive power wedge: the canvas is purely decorative; the
   // native range input remains authoritative for value, keyboard, and touch.
   const powerWedgeCanvas = document.getElementById("power-wedge-canvas");
-  const powerWedgeContext = powerWedgeCanvas?.getContext("2d");
+  const powerWedgeContext = typeof powerWedgeCanvas?.getContext === "function"
+    ? powerWedgeCanvas.getContext("2d")
+    : null;
   let powerWedgeLastX = null;
   let powerWedgeEnergy = 0;
   let powerWedgeLastFrame = 0;
