@@ -62,7 +62,7 @@
       const age = Number.isFinite(turnNumber) && Number.isFinite(miss.turnNumber)
         ? Math.max(0, turnNumber - miss.turnNumber) : 0;
       const distance = Math.hypot(impact.x - miss.x, impact.y - miss.y);
-      if (distance > 4.5 || age > 14) return penalty;
+      if (distance > 4.5 || age > 10) return penalty;
       const value = basePenalty * Math.exp(-distance / 1.8) * Math.exp(-age / 9);
       return Math.max(penalty, value);
     }, 0);
