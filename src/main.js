@@ -869,7 +869,8 @@
   }
 
   function updateAngleDial() {
-    if (!angleDial || !angleDialScale) return;
+    if (!angleDial || !angleDialScale ||
+        typeof document.createElementNS !== "function") return;
     buildAngleDial();
     angleDialTarget = Math.max(0, Math.min(360, Number(angleInput.value) || 0));
     angleDial.setAttribute("aria-valuenow", String(Math.round(angleDialTarget)));
@@ -3549,6 +3550,11 @@
       const releaseSpeed = -(event.clientX - angleDialLastX) /
         ANGLE_DIAL_PIXELS_PER_DEGREE / elapsed;
       angleDialVelocity = releaseSpeed * ANGLE_DIAL_FLICK_BOOST;
+      if (!angleDialAnimating) {
+        angleDialAnimating = true;
+        angleDialLastFrame = 0;
+        requestAnimationFrame(animateAngleDial);
+      }
     }
     angleDialPointer = null;
   };
