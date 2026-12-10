@@ -108,11 +108,14 @@
         });
 
         const impact = path.impact;
+        // The firing character is a friendly too. Omitting it made self-damaging
+        // shots look artificially attractive, especially in caves and close quarters.
+        const friendlies = [snapshot.actor, ...allies];
         const splash = impact.type === "terrain"
           ? AiIndirectDamage.scoreBlast({
               point: { x: impact.x, y: impact.y },
               enemyTracks: enemies,
-              allies,
+              allies: friendlies,
               blastRadius: Number.isFinite(options.blastRadius)
                 ? options.blastRadius : AiIndirectDamage.DEFAULT_BLAST_RADIUS,
               friendlyFirePenalty: Number.isFinite(options.friendlyFirePenalty)
@@ -144,12 +147,17 @@
           const indirectScore = rawIndirectScore * (1 - probability);
           if (probability <= 0.015 && !(indirectScore > 0)) continue;
 
-          const friendlyBlock = probability > 0.015 && allies.some(ally => {
+          // Never let a low estimated enemy-hit probability bypass friendly
+          // interception. Also check the shooter after the projectile has cleared
+          // the muzzle; same-team collision filtering does not protect against blasts.
+          const friendlyBlock = friendlies.some(ally => {
             const allyApproach = AiTrajectory.closestApproach(path.points, {
               x: ally.x,
               y: ally.y + targetHeight
             });
-            return allyApproach.distance <= friendlyRadius &&
+            const minimumTime = ally.id === snapshot.actor.id ? 0.14 : 0;
+            return allyApproach.time >= minimumTime &&
+              allyApproach.distance <= friendlyRadius &&
               allyApproach.time <= closest.time;
           });
           if (friendlyBlock) continue;
