@@ -234,3 +234,21 @@ test("easy difficulty discounts indirect splash damage more than medium and hard
   assert.ok(AttackPlanner.INDIRECT_WEIGHTS.hard > AttackPlanner.INDIRECT_WEIGHTS.medium);
   assert.ok(AttackPlanner.INDIRECT_WEIGHTS.medium > AttackPlanner.INDIRECT_WEIGHTS.easy);
 });
+
+
+test("shooter blast safety rejects impacts inside the blast radius", () => {
+  assert.equal(AttackPlanner.isShooterBlastSafe(
+    { x: 5, y: 3 }, { x: 5.5, y: 3.5 }, 2.6
+  ), false);
+  assert.equal(AttackPlanner.isShooterBlastSafe(
+    { x: 5, y: 3 }, { x: 12, y: 3.5 }, 2.6
+  ), true);
+});
+
+test("planner does not fire when every shot has negligible target probability", () => {
+  const snapshot = createSnapshot({
+    targetX: 25, targetY: 2.1, uncertainty: 30, confidence: 0.01
+  });
+  const result = AttackPlanner.chooseAttack(snapshot, { muzzleOrigin: launch });
+  assert.equal(result, null);
+});
