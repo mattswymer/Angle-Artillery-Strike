@@ -703,3 +703,63 @@ body.aim-precision .control-panel { grid-template-columns: auto minmax(150px, 1f
 @media (max-height: 620px) {
   .draft-pool { min-height: 0; }
 }
+
+
+/* Compact rotating angle scale: occupies the existing control row. */
+.control-panel { grid-template-columns: auto minmax(110px, 1fr) auto auto; }
+.aim-group { display: grid !important; grid-area: angle; gap: 3px; }
+.angle-dial {
+  width: 100%;
+  height: 34px;
+  overflow: hidden;
+  border: 2px solid #30372a;
+  border-radius: 5px;
+  background: #111;
+  box-shadow: inset 0 2px 8px #0008;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+.angle-dial svg { display: block; width: 100%; height: 100%; }
+.angle-dial-settings {
+  color: #9eabb4;
+  font-size: 8px;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  letter-spacing: .01em;
+}
+.aim-group #angle { display: none; }
+body.aim-precision .aim-group #angle { display: block; }
+body.aim-precision .control-panel {
+  grid-template-columns: auto minmax(90px, 1fr) minmax(90px, 1fr) auto auto;
+}
+body.aim-precision #fire {
+  min-width: 64px;
+  border: 1px solid #ffe08a;
+  background: linear-gradient(#e5a93f, #a86d22);
+  color: #17130b;
+  box-shadow: 0 0 0 2px #f5c66b33, 0 3px 10px #0005;
+  font-weight: 900;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .control-panel {
+    grid-template-columns: 104px minmax(90px, 1fr) minmax(140px, auto) 56px;
+    grid-template-areas: "movement angle actions jump";
+    gap: 7px;
+  }
+  .aim-group { grid-area: angle; }
+  .action-buttons { grid-area: actions; }
+  .angle-dial { height: 32px; }
+  .angle-dial-settings { font-size: 7px; }
+  body.aim-precision .control-panel {
+    grid-template-columns: 96px minmax(72px, 1fr) minmax(72px, 1fr) 166px 54px;
+    grid-template-areas: "movement angle power actions jump";
+    gap: 6px;
+  }
+  body.aim-precision .control-group:not(.aim-group) {
+    display: grid !important;
+    grid-area: power;
+  }
+  body.aim-precision .action-buttons .button { padding-inline: 5px; }
+}
