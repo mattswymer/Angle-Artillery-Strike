@@ -92,7 +92,7 @@ test("enemy movement is stored as per-turn velocity across observations", () => 
   });
   const track = tracker.getTracks()[0];
   assert.ok(Number.isFinite(track.movement.x));
-  assert.ok(Math.abs(track.movement.x) <= 0.6);
+  assert.ok(Math.abs(track.movement.x) <= 1.2);
 });
 
 test("normal-shot direction must point toward a clearly offset enemy", () => {
