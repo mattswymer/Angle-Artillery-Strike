@@ -253,7 +253,7 @@
             : 0;
           // Require a plausible payoff. The AI should estimate range and
           // choose a trajectory, not launch a low-probability guess.
-          if (probability < 0.08 && expectedIndirectDamage < 4) continue;
+          if (probability < 0.08 && indirectScore < 0.5) continue;
           const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
             target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
             impact: { x: closest.x, y: closest.y }
@@ -308,9 +308,9 @@
     }
 
     const usefulCandidates = candidates.filter(candidate =>
-      candidate.score >= 3 &&
+      candidate.score >= 0.5 &&
       (candidate.expectedDamage >= 4 ||
-        candidate.expectedIndirectDamage >= 4 ||
+        candidate.indirectScore >= 0.5 ||
         candidate.knockoffScore >= 8)
     );
     usefulCandidates.sort((a, b) =>
