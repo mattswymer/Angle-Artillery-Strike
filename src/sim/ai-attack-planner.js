@@ -29,6 +29,14 @@
     return combatant && combatant.eliminated !== true && combatant.health !== 0;
   }
 
+  function isDirectionTowardTarget(actorX, targetX, angleDegrees, tolerance = 0.15) {
+    if (![actorX, targetX, angleDegrees, tolerance].every(Number.isFinite)) return false;
+    const horizontalDelta = targetX - actorX;
+    if (Math.abs(horizontalDelta) <= 0.9) return true;
+    const horizontalAim = Math.cos(angleDegrees * Math.PI / 180);
+    return horizontalAim * horizontalDelta >= -tolerance;
+  }
+
   function predictedTrackPosition(track, turnNumber, maxLeadTurns = 2) {
     const lastKnown = track.lastKnown;
     const age = Number.isInteger(turnNumber) && Number.isInteger(track.lastObservedTurn)
@@ -168,6 +176,12 @@
           : null;
 
         for (const enemy of enemies) {
+          // A normal shell cannot bend around behind the shooter. When the
+          // tracked opponent is clearly to one side, discard aim directions
+          // that launch away from that opponent before scoring splash damage.
+          if (!isDirectionTowardTarget(
+            snapshot.actor.x, enemy.lastKnown.x, angle
+          )) continue;
           const target = {
             x: enemy.lastKnown.x,
             y: enemy.lastKnown.y + targetHeight
@@ -262,7 +276,7 @@
   }
 
   return {
-    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition,
+    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
     KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS
