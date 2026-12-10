@@ -47,7 +47,7 @@ test("live CPU passes pose-specific muzzle origins into both attack planners", (
   const source = fs.readFileSync(path.join(root, "src/main.js"), "utf8");
   assert.match(source, /for \(let angleDegrees = 0; angleDegrees < 360; angleDegrees \+= 1\)/);
   assert.match(source, /AiAttackPlanner\.evaluateAttacks\(snapshot,[\s\S]{0,500}muzzleOrigins/);
-  assert.match(source, /AiSpecialPlanner\\.evaluateSpecials\\(specialSnapshot,[\\s\\S]{0,500}muzzleOrigins/);
+  assert.match(source, /AiSpecialPlanner\.evaluateSpecials\(specialSnapshot,[\s\S]{0,500}muzzleOrigins/);
 });
 
 test("live CPU applies difficulty-scaled aim error to every action with an aim angle", () => {
