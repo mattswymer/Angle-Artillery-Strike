@@ -86,9 +86,12 @@
         <div class="angle-dial-settings">Tension 50% · Damping 50% · Flick boost 25%</div>
         <input id="angle" type="range" min="0" max="360" step="1" value="0">
       </div>
-      <div class="control-group">
+      <div class="control-group power-group">
         <div class="control-heading"><label for="power">Power</label><output id="power-value">100</output></div>
-        <input id="power" type="range" min="10" max="100" value="100">
+        <div class="power-track-stage">
+          <canvas id="power-wedge-canvas" class="power-wedge-canvas" width="280" height="46" aria-hidden="true"></canvas>
+          <input id="power" class="power-wedge-range" type="range" min="10" max="100" value="100" aria-label="Power">
+        </div>
       </div>
       <div class="action-buttons">
         <button id="fire" class="button button-primary is-selected" type="button" title="Fire using the selected angle and power" aria-label="Fire using the selected angle and power">Fire</button>
