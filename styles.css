@@ -826,3 +826,26 @@ input[type="range"].power-wedge-range::-moz-range-thumb {
   border-radius: 2px;
   background: transparent;
 }
+
+
+/* Compact aiming controls: keep the dial and smaller power wedge side by side. */
+.angle-dial-settings { display: none !important; }
+.power-track-stage { height: 22px; }
+.power-wedge-canvas { height: 22px; }
+input[type="range"].power-wedge-range::-webkit-slider-thumb { height: 22px; }
+input[type="range"].power-wedge-range::-moz-range-thumb { height: 22px; }
+body.aim-precision .control-panel {
+  grid-template-columns: auto minmax(150px, 1fr) minmax(76px, 128px) auto auto;
+}
+body.aim-precision .aim-group,
+body.aim-precision .power-group { min-width: 0; }
+body.aim-precision .power-group { max-width: 128px; }
+@media (orientation: landscape) and (max-height: 600px) {
+  body.aim-precision .control-panel {
+    grid-template-columns: 104px minmax(90px, 1fr) minmax(64px, 0.72fr) 176px 56px;
+    grid-template-areas: "movement angle power actions jump";
+  }
+  body.aim-precision .power-group { max-width: none; }
+  .power-track-stage { height: 20px; }
+  .power-wedge-canvas { height: 20px; }
+}
