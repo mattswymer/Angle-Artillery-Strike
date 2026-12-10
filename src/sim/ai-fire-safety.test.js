@@ -66,3 +66,30 @@ test("blast scoring includes the firing character as friendly collateral", () =>
   assert.ok(result.collateralPenalty > 0);
   assert.ok(result.score < result.expectedEnemyDamage);
 });
+
+const AiInformation = require("./ai-information.js");
+
+test("stale enemy tracks lead toward the last observed movement direction", () => {
+  const predicted = AiAttackPlanner.predictedTrackPosition({
+    lastKnown: { x: 10, y: 2 },
+    lastObservedTurn: 4,
+    movement: { x: 0.8, y: -0.1 }
+  }, 6);
+  assert.deepEqual(predicted, { x: 11.6, y: 1.8 });
+});
+
+test("enemy movement is stored as per-turn velocity across observations", () => {
+  const terrain = {
+    width: 20, height: 5, cellSize: 0.1, originY: 0,
+    columns: 200, rows: 50, mask: Array(10000).fill(0)
+  };
+  const tracker = AiInformation.create({ seed: 12 });
+  tracker.initialize([{ id: "0-1", team: 0, x: 10, y: 1, alive: true }], 0, "medium");
+  tracker.update({
+    observers: [{ id: "1-1", team: 1, x: 1, y: 1, alive: true }],
+    opponents: [{ id: "0-1", team: 0, x: 11, y: 1, alive: true }],
+    terrain, turnNumber: 2, difficulty: "medium"
+  });
+  const track = tracker.getTracks()[0];
+  assert.ok(Math.abs(track.movement.x - 0.5) < 0.01);
+});
