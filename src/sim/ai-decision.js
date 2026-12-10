@@ -10,29 +10,29 @@
 
   const PROFILES = Object.freeze({
     easy: Object.freeze({
-      attackWeight: 0.92,
-      movementWeight: 1.12,
-      protectionUrgency: 2.8,
-      choiceError: 0.24,
-      choiceWindow: 0.34,
+      attackWeight: 1.05,
+      movementWeight: 0.35,
+      protectionUrgency: 3.2,
+      choiceError: 0.10,
+      choiceWindow: 0.20,
       aimAngleErrorDegrees: 4.5,
       aimPowerError: 9
     }),
     medium: Object.freeze({
-      attackWeight: 1.08,
-      movementWeight: 0.88,
-      protectionUrgency: 1.45,
-      choiceError: 0.13,
-      choiceWindow: 0.22,
+      attackWeight: 1.10,
+      movementWeight: 0.55,
+      protectionUrgency: 1.8,
+      choiceError: 0.08,
+      choiceWindow: 0.15,
       aimAngleErrorDegrees: 2.2,
       aimPowerError: 4.5
     }),
     hard: Object.freeze({
       attackWeight: 1.2,
-      movementWeight: 0.72,
-      protectionUrgency: 0.9,
-      choiceError: 0.07,
-      choiceWindow: 0.12,
+      movementWeight: 0.45,
+      protectionUrgency: 1.0,
+      choiceError: 0.05,
+      choiceWindow: 0.10,
       aimAngleErrorDegrees: 0.9,
       aimPowerError: 2
     })
