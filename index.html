@@ -80,6 +80,10 @@
       </div>
       <div class="control-group aim-group">
         <div class="control-heading"><label for="angle">Aim angle</label><output id="angle-value">0°</output></div>
+        <div id="angle-dial" class="angle-dial" role="slider" aria-label="Aim angle dial" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0" tabindex="0">
+          <svg viewBox="0 0 300 42" aria-hidden="true"><defs><linearGradient id="angle-dial-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9e83b"/><stop offset="1" stop-color="#a8c924"/></linearGradient></defs><rect width="300" height="42" rx="4" fill="url(#angle-dial-bg)"/><g id="angle-dial-scale"></g><g class="angle-dial-needle"><line x1="150" y1="0" x2="150" y2="42" stroke="#e01414" stroke-width="2.5"/><path d="M145 0h10l-5 6z" fill="#e01414"/></g></svg>
+        </div>
+        <div class="angle-dial-settings">Tension 50% · Damping 50% · Flick boost 25%</div>
         <input id="angle" type="range" min="0" max="360" step="1" value="0">
       </div>
       <div class="control-group">
@@ -87,7 +91,7 @@
         <input id="power" type="range" min="10" max="100" value="100">
       </div>
       <div class="action-buttons">
-        <button id="fire" class="button button-primary is-selected">Fire</button>
+        <button id="fire" class="button button-primary is-selected" type="button" title="Fire using the selected angle and power" aria-label="Fire using the selected angle and power">Fire</button>
         <button id="special" class="button button-secondary" type="button">Special</button>
         <button id="cancel-aim" class="button button-secondary" type="button" hidden disabled>Cancel pullback</button>
         <button id="end-turn" class="button button-secondary">End turn</button>
