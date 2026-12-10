@@ -812,7 +812,7 @@
   function buildAngleDial() {
     if (angleDialBuilt || !angleDialScale) return;
     const svgNS = "http://www.w3.org/2000/svg";
-    for (let degrees = -720; degrees <= 1080; degrees += 5) {
+    for (let degrees = -3600; degrees <= 3600; degrees += 5) {
       const x = degrees * ANGLE_DIAL_PIXELS_PER_DEGREE;
       const normalized = ((degrees % 360) + 360) % 360;
       const major = normalized % 10 === 0;
@@ -872,8 +872,9 @@
     if (!angleDial || !angleDialScale ||
         typeof document.createElementNS !== "function") return;
     buildAngleDial();
-    angleDialTarget = Math.max(0, Math.min(360, Number(angleInput.value) || 0));
-    angleDial.setAttribute("aria-valuenow", String(Math.round(angleDialTarget)));
+    const normalizedAngle = ((Number(angleInput.value) || 0) % 360 + 360) % 360;
+    angleDialTarget = normalizedAngle + 360 * Math.round((angleDialTarget - normalizedAngle) / 360);
+    angleDial.setAttribute("aria-valuenow", String(Math.round(normalizedAngle)));
     if (!angleDialAnimating) {
       angleDialAnimating = true;
       angleDialLastFrame = 0;
@@ -3526,7 +3527,7 @@
     if (event.button !== 0) return;
     angleDialPointer = event.pointerId;
     angleDialPointerStartX = event.clientX;
-    angleDialPointerStartAngle = Number(angleInput.value);
+    angleDialPointerStartAngle = angleDialTarget;
     angleDialLastX = event.clientX;
     angleDialLastTime = performance.now();
     angleDial.setPointerCapture(event.pointerId);
@@ -3535,8 +3536,10 @@
   angleDial?.addEventListener("pointermove", event => {
     if (angleDialPointer !== event.pointerId) return;
     const now = performance.now();
-    const delta = (event.clientX - angleDialPointerStartX) / ANGLE_DIAL_PIXELS_PER_DEGREE;
-    angleInput.value = String(Math.max(0, Math.min(360, Math.round(angleDialPointerStartAngle - delta))));
+    const delta = (event.clientX - angleDialPointerStartX) /
+      (ANGLE_DIAL_PIXELS_PER_DEGREE * 1.25);
+    angleDialTarget = angleDialPointerStartAngle - delta;
+    angleInput.value = String(((Math.round(angleDialTarget) % 360) + 360) % 360);
     angleDialLastX = event.clientX;
     angleDialLastTime = now;
     setAimLabels();
