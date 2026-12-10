@@ -114,6 +114,9 @@
     const directDamage = Number.isFinite(options.directDamage) ? options.directDamage : CHEST_DAMAGE;
     const maxCandidates = Number.isInteger(options.maxCandidates)
       ? Math.max(1, options.maxCandidates) : 12;
+    const recentMisses = Array.isArray(options.recentMisses) ? options.recentMisses : [];
+    const repeatMissPenalty = Number.isFinite(options.repeatMissPenalty)
+      ? Math.max(0, options.repeatMissPenalty) : 12;
 
     if (!(angleStep > 0 && angleStep <= 45) || !powers.length ||
         powers.some(power => !Number.isFinite(power) || power < 10 || power > 100) ||
@@ -210,6 +213,17 @@
           if (friendlyBlock) continue;
 
           const expectedDamage = directDamage * probability;
+          const missPenalty = impact.type === "terrain"
+            ? recentMisses.reduce((penalty, miss) => {
+                if (!miss || !Number.isFinite(miss.x) || !Number.isFinite(miss.y)) return penalty;
+                const age = Number.isFinite(snapshot.turnNumber) && Number.isFinite(miss.turnNumber)
+                  ? Math.max(0, snapshot.turnNumber - miss.turnNumber) : 0;
+                const distance = Math.hypot(impact.x - miss.x, impact.y - miss.y);
+                if (distance > 2.4 || age > 8) return penalty;
+                const value = repeatMissPenalty * Math.exp(-distance / 1.1) * Math.exp(-age / 4);
+                return Math.max(penalty, value);
+              }, 0)
+            : 0;
           const splashTarget = splash?.enemies.find(item => item.targetId === enemy.id);
           const expectedIndirectDamage = splashTarget
             ? splashTarget.expectedDamage * (1 - probability)
@@ -235,7 +249,8 @@
             targetId: enemy.id,
             angleDegrees: angle,
             power,
-            score: expectedDamage + indirectScore + knockoffScore,
+            score: expectedDamage + indirectScore + knockoffScore - missPenalty,
+            repeatMissPenalty: missPenalty,
             expectedDamage,
             expectedIndirectDamage,
             indirectScore,
@@ -266,14 +281,17 @@
       }
     }
 
-    candidates.sort((a, b) =>
+    const usefulCandidates = candidates.filter(candidate =>
+      candidate.score > 0.05 || candidate.repeatMissPenalty === 0
+    );
+    usefulCandidates.sort((a, b) =>
       b.score - a.score ||
       b.hitProbability - a.hitProbability ||
       a.power - b.power ||
       a.angleDegrees - b.angleDegrees
     );
 
-    return Object.freeze(candidates.slice(0, maxCandidates));
+    return Object.freeze(usefulCandidates.slice(0, maxCandidates));
   }
 
   function chooseAttack(snapshot, options = {}) {
