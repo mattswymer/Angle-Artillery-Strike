@@ -29,6 +29,65 @@
     return combatant && combatant.eliminated !== true && combatant.health !== 0;
   }
 
+  function isDirectionTowardTarget(actorX, targetX, angleDegrees, tolerance = 0.15) {
+    if (![actorX, targetX, angleDegrees, tolerance].every(Number.isFinite)) return false;
+    const horizontalDelta = targetX - actorX;
+    if (Math.abs(horizontalDelta) <= 0.9) return true;
+    const horizontalAim = Math.cos(angleDegrees * Math.PI / 180);
+    return horizontalAim * horizontalDelta >= -tolerance;
+  }
+
+  function predictedTrackPosition(track, turnNumber, maxLeadTurns = 2) {
+    const lastKnown = track.lastKnown;
+    const age = Number.isInteger(turnNumber) && Number.isInteger(track.lastObservedTurn)
+      ? Math.max(0, turnNumber - track.lastObservedTurn) : 0;
+    const lead = Math.min(maxLeadTurns, age);
+    const movement = track.movement || {};
+    let dx = Number.isFinite(movement.x) ? movement.x * lead : 0;
+    let dy = Number.isFinite(movement.y) ? movement.y * lead : 0;
+    const length = Math.hypot(dx, dy);
+    const maximumLead = 2.5;
+    if (length > maximumLead) {
+      dx *= maximumLead / length;
+      dy *= maximumLead / length;
+    }
+    return { x: lastKnown.x + dx, y: lastKnown.y + dy };
+  }
+
+  function scoreRepeatMissPenalty(impact, turnNumber, recentMisses, basePenalty = 12) {
+    if (!impact || !Number.isFinite(impact.x) || !Number.isFinite(impact.y) ||
+        !Array.isArray(recentMisses) || !Number.isFinite(basePenalty) || basePenalty <= 0) return 0;
+    return recentMisses.reduce((penalty, miss) => {
+      if (!miss || !Number.isFinite(miss.x) || !Number.isFinite(miss.y)) return penalty;
+      const age = Number.isFinite(turnNumber) && Number.isFinite(miss.turnNumber)
+        ? Math.max(0, turnNumber - miss.turnNumber) : 0;
+      const distance = Math.hypot(impact.x - miss.x, impact.y - miss.y);
+      if (distance > 2.4 || age > 8) return penalty;
+      const value = basePenalty * Math.exp(-distance / 1.1) * Math.exp(-age / 4);
+      return Math.max(penalty, value);
+    }, 0);
+  }
+
+  function friendlyBlocksPath(points, friendlies, targetTime, friendlyRadius, shooterId) {
+    return friendlies.some(ally => {
+      // The projectile starts near the shooter's body. Remove only the initial
+      // muzzle-clearance segment before finding the closest later approach.
+      // Filtering after closestApproach would hide a later return if the
+      // muzzle was itself the mathematically closest point.
+      const minimumTime = ally.id === shooterId ? 0.14 : 0;
+      const checkedPath = minimumTime > 0
+        ? points.filter(point => point.time >= minimumTime)
+        : points;
+      if (!checkedPath.length) return false;
+      const approach = AiTrajectory.closestApproach(checkedPath, {
+        x: ally.x,
+        y: ally.y + TARGET_HEIGHT
+      });
+      return approach.distance <= friendlyRadius &&
+        approach.time <= targetTime;
+    });
+  }
+
   function evaluateAttacks(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain) {
       throw new TypeError("an AI battlefield snapshot is required");
@@ -69,6 +128,9 @@
     const directDamage = Number.isFinite(options.directDamage) ? options.directDamage : CHEST_DAMAGE;
     const maxCandidates = Number.isInteger(options.maxCandidates)
       ? Math.max(1, options.maxCandidates) : 12;
+    const recentMisses = Array.isArray(options.recentMisses) ? options.recentMisses : [];
+    const repeatMissPenalty = Number.isFinite(options.repeatMissPenalty)
+      ? Math.max(0, options.repeatMissPenalty) : 12;
 
     if (!(angleStep > 0 && angleStep <= 45) || !powers.length ||
         powers.some(power => !Number.isFinite(power) || power < 10 || power > 100) ||
@@ -79,7 +141,10 @@
     const enemies = snapshot.enemyTracks.filter(track =>
       track && track.lastKnown && Number.isFinite(track.lastKnown.x) &&
       Number.isFinite(track.lastKnown.y) && track.uncertaintyRadius >= 0
-    );
+    ).map(track => ({
+      ...track,
+      lastKnown: predictedTrackPosition(track, snapshot.turnNumber)
+    }));
     if (!enemies.length) return Object.freeze([]);
 
     const allies = snapshot.allies.filter(living);
@@ -108,11 +173,14 @@
         });
 
         const impact = path.impact;
+        // The firing character is a friendly too. Omitting it made self-damaging
+        // shots look artificially attractive, especially in caves and close quarters.
+        const friendlies = [snapshot.actor, ...allies];
         const splash = impact.type === "terrain"
           ? AiIndirectDamage.scoreBlast({
               point: { x: impact.x, y: impact.y },
               enemyTracks: enemies,
-              allies,
+              allies: friendlies,
               blastRadius: Number.isFinite(options.blastRadius)
                 ? options.blastRadius : AiIndirectDamage.DEFAULT_BLAST_RADIUS,
               friendlyFirePenalty: Number.isFinite(options.friendlyFirePenalty)
@@ -130,6 +198,12 @@
           : null;
 
         for (const enemy of enemies) {
+          // A normal shell cannot bend around behind the shooter. When the
+          // tracked opponent is clearly to one side, discard aim directions
+          // that launch away from that opponent before scoring splash damage.
+          if (!isDirectionTowardTarget(
+            snapshot.actor.x, enemy.lastKnown.x, angle
+          )) continue;
           const target = {
             x: enemy.lastKnown.x,
             y: enemy.lastKnown.y + targetHeight
@@ -144,17 +218,18 @@
           const indirectScore = rawIndirectScore * (1 - probability);
           if (probability <= 0.015 && !(indirectScore > 0)) continue;
 
-          const friendlyBlock = probability > 0.015 && allies.some(ally => {
-            const allyApproach = AiTrajectory.closestApproach(path.points, {
-              x: ally.x,
-              y: ally.y + targetHeight
-            });
-            return allyApproach.distance <= friendlyRadius &&
-              allyApproach.time <= closest.time;
-          });
+          // Never let a low estimated enemy-hit probability bypass friendly
+          // interception. Also check the shooter after the projectile has cleared
+          // the muzzle; same-team collision filtering does not protect against blasts.
+          const friendlyBlock = friendlyBlocksPath(
+            path.points, friendlies, closest.time, friendlyRadius, snapshot.actor.id
+          );
           if (friendlyBlock) continue;
 
           const expectedDamage = directDamage * probability;
+          const missPenalty = impact.type === "terrain"
+            ? scoreRepeatMissPenalty(impact, snapshot.turnNumber, recentMisses, repeatMissPenalty)
+            : 0;
           const splashTarget = splash?.enemies.find(item => item.targetId === enemy.id);
           const expectedIndirectDamage = splashTarget
             ? splashTarget.expectedDamage * (1 - probability)
@@ -180,7 +255,8 @@
             targetId: enemy.id,
             angleDegrees: angle,
             power,
-            score: expectedDamage + indirectScore + knockoffScore,
+            score: expectedDamage + indirectScore + knockoffScore - missPenalty,
+            repeatMissPenalty: missPenalty,
             expectedDamage,
             expectedIndirectDamage,
             indirectScore,
@@ -211,14 +287,17 @@
       }
     }
 
-    candidates.sort((a, b) =>
+    const usefulCandidates = candidates.filter(candidate =>
+      candidate.score > 0.05 || candidate.repeatMissPenalty === 0
+    );
+    usefulCandidates.sort((a, b) =>
       b.score - a.score ||
       b.hitProbability - a.hitProbability ||
       a.power - b.power ||
       a.angleDegrees - b.angleDegrees
     );
 
-    return Object.freeze(candidates.slice(0, maxCandidates));
+    return Object.freeze(usefulCandidates.slice(0, maxCandidates));
   }
 
   function chooseAttack(snapshot, options = {}) {
@@ -226,7 +305,7 @@
   }
 
   return {
-    evaluateAttacks, chooseAttack,
+    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget, scoreRepeatMissPenalty,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
     KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS

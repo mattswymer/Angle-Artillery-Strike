@@ -92,8 +92,14 @@
       const id = String(enemy.id);
       const previous = tracks.get(id);
       const estimate = makeEstimate(enemy, turnNumber, profile);
+      const elapsedTurns = previous
+        ? Math.max(1, turnNumber - previous.lastObservedTurn)
+        : 1;
       const movement = previous
-        ? { x: estimate.x - previous.lastKnown.x, y: estimate.y - previous.lastKnown.y }
+        ? {
+            x: (estimate.x - previous.lastKnown.x) / elapsedTurns,
+            y: (estimate.y - previous.lastKnown.y) / elapsedTurns
+          }
         : { x: 0, y: 0 };
       tracks.set(id, {
         id,

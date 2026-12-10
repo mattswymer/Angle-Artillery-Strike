@@ -83,14 +83,19 @@
     });
   }
 
-  function scoreAttack(candidate, profile) {
+  function scoreAttack(candidate, profile, difficulty = "medium") {
     if (!candidate || candidate.type !== "attack" || !Number.isFinite(candidate.score)) return -Infinity;
     const direct = Number.isFinite(candidate.expectedDamage) ? candidate.expectedDamage : 0;
     const knockoff = Number.isFinite(candidate.knockoffScore) ? candidate.knockoffScore : 0;
     const indirect = Number.isFinite(candidate.indirectScore) ? candidate.indirectScore : 0;
-    return candidate.score * profile.attackWeight +
+    const base = candidate.score * profile.attackWeight +
       direct * 0.08 + knockoff * (profile.attackWeight - 1) * 0.35 +
       indirect * (profile.attackWeight - 1) * 0.25;
+    // Specials should compete as real tactical options, not lose simply because
+    // their evaluator expresses setup/healing value on a different numeric scale.
+    // The preference is deliberately modest on Easy and strongest on Hard.
+    const specialPreference = { easy: 1.0, medium: 1.1, hard: 1.2 }[difficulty] || 1.1;
+    return candidate.attackType === "special" ? base * specialPreference : base;
   }
 
   function scoreMovement(movement, profile) {
@@ -121,7 +126,7 @@
 
     const candidates = [];
     for (const attack of attacks) {
-      const utility = scoreAttack(attack, profile);
+      const utility = scoreAttack(attack, profile, difficulty);
       if (Number.isFinite(utility)) candidates.push({ action: attack, utility, category: "attack" });
     }
     const movementUtility = scoreMovement(movement, profile);
@@ -129,8 +134,12 @@
       candidates.push({ action: movement.action, utility: movementUtility, category: "move" });
     }
 
-    candidates.sort((a, b) => b.utility - a.utility ||
-      (a.category === "attack" ? -1 : 1));
+    candidates.sort((a, b) => {
+      const difference = b.utility - a.utility;
+      if (difference) return difference;
+      if (a.category === b.category) return 0;
+      return a.category === "attack" ? -1 : 1;
+    });
 
     if (!candidates.length) {
       return Object.freeze({
