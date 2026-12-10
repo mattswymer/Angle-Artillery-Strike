@@ -7,7 +7,7 @@ const AiInformation = require("../src/sim/ai-information.js");
 function terrain(withWall = true) {
   const width = 40, height = 12, cellSize = 1, columns = 40, rows = 12, originY = -4;
   const mask = new Array(columns * rows).fill(0);
-  for (let row = 5; row < rows; row++) {
+  for (let row = 6; row < rows; row++) {
     for (let column = 0; column < columns; column++) mask[row * columns + column] = 1;
   }
   if (withWall) {
