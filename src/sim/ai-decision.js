@@ -12,7 +12,7 @@
     easy: Object.freeze({
       attackWeight: 1.05,
       movementWeight: 0.35,
-      protectionUrgency: 3.2,
+      protectionUrgency: 14.0,
       choiceError: 0.10,
       choiceWindow: 0.20,
       aimAngleErrorDegrees: 4.5,
