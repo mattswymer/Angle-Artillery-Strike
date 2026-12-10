@@ -21,10 +21,20 @@
   const angleDialScale = document.getElementById("angle-dial-scale");
   const ANGLE_DIAL_CENTER = 150;
   const ANGLE_DIAL_PIXELS_PER_DEGREE = 3.2;
+  const ANGLE_DIAL_TENSION = 0.5;
+  const ANGLE_DIAL_DAMPING = 0.5;
+  const ANGLE_DIAL_FLICK_BOOST = 0.25;
   let angleDialBuilt = false;
   let angleDialPointer = null;
   let angleDialPointerStartX = 0;
   let angleDialPointerStartAngle = 0;
+  let angleDialLastX = 0;
+  let angleDialLastTime = 0;
+  let angleDialCurrent = 0;
+  let angleDialTarget = 0;
+  let angleDialVelocity = 0;
+  let angleDialLastFrame = 0;
+  let angleDialAnimating = false;
 
   if (!window.planck) {
     statusEl.textContent = "Physics library failed to load";
@@ -829,13 +839,45 @@
     angleDialBuilt = true;
   }
 
+  function renderAngleDial() {
+    angleDialScale.setAttribute("transform",
+      "translate(" + (ANGLE_DIAL_CENTER - angleDialCurrent * ANGLE_DIAL_PIXELS_PER_DEGREE) + ",0)");
+    const needleTilt = Math.max(-7, Math.min(7, angleDialVelocity * 0.03));
+    angleDial.querySelector(".angle-dial-needle")
+      ?.setAttribute("transform", "rotate(" + needleTilt + "," + ANGLE_DIAL_CENTER + ",0)");
+  }
+
+  function animateAngleDial(now) {
+    const dt = Math.min((now - (angleDialLastFrame || now)) / 1000, 0.05);
+    angleDialLastFrame = now;
+    const displacement = angleDialCurrent - angleDialTarget;
+    const springForce = -(150 * ANGLE_DIAL_TENSION) * displacement;
+    const dampingForce = -(26 * ANGLE_DIAL_DAMPING) * angleDialVelocity;
+    angleDialVelocity += (springForce + dampingForce) * dt;
+    angleDialCurrent += angleDialVelocity * dt;
+    if (Math.abs(angleDialCurrent - angleDialTarget) < 0.015 &&
+        Math.abs(angleDialVelocity) < 0.08) {
+      angleDialCurrent = angleDialTarget;
+      angleDialVelocity = 0;
+      renderAngleDial();
+      angleDialAnimating = false;
+      angleDialLastFrame = 0;
+      return;
+    }
+    renderAngleDial();
+    requestAnimationFrame(animateAngleDial);
+  }
+
   function updateAngleDial() {
     if (!angleDial || !angleDialScale) return;
     buildAngleDial();
-    const degrees = Math.max(0, Math.min(360, Number(angleInput.value) || 0));
-    angleDialScale.setAttribute("transform",
-      "translate(" + (ANGLE_DIAL_CENTER - degrees * ANGLE_DIAL_PIXELS_PER_DEGREE) + ",0)");
-    angleDial.setAttribute("aria-valuenow", String(Math.round(degrees)));
+    angleDialTarget = Math.max(0, Math.min(360, Number(angleInput.value) || 0));
+    angleDial.setAttribute("aria-valuenow", String(Math.round(angleDialTarget)));
+    if (!angleDialAnimating) {
+      angleDialAnimating = true;
+      angleDialLastFrame = 0;
+      requestAnimationFrame(animateAngleDial);
+    }
   }
 
   function setAimLabels() {
@@ -3484,18 +3526,30 @@
     angleDialPointer = event.pointerId;
     angleDialPointerStartX = event.clientX;
     angleDialPointerStartAngle = Number(angleInput.value);
+    angleDialLastX = event.clientX;
+    angleDialLastTime = performance.now();
     angleDial.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
   angleDial?.addEventListener("pointermove", event => {
     if (angleDialPointer !== event.pointerId) return;
+    const now = performance.now();
     const delta = (event.clientX - angleDialPointerStartX) / ANGLE_DIAL_PIXELS_PER_DEGREE;
     angleInput.value = String(Math.max(0, Math.min(360, Math.round(angleDialPointerStartAngle - delta))));
+    angleDialLastX = event.clientX;
+    angleDialLastTime = now;
     setAimLabels();
     saveActiveAim();
   });
   const releaseAngleDial = event => {
     if (angleDialPointer !== event.pointerId) return;
+    const now = performance.now();
+    const elapsed = (now - angleDialLastTime) / 1000;
+    if (elapsed > 0.005 && elapsed < 0.12) {
+      const releaseSpeed = -(event.clientX - angleDialLastX) /
+        ANGLE_DIAL_PIXELS_PER_DEGREE / elapsed;
+      angleDialVelocity = releaseSpeed * ANGLE_DIAL_FLICK_BOOST;
+    }
     angleDialPointer = null;
   };
   angleDial?.addEventListener("pointerup", releaseAngleDial);
