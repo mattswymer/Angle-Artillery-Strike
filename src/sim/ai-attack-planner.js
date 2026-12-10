@@ -29,6 +29,23 @@
     return combatant && combatant.eliminated !== true && combatant.health !== 0;
   }
 
+  function predictedTrackPosition(track, turnNumber, maxLeadTurns = 2) {
+    const lastKnown = track.lastKnown;
+    const age = Number.isInteger(turnNumber) && Number.isInteger(track.lastObservedTurn)
+      ? Math.max(0, turnNumber - track.lastObservedTurn) : 0;
+    const lead = Math.min(maxLeadTurns, age);
+    const movement = track.movement || {};
+    let dx = Number.isFinite(movement.x) ? movement.x * lead : 0;
+    let dy = Number.isFinite(movement.y) ? movement.y * lead : 0;
+    const length = Math.hypot(dx, dy);
+    const maximumLead = 2.5;
+    if (length > maximumLead) {
+      dx *= maximumLead / length;
+      dy *= maximumLead / length;
+    }
+    return { x: lastKnown.x + dx, y: lastKnown.y + dy };
+  }
+
   function friendlyBlocksPath(points, friendlies, targetTime, friendlyRadius, shooterId) {
     return friendlies.some(ally => {
       const approach = AiTrajectory.closestApproach(points, {
@@ -94,7 +111,10 @@
     const enemies = snapshot.enemyTracks.filter(track =>
       track && track.lastKnown && Number.isFinite(track.lastKnown.x) &&
       Number.isFinite(track.lastKnown.y) && track.uncertaintyRadius >= 0
-    );
+    ).map(track => ({
+      ...track,
+      lastKnown: predictedTrackPosition(track, snapshot.turnNumber)
+    }));
     if (!enemies.length) return Object.freeze([]);
 
     const allies = snapshot.allies.filter(living);
@@ -242,7 +262,7 @@
   }
 
   return {
-    evaluateAttacks, chooseAttack, friendlyBlocksPath,
+    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
     KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS
