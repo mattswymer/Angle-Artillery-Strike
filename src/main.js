@@ -653,7 +653,17 @@
         maxCandidates: 8,
         recentMisses: aiRecentMisses
       });
-      const specialAttacks = AiSpecialPlanner.evaluateSpecials(snapshot, {
+      // Special evaluators use the same restricted, last-known enemy tracks as
+      // normal fire. Apply the same bounded movement lead so stale observations
+      // do not make specials target the same empty patch of ground repeatedly.
+      const specialSnapshot = {
+        ...snapshot,
+        enemyTracks: snapshot.enemyTracks.map(track => ({
+          ...track,
+          lastKnown: AiAttackPlanner.predictedTrackPosition(track, turnNumber)
+        }))
+      };
+      const specialAttacks = AiSpecialPlanner.evaluateSpecials(specialSnapshot, {
         characterId: character.characterId,
         specialCooldown: character.weaponState?.specialCooldown || 0,
         difficulty: aiDifficulty,
