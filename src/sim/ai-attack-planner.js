@@ -29,6 +29,21 @@
     return combatant && combatant.eliminated !== true && combatant.health !== 0;
   }
 
+  function friendlyBlocksPath(points, friendlies, targetTime, friendlyRadius, shooterId) {
+    return friendlies.some(ally => {
+      const approach = AiTrajectory.closestApproach(points, {
+        x: ally.x,
+        y: ally.y + TARGET_HEIGHT
+      });
+      // The projectile starts near the shooter's body. Ignore only that initial
+      // muzzle-clearance interval; later returns toward the shooter are unsafe.
+      const minimumTime = ally.id === shooterId ? 0.14 : 0;
+      return approach.time >= minimumTime &&
+        approach.distance <= friendlyRadius &&
+        approach.time <= targetTime;
+    });
+  }
+
   function evaluateAttacks(snapshot, options = {}) {
     if (!snapshot || !snapshot.actor || !snapshot.terrain) {
       throw new TypeError("an AI battlefield snapshot is required");
@@ -150,16 +165,9 @@
           // Never let a low estimated enemy-hit probability bypass friendly
           // interception. Also check the shooter after the projectile has cleared
           // the muzzle; same-team collision filtering does not protect against blasts.
-          const friendlyBlock = friendlies.some(ally => {
-            const allyApproach = AiTrajectory.closestApproach(path.points, {
-              x: ally.x,
-              y: ally.y + targetHeight
-            });
-            const minimumTime = ally.id === snapshot.actor.id ? 0.14 : 0;
-            return allyApproach.time >= minimumTime &&
-              allyApproach.distance <= friendlyRadius &&
-              allyApproach.time <= closest.time;
-          });
+          const friendlyBlock = friendlyBlocksPath(
+            path.points, friendlies, closest.time, friendlyRadius, snapshot.actor.id
+          );
           if (friendlyBlock) continue;
 
           const expectedDamage = directDamage * probability;
@@ -234,7 +242,7 @@
   }
 
   return {
-    evaluateAttacks, chooseAttack,
+    evaluateAttacks, chooseAttack, friendlyBlocksPath,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
     KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS
