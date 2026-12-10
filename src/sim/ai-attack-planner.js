@@ -54,7 +54,7 @@
     return { x: lastKnown.x + dx, y: lastKnown.y + dy };
   }
 
-  function scoreRepeatMissPenalty(impact, turnNumber, recentMisses, basePenalty = 12) {
+  function scoreRepeatMissPenalty(impact, turnNumber, recentMisses, basePenalty = 80) {
     if (!impact || !Number.isFinite(impact.x) || !Number.isFinite(impact.y) ||
         !Array.isArray(recentMisses) || !Number.isFinite(basePenalty) || basePenalty <= 0) return 0;
     return recentMisses.reduce((penalty, miss) => {
@@ -62,8 +62,8 @@
       const age = Number.isFinite(turnNumber) && Number.isFinite(miss.turnNumber)
         ? Math.max(0, turnNumber - miss.turnNumber) : 0;
       const distance = Math.hypot(impact.x - miss.x, impact.y - miss.y);
-      if (distance > 2.4 || age > 8) return penalty;
-      const value = basePenalty * Math.exp(-distance / 1.1) * Math.exp(-age / 4);
+      if (distance > 4.5 || age > 14) return penalty;
+      const value = basePenalty * Math.exp(-distance / 1.8) * Math.exp(-age / 9);
       return Math.max(penalty, value);
     }, 0);
   }
@@ -130,7 +130,7 @@
       ? Math.max(1, options.maxCandidates) : 12;
     const recentMisses = Array.isArray(options.recentMisses) ? options.recentMisses : [];
     const repeatMissPenalty = Number.isFinite(options.repeatMissPenalty)
-      ? Math.max(0, options.repeatMissPenalty) : 12;
+      ? Math.max(0, options.repeatMissPenalty) : 80;
 
     if (!(angleStep > 0 && angleStep <= 45) || !powers.length ||
         powers.some(power => !Number.isFinite(power) || power < 10 || power > 100) ||
