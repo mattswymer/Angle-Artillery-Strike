@@ -118,3 +118,47 @@ test("recent misses discourage repeating the same terrain impact", () => {
   assert.equal(newSpot, 0);
   assert.equal(staleSpot, 0);
 });
+
+test("a CPU on the right plans normal shots toward an observed opponent on the left", () => {
+  const columns = 200, rows = 50;
+  const mask = Array(columns * rows).fill(0);
+  for (let row = 0; row < 10; row++) {
+    for (let column = 0; column < columns; column++) mask[row * columns + column] = 1;
+  }
+  const snapshot = {
+    turnNumber: 0,
+    actor: { id: "1-1", team: 1, x: 15, y: 1.1, health: 100 },
+    allies: [],
+    terrain: {
+      width: 20, height: 5, cellSize: 0.1, originY: 0,
+      columns, rows, mask
+    },
+    hazards: { barrels: [], mines: [], fires: [], constants: {} },
+    enemyTracks: [{
+      id: "0-1", team: 0,
+      lastKnown: { x: 5, y: 1.1 },
+      lastObservedTurn: 0,
+      confidence: 1,
+      uncertaintyRadius: 0.2,
+      movement: { x: 0, y: 0 }
+    }],
+    settings: { difficulty: "medium", worldWidth: 20, hazardsEnabled: false }
+  };
+  const muzzleOrigins = Array.from({ length: 360 }, (_, angleDegrees) => ({
+    angleDegrees, x: 15, y: 2
+  }));
+  const candidates = AiAttackPlanner.evaluateAttacks(snapshot, {
+    muzzleOrigins,
+    powers: [65, 80, 95, 100],
+    gravity: 10,
+    timeStep: 1 / 50,
+    maxTime: 6,
+    maxCandidates: 8
+  });
+  assert.ok(candidates.length > 0, "planner should find at least one useful attack");
+  assert.ok(candidates.some(candidate => candidate.expectedDamage > 0.5),
+    "planner should find a shot with a meaningful direct-hit estimate");
+  assert.ok(candidates.every(candidate =>
+    AiAttackPlanner.isDirectionTowardTarget(15, 5, candidate.angleDegrees)
+  ), "no selected candidate should aim away from the observed opponent");
+});
