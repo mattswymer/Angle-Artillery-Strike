@@ -17,6 +17,14 @@
   const aimModeButton = document.getElementById("aim-mode");
   const cancelAimButton = document.getElementById("cancel-aim");
   const aiDifficultyInput = document.getElementById("ai-difficulty");
+  const angleDial = document.getElementById("angle-dial");
+  const angleDialScale = document.getElementById("angle-dial-scale");
+  const ANGLE_DIAL_CENTER = 150;
+  const ANGLE_DIAL_PIXELS_PER_DEGREE = 3.2;
+  let angleDialBuilt = false;
+  let angleDialPointer = null;
+  let angleDialPointerStartX = 0;
+  let angleDialPointerStartAngle = 0;
 
   if (!window.planck) {
     statusEl.textContent = "Physics library failed to load";
@@ -791,9 +799,49 @@
     return true;
   }
 
+  function buildAngleDial() {
+    if (angleDialBuilt || !angleDialScale) return;
+    const svgNS = "http://www.w3.org/2000/svg";
+    for (let degrees = -720; degrees <= 1080; degrees += 5) {
+      const x = degrees * ANGLE_DIAL_PIXELS_PER_DEGREE;
+      const normalized = ((degrees % 360) + 360) % 360;
+      const major = normalized % 10 === 0;
+      const tick = document.createElementNS(svgNS, "line");
+      tick.setAttribute("x1", x);
+      tick.setAttribute("x2", x);
+      tick.setAttribute("y1", "0");
+      tick.setAttribute("y2", major ? "12" : "6");
+      tick.setAttribute("stroke", "#17200b");
+      tick.setAttribute("stroke-width", major ? "2" : "1");
+      angleDialScale.appendChild(tick);
+      if (major) {
+        const label = document.createElementNS(svgNS, "text");
+        label.setAttribute("x", x);
+        label.setAttribute("y", "29");
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("font-size", "11");
+        label.setAttribute("font-weight", "800");
+        label.setAttribute("fill", "#17200b");
+        label.textContent = normalized + "°";
+        angleDialScale.appendChild(label);
+      }
+    }
+    angleDialBuilt = true;
+  }
+
+  function updateAngleDial() {
+    if (!angleDial || !angleDialScale) return;
+    buildAngleDial();
+    const degrees = Math.max(0, Math.min(360, Number(angleInput.value) || 0));
+    angleDialScale.setAttribute("transform",
+      "translate(" + (ANGLE_DIAL_CENTER - degrees * ANGLE_DIAL_PIXELS_PER_DEGREE) + ",0)");
+    angleDial.setAttribute("aria-valuenow", String(Math.round(degrees)));
+  }
+
   function setAimLabels() {
     angleValue.value = angleInput.value + "°";
     powerValue.value = powerInput.value;
+    updateAngleDial();
   }
 
   function isGrounded(character) {
@@ -3431,6 +3479,38 @@
     statusEl.textContent = "Hazards " + (hazardsEnabled ? "enabled" : "disabled") + " for the next game";
   });
   document.getElementById("new-map").addEventListener("click", openDraft);
+  angleDial?.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    angleDialPointer = event.pointerId;
+    angleDialPointerStartX = event.clientX;
+    angleDialPointerStartAngle = Number(angleInput.value);
+    angleDial.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  angleDial?.addEventListener("pointermove", event => {
+    if (angleDialPointer !== event.pointerId) return;
+    const delta = (event.clientX - angleDialPointerStartX) / ANGLE_DIAL_PIXELS_PER_DEGREE;
+    angleInput.value = String(Math.max(0, Math.min(360, Math.round(angleDialPointerStartAngle - delta))));
+    setAimLabels();
+    saveActiveAim();
+  });
+  const releaseAngleDial = event => {
+    if (angleDialPointer !== event.pointerId) return;
+    angleDialPointer = null;
+  };
+  angleDial?.addEventListener("pointerup", releaseAngleDial);
+  angleDial?.addEventListener("pointercancel", releaseAngleDial);
+  angleDial?.addEventListener("lostpointercapture", releaseAngleDial);
+  angleDial?.addEventListener("keydown", event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = event.shiftKey ? 10 : 1;
+    angleInput.value = String(Math.max(0, Math.min(360,
+      Number(angleInput.value) + (event.key === "ArrowRight" ? step : -step))));
+    setAimLabels();
+    saveActiveAim();
+  });
+
   fireButton.addEventListener("click", () => {
     if (aimMode === "pullback") {
       selectedAttackType = "normal";
