@@ -56,15 +56,20 @@
 
   function friendlyBlocksPath(points, friendlies, targetTime, friendlyRadius, shooterId) {
     return friendlies.some(ally => {
-      const approach = AiTrajectory.closestApproach(points, {
+      // The projectile starts near the shooter's body. Remove only the initial
+      // muzzle-clearance segment before finding the closest later approach.
+      // Filtering after closestApproach would hide a later return if the
+      // muzzle was itself the mathematically closest point.
+      const minimumTime = ally.id === shooterId ? 0.14 : 0;
+      const checkedPath = minimumTime > 0
+        ? points.filter(point => point.time >= minimumTime)
+        : points;
+      if (!checkedPath.length) return false;
+      const approach = AiTrajectory.closestApproach(checkedPath, {
         x: ally.x,
         y: ally.y + TARGET_HEIGHT
       });
-      // The projectile starts near the shooter's body. Ignore only that initial
-      // muzzle-clearance interval; later returns toward the shooter are unsafe.
-      const minimumTime = ally.id === shooterId ? 0.14 : 0;
-      return approach.time >= minimumTime &&
-        approach.distance <= friendlyRadius &&
+      return approach.distance <= friendlyRadius &&
         approach.time <= targetTime;
     });
   }
