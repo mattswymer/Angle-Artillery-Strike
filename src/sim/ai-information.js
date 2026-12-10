@@ -6,9 +6,9 @@
   "use strict";
 
   const DIFFICULTY = Object.freeze({
-    easy: Object.freeze({ observationError: 0.55, staleGrowth: 2.7, confidence: 0.68 }),
-    medium: Object.freeze({ observationError: 0.3, staleGrowth: 2.7, confidence: 0.84 }),
-    hard: Object.freeze({ observationError: 0.12, staleGrowth: 2.7, confidence: 0.94 })
+    easy: Object.freeze({ observationError: 0.55, staleGrowth: 1.1, confidence: 0.68 }),
+    medium: Object.freeze({ observationError: 0.3, staleGrowth: 0.85, confidence: 0.84 }),
+    hard: Object.freeze({ observationError: 0.12, staleGrowth: 0.65, confidence: 0.94 })
   });
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -156,9 +156,9 @@
         if (!track) continue;
         const age = (ages.get(id) || 0) + 1;
         ages.set(id, age);
-        track.confidence = Math.max(0.03, profile.confidence * Math.exp(-age * 0.32));
+        track.confidence = Math.max(0.12, profile.confidence * Math.exp(-age * 0.2));
         track.uncertaintyRadius = Math.min(
-          Math.hypot(terrain.width, terrain.height),
+          8.5,
           profile.observationError + age * profile.staleGrowth
         );
         track.currentlyObservable = false;
