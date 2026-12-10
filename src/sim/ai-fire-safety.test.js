@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const AiAttackPlanner = require("./ai-attack-planner.js");
 const AiIndirectDamage = require("./ai-indirect-damage.js");
+const AiDecision = require("./ai-decision.js");
 
 test("friendly path interception is checked even when enemy hit probability is low", () => {
   const path = [
@@ -161,4 +162,28 @@ test("a CPU on the right plans normal shots toward an observed opponent on the l
   assert.ok(candidates.every(candidate =>
     AiAttackPlanner.isDirectionTowardTarget(15, 5, candidate.angleDegrees)
   ), "no selected candidate should aim away from the observed opponent");
+});
+
+
+test("difficulty-scaled aim error cannot reverse a clearly target-directed shot", () => {
+  for (const difficulty of ["easy", "medium", "hard"]) {
+    for (let seed = 0; seed < 100; seed++) {
+      const leftShot = AiDecision.applyAimError({
+        type: "attack", angleDegrees: 135, power: 80
+      }, { difficulty, seed: "left-" + seed });
+      const rightShot = AiDecision.applyAimError({
+        type: "attack", angleDegrees: 315, power: 80
+      }, { difficulty, seed: "right-" + seed });
+      assert.equal(
+        AiAttackPlanner.isDirectionTowardTarget(15, 5, leftShot.angleDegrees),
+        true,
+        difficulty + " aim error reversed a left-directed shot"
+      );
+      assert.equal(
+        AiAttackPlanner.isDirectionTowardTarget(5, 15, rightShot.angleDegrees),
+        true,
+        difficulty + " aim error reversed a right-directed shot"
+      );
+    }
+  }
 });
