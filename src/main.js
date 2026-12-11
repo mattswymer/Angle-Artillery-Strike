@@ -667,8 +667,9 @@
         gravity: GRAVITY,
         timeStep: FIXED_STEP,
         maxTime: 6,
-        powers: [35, 50, 65, 80, 95, 100],
-        maxCandidates: 8,
+        angleStepDegrees: 2,
+        powers: [30, 40, 50, 60, 70, 80, 90, 100],
+        maxCandidates: 16,
         recentMisses: aiRecentMisses
       });
       // Special evaluators use the same restricted, last-known enemy tracks as
@@ -692,13 +693,40 @@
         ? AiMovement.evaluateMovement(snapshot)
         : { action: null, currentProtection: null, candidates: [] };
       const decisionSeed = String(seed) + ":" + String(turnNumber) + ":" + String(character.number);
-      const decision = AiDecision.chooseAction({
+      let decision = AiDecision.chooseAction({
         snapshot, attacks, movement, difficulty: aiDifficulty,
         seed: decisionSeed
       });
 
+      // A coarse search is fast, but a narrow firing lane can fall between
+      // its samples. Before surrendering the turn, make one finer, still
+      // track-directed search using only the AI's last-known observations.
+      if (!decision.action && snapshot.enemyTracks.length) {
+        const fallbackAttacks = AiAttackPlanner.evaluateAttacks(snapshot, {
+          muzzleOrigins,
+          gravity: GRAVITY,
+          timeStep: FIXED_STEP,
+          maxTime: 6,
+          angleStepDegrees: 1,
+          powers: [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
+          maxCandidates: 12,
+          recentMisses: aiRecentMisses,
+          repeatMissPenalty: 45
+        });
+        if (fallbackAttacks.length) {
+          decision = AiDecision.chooseAction({
+            snapshot, attacks: fallbackAttacks, movement,
+            difficulty: aiDifficulty,
+            seed: decisionSeed + ":refined",
+            choiceError: 0
+          });
+        }
+      }
+
       if (!decision.action) {
-        statusEl.textContent = "CPU found no safe, useful action";
+        statusEl.textContent = snapshot.enemyTracks.length
+          ? "CPU could not find a safe shot or useful move"
+          : "CPU has no observed target";
         changeTurn();
         return;
       }
