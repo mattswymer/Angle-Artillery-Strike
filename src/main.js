@@ -745,8 +745,9 @@
         if (attackType === "normal" && Number.isFinite(executionAction.angleDegrees)) {
           const radians = executionAction.angleDegrees * Math.PI / 180;
           const muzzle = character.muzzlePosition(radians);
+          const executionTerrain = AiAdapter.captureTerrain(terrainSystem);
           const launch = AiTrajectory.findClearLaunchOrigin(
-            muzzle, executionAction.angleDegrees, terrainSystem, 0.13, 1.8
+            muzzle, executionAction.angleDegrees, executionTerrain, 0.13, 1.8
           );
           let unsafeAimError = !launch;
           if (launch) {
@@ -754,7 +755,7 @@
               origin: launch,
               angle: executionAction.angleDegrees,
               power: Number.isFinite(executionAction.power) ? executionAction.power : decision.action.power,
-              terrain: AiAdapter.captureTerrain(terrainSystem),
+              terrain: executionTerrain,
               worldWidth: WORLD_WIDTH,
               gravity: GRAVITY,
               timeStep: FIXED_STEP,
