@@ -702,12 +702,45 @@
 
       if (decision.action.type === "attack") {
         const attackType = decision.action.attackType === "special" ? "special" : "normal";
-        const executionAction = Number.isFinite(decision.action.angleDegrees)
+        let executionAction = Number.isFinite(decision.action.angleDegrees)
           ? AiDecision.applyAimError(decision.action, {
               difficulty: aiDifficulty,
               seed: decisionSeed
             })
           : decision.action;
+
+        // Aim error must never turn a planner-approved clear lane into a
+        // friendly-fire shot. Re-simulate the actual perturbed trajectory.
+        if (attackType === "normal" && Number.isFinite(executionAction.angleDegrees)) {
+          const radians = executionAction.angleDegrees * Math.PI / 180;
+          const muzzle = character.muzzlePosition(radians);
+          const launch = AiTrajectory.findClearLaunchOrigin(
+            muzzle, executionAction.angleDegrees, terrainSystem, 0.13, 1.8
+          );
+          let unsafeAimError = !launch;
+          if (launch) {
+            const path = AiTrajectory.simulate({
+              origin: launch,
+              angle: executionAction.angleDegrees,
+              power: Number.isFinite(executionAction.power) ? executionAction.power : decision.action.power,
+              terrain: AiAdapter.captureTerrain(terrainSystem),
+              worldWidth: WORLD_WIDTH,
+              gravity: GRAVITY,
+              timeStep: FIXED_STEP,
+              maxTime: 6,
+              projectileRadius: 0.105
+            });
+            unsafeAimError = AiAttackPlanner.friendlyBlocksPath(
+              path.points,
+              [snapshot.actor, ...snapshot.allies],
+              path.duration,
+              AiAttackPlanner.FRIENDLY_HIT_RADIUS,
+              snapshot.actor.id
+            );
+          }
+          if (unsafeAimError) executionAction = decision.action;
+        }
+
         if (Number.isFinite(executionAction.angleDegrees)) {
           angleInput.value = String(Math.round(executionAction.angleDegrees));
         }
@@ -775,7 +808,7 @@
     const availableCharges = Math.max(0, 2 - cooldown);
     fireButton.textContent = "Fire";
     if (special) {
-      specialButton.innerHTML = `<span class="special-label">Special</span><span class="special-charge-dots" aria-hidden="true"><i class="special-charge ${availableCharges >= 1 ? "is-ready" : ""}"></i><i class="special-charge ${availableCharges >= 2 ? "is-ready" : ""}"></i></span>`;
+      specialButton.innerHTML = `<span class="special-label">${special.name}</span><span class="special-charge-dots" aria-hidden="true"><i class="special-charge ${availableCharges >= 1 ? "is-ready" : ""}"></i><i class="special-charge ${availableCharges >= 2 ? "is-ready" : ""}"></i></span>`;
       const stateLabel = !specialReady ? "Coming soon" : cooldown ? `Ready in ${cooldown} turns` : "Ready";
       specialButton.setAttribute?.("aria-label", `Special: ${special.name}. ${stateLabel}`);
       specialButton.title = `Special: ${special.name} — ${stateLabel}`;
