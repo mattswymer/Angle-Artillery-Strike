@@ -69,35 +69,32 @@
           <strong id="active-name">Blue 1</strong>
           <span id="seed-label" class="muted">Seed —</span>
         </div>
-        <div class="hud-actions"><button id="hazards-toggle" class="button button-secondary" type="button" aria-pressed="true">Hazards: On</button><button id="new-map" class="button button-secondary hud-new-game">New game</button></div>
+        <div class="hud-actions"><button id="end-turn" class="button button-secondary" type="button">End turn</button><button id="hazards-toggle" class="button button-secondary" type="button" aria-pressed="true">Hazards: On</button><button id="new-map" class="button button-secondary hud-new-game">New game</button></div>
       </div>
     </section>
 
-    <section class="control-panel" aria-label="Prototype controls">
-      <div class="movement-buttons" aria-label="Touch movement controls">
+    <section class="control-panel" aria-label="Combat controls">
+      <div class="movement-buttons" aria-label="Movement controls">
         <button id="move-left" class="button button-secondary hold-button touch-control" aria-label="Walk left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7M8 12h12"/></svg></button>
         <button id="move-right" class="button button-secondary hold-button touch-control" aria-label="Walk right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7M16 12H4"/></svg></button>
       </div>
-      <div class="control-group aim-group">
-        <div class="control-heading"><label for="angle">Aim angle</label><output id="angle-value">0°</output></div>
-        <div id="angle-dial" class="angle-dial" role="slider" aria-label="Aim angle dial" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0" tabindex="0">
-          <svg viewBox="0 0 300 42" aria-hidden="true"><defs><linearGradient id="angle-dial-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9e83b"/><stop offset="1" stop-color="#a8c924"/></linearGradient></defs><rect width="300" height="42" rx="4" fill="url(#angle-dial-bg)"/><g id="angle-dial-scale"></g><g class="angle-dial-needle"><line x1="150" y1="0" x2="150" y2="42" stroke="#e01414" stroke-width="2.5"/><path d="M145 0h10l-5 6z" fill="#e01414"/></g></svg>
-        </div>
-        <input id="angle" type="range" min="0" max="360" step="1" value="0">
-      </div>
       <div class="control-group power-group">
-        <div class="control-heading"><label for="power">Power</label><output id="power-value">100</output></div>
+        <div class="control-heading"><label for="power">Power</label><output id="power-value">100%</output></div>
         <div class="power-track-stage">
           <canvas id="power-wedge-canvas" class="power-wedge-canvas" width="280" height="46" aria-hidden="true"></canvas>
           <input id="power" class="power-wedge-range" type="range" min="10" max="100" value="100" aria-label="Power">
         </div>
       </div>
+      <div class="control-group aim-group">
+        <div class="control-heading"><label for="angle">Angle</label><output id="angle-value">0°</output></div>
+        <div id="angle-dial" class="angle-dial" role="slider" aria-label="Aim angle dial" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0" tabindex="0">
+          <svg viewBox="0 0 300 42" aria-hidden="true"><defs><linearGradient id="angle-dial-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9e83b"/><stop offset="1" stop-color="#a8c924"/></linearGradient></defs><rect width="300" height="42" rx="4" fill="url(#angle-dial-bg)"/><g id="angle-dial-scale"></g><g class="angle-dial-needle"><line x1="150" y1="0" x2="150" y2="42" stroke="#e01414" stroke-width="2.5"/><path d="M145 0h10l-5 6z" fill="#e01414"/></g></svg>
+        </div>
+        <input id="angle" type="range" min="0" max="360" step="1" value="0" aria-label="Aim angle">
+      </div>
       <div class="action-buttons">
-        <button id="fire" class="button button-primary is-selected" type="button" title="Fire using the selected angle and power" aria-label="Fire using the selected angle and power">Fire</button>
-        <button id="special" class="button button-secondary" type="button">Special</button>
-        <button id="cancel-aim" class="button button-secondary" type="button" hidden disabled>Cancel pullback</button>
-        <button id="end-turn" class="button button-secondary">End turn</button>
-        <button id="aim-mode" class="button button-secondary aim-mode-button" type="button">Aim: Pullback</button>
+        <button id="fire" class="button button-primary" type="button" title="Fire using the current aim" aria-label="Fire using the current aim">Fire</button>
+        <button id="special" class="button button-secondary" type="button" aria-pressed="false">Special</button>
       </div>
       <button id="jump" class="button button-secondary hold-button touch-control jump-button" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6M5 19h14"/></svg></button>
     </section>
