@@ -251,3 +251,26 @@ test("planner does not fire when every shot has negligible target probability", 
   const result = AttackPlanner.chooseAttack(snapshot, { muzzleOrigin: launch });
   assert.equal(result, null);
 });
+
+test("planner keeps a deliberate shot option for a stale low-confidence target track", () => {
+  const snapshot = createSnapshot({
+    targetX: 25, targetY: 2.1, uncertainty: 8.5, confidence: 0.05
+  });
+  const candidates = AttackPlanner.evaluateAttacks(snapshot, {
+    muzzleOrigin: launch,
+    angleStepDegrees: 2,
+    powers: [30, 40, 50, 60, 70, 80, 90, 100],
+    maxCandidates: 4
+  });
+
+  assert.ok(candidates.length > 0);
+  assert.ok(candidates.every(candidate =>
+    AttackPlanner.isDirectionTowardTarget(
+      snapshot.actor.x, snapshot.enemyTracks[0].lastKnown.x, candidate.angleDegrees
+    )
+  ));
+  assert.ok(candidates.some(candidate =>
+    candidate.hitProbability > 0 && candidate.expectedDamage > 0
+  ));
+});
+
