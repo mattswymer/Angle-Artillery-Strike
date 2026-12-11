@@ -33,10 +33,12 @@
     if (![actorX, targetX, angleDegrees, tolerance].every(Number.isFinite)) return false;
     const horizontalDelta = targetX - actorX;
     const horizontalAim = Math.cos(angleDegrees * Math.PI / 180);
-    // Do not treat near-vertical fire as target-directed. It has almost no
-    // horizontal travel and was allowing upward shots to win the planner.
+    // Require a meaningful horizontal component toward the opponent. A tiny
+    // cosine multiplied by a large battlefield distance used to let almost
+    // vertical shots pass the direction gate.
     if (Math.abs(horizontalDelta) <= 0.9) return false;
-    return horizontalAim * horizontalDelta > Math.max(0.15, tolerance);
+    const towardTarget = Math.sign(horizontalDelta) * horizontalAim;
+    return towardTarget >= Math.max(0.35, tolerance);
   }
 
   function predictedTrackPosition(track, turnNumber, maxLeadTurns = 4) {
