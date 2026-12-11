@@ -910,3 +910,33 @@ body.aim-precision .power-group { max-width: 128px; }
   .control-panel .action-buttons .button { height: 34px; min-height: 34px; max-height: 34px; padding-inline: 2px; font-size: 11px; }
   #end-turn { min-width: 0; }
 }
+
+
+/* Final control proportions: compact power, full-width angle dial. */
+.control-panel {
+  grid-template-columns: 76px minmax(150px, 200px) minmax(320px, 1fr) minmax(112px, 126px) 44px !important;
+  grid-template-areas: "movement power angle actions jump" !important;
+  gap: 6px;
+}
+.control-panel .power-group { width: 100%; max-width: 200px; }
+.control-panel .aim-group { width: 100%; min-width: 0; }
+.control-panel .angle-dial { width: 100%; height: 34px; }
+.control-panel .action-buttons { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+.control-panel #special { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .control-panel {
+    grid-template-columns: 76px minmax(130px, 190px) minmax(260px, 1fr) minmax(112px, 126px) 44px !important;
+    grid-template-areas: "movement power angle actions jump" !important;
+  }
+  .control-panel .power-group { max-width: 190px; }
+  .control-panel .angle-dial { height: 32px; }
+}
+@media (max-width: 760px) {
+  .control-panel {
+    grid-template-columns: 64px minmax(105px, 155px) minmax(150px, 1fr) minmax(94px, 110px) 40px !important;
+    grid-template-areas: "movement power angle actions jump" !important;
+    gap: 4px;
+  }
+  .control-panel .power-group { max-width: 155px; }
+  .control-panel .angle-dial { height: 26px; }
+}
