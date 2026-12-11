@@ -270,14 +270,19 @@
           const difficulty = String(snapshot.settings?.difficulty || "medium").toLowerCase();
           const knockoffWeight = KNOCKOFF_WEIGHTS[difficulty] ?? KNOCKOFF_WEIGHTS.medium;
           const knockoffScore = knockoffProbability * knockoffWeight;
+          const grossAttackScore = expectedDamage + indirectScore + knockoffScore;
+          // A miss-history penalty should steer the AI toward a different
+          // trajectory, not make every attack disappear and consume the turn.
+          const appliedMissPenalty = Math.min(missPenalty, grossAttackScore * 0.65);
           candidates.push(Object.freeze({
             type: "attack",
             attackType: "normal",
             targetId: enemy.id,
             angleDegrees: angle,
             power,
-            score: expectedDamage + indirectScore + knockoffScore - missPenalty,
+            score: grossAttackScore - appliedMissPenalty,
             repeatMissPenalty: missPenalty,
+            appliedMissPenalty,
             expectedDamage,
             expectedIndirectDamage,
             indirectScore,
