@@ -244,6 +244,15 @@ test("shooter blast safety rejects impacts inside the blast radius", () => {
   ), true);
 });
 
+test("planner rejects backward and near-vertical shots toward a horizontally separated target", () => {
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 0), true);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(25, 5, 180), true);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 90), false);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 270), false);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 180), false);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 5.5, 0), false);
+});
+
 test("planner does not fire when every shot has negligible target probability", () => {
   const snapshot = createSnapshot({
     targetX: 25, targetY: 2.1, uncertainty: 30, confidence: 0.01
