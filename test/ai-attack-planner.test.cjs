@@ -249,6 +249,9 @@ test("planner rejects backward and near-vertical shots toward a horizontally sep
   assert.equal(AttackPlanner.isDirectionTowardTarget(25, 5, 180), true);
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 90), false);
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 270), false);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 268), false);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 250), false);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 245), true);
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 180), false);
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 5.5, 0), false);
 });
