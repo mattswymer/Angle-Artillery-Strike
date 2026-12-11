@@ -916,8 +916,8 @@ body.aim-precision .power-group { max-width: 128px; }
 .control-panel {
   grid-template-columns:
     clamp(58px, 18vw, 76px)
-    minmax(40px, 140px)
-    minmax(40px, 140px)
+    clamp(40px, calc(23vw - 20px), 140px)
+    clamp(40px, calc(23vw - 20px), 140px)
     clamp(80px, 24vw, 126px)
     clamp(40px, 12vw, 44px) !important;
   grid-template-areas: "movement power angle actions jump" !important;
