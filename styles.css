@@ -983,11 +983,26 @@ body.aim-precision .power-group { max-width: 128px; }
 }
 .control-panel .jump-button {
   grid-area: jump;
+  display: grid !important;
+  place-items: center !important;
+  align-content: center !important;
+  justify-content: center !important;
+  box-sizing: border-box;
   width: 44px;
   min-width: 44px;
   height: 44px;
   min-height: 44px;
   max-height: 44px;
+  padding: 0 !important;
+  line-height: 0;
+}
+.control-panel .jump-button svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  align-self: center;
+  justify-self: center;
 }
 .control-panel #special { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
