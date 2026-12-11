@@ -912,47 +912,114 @@ body.aim-precision .power-group { max-width: 128px; }
 }
 
 
-/* Compact mobile-first control row: power and angle always share equal widths. */
+/* Aligned aiming controls: readout above, control centered, label below. */
 .control-panel {
-  grid-template-columns:
-    clamp(58px, 18vw, 76px)
-    clamp(40px, calc(23vw - 20px), 140px)
-    clamp(40px, calc(23vw - 20px), 140px)
-    clamp(80px, 24vw, 126px)
-    clamp(40px, 12vw, 44px) !important;
+  grid-template-columns: 76px 160px 160px 126px 44px !important;
   grid-template-areas: "movement power angle actions jump" !important;
   justify-content: start;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
 }
+.control-panel .movement-buttons { grid-area: movement; width: 76px; min-width: 0; gap: 4px; }
+.control-panel .movement-buttons .button { width: 36px; min-width: 0; min-height: 44px; height: 44px; padding: 0; }
 .control-panel .power-group,
 .control-panel .aim-group {
+  display: grid;
+  grid-template-rows: 12px 32px 12px;
+  gap: 2px;
   width: 100%;
   min-width: 0;
   max-width: none;
+  align-items: center;
 }
-.control-panel .angle-dial { width: 100%; height: 34px; }
+.control-panel .control-heading { display: contents; }
+.control-panel .control-heading output {
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+  font-size: 11px;
+  line-height: 12px;
+}
+.control-panel .control-heading label {
+  grid-row: 3;
+  justify-self: center;
+  align-self: center;
+  font-size: 9px;
+  line-height: 12px;
+  color: #c7d2d9;
+}
 .control-panel .power-track-stage,
-.control-panel .power-wedge-canvas { width: 100%; height: 22px; }
-.control-panel .action-buttons {
+.control-panel .power-wedge-canvas,
+.control-panel .angle-dial {
+  grid-row: 2;
   width: 100%;
-  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+}
+.control-panel .power-track-stage { position: relative; }
+.control-panel .power-wedge-canvas { display: block; }
+.control-panel input[type="range"].power-wedge-range::-webkit-slider-thumb { height: 32px; }
+.control-panel input[type="range"].power-wedge-range::-moz-range-thumb { height: 32px; }
+.control-panel .angle-dial { padding: 0; border-width: 1px; border-radius: 4px; }
+.control-panel .angle-dial svg { width: 100%; height: 100%; display: block; }
+.control-panel .action-buttons {
+  grid-area: actions;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 126px;
+  min-width: 0;
   gap: 4px;
 }
 .control-panel .action-buttons .button {
   min-width: 0;
+  width: 100%;
   min-height: 44px;
   height: 44px;
   max-height: 44px;
-  padding-inline: 3px;
-  font-size: clamp(10px, 1.5vw, 13px);
+  padding: 0 3px;
+  font-size: 11px;
+  white-space: nowrap;
 }
-.control-panel .jump-button { min-width: 0; min-height: 44px; }
+.control-panel .jump-button {
+  grid-area: jump;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+}
 .control-panel #special { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+@media (max-width: 760px) {
+  .control-panel {
+    grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr) 92px 40px !important;
+    gap: 4px;
+    padding: 8px;
+  }
+  .control-panel .movement-buttons { width: 64px; gap: 3px; }
+  .control-panel .movement-buttons .button { width: 30px; }
+  .control-panel .action-buttons { width: 92px; gap: 3px; }
+  .control-panel .action-buttons .button { font-size: 10px; padding-inline: 1px; }
+  .control-panel .jump-button { width: 40px; min-width: 40px; height: 44px; }
+}
 @media (orientation: landscape) and (max-height: 600px) {
-  .control-panel .angle-dial { height: 28px; }
+  .control-panel {
+    grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr) 92px 40px !important;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+  }
+  .control-panel .power-group,
+  .control-panel .aim-group { grid-template-rows: 11px 30px 10px; }
   .control-panel .power-track-stage,
-  .control-panel .power-wedge-canvas { height: 20px; }
+  .control-panel .power-wedge-canvas,
+  .control-panel .angle-dial {
+    height: 30px;
+    min-height: 30px;
+    max-height: 30px;
+  }
+  .control-panel input[type="range"].power-wedge-range::-webkit-slider-thumb { height: 30px; }
+  .control-panel input[type="range"].power-wedge-range::-moz-range-thumb { height: 30px; }
+  .control-panel .action-buttons .button { min-height: 44px; height: 44px; max-height: 44px; }
 }
