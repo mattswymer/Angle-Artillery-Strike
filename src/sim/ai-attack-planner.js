@@ -234,7 +234,9 @@
           const indirectScore = impact.type === "terrain"
             ? rawIndirectScore
             : rawIndirectScore * (1 - probability);
-          if (probability <= 0.015 && !(indirectScore > 0)) continue;
+          // A stale but still credible track should remain targetable. Large
+          // uncertainty lowers expected payoff; it must not erase every shot.
+          if (confidence < 0.02 || (probability <= 0.000001 && !(indirectScore > 0))) continue;
 
           // Never let a low estimated enemy-hit probability bypass friendly
           // interception. Also check the shooter after the projectile has cleared
@@ -317,10 +319,10 @@
     // decision layer can then choose the most credible shot instead of
     // silently skipping a turn whenever confidence or aim resolution is low.
     const usefulCandidates = candidates.filter(candidate =>
-      candidate.score > 0.05 &&
-      (candidate.expectedDamage > 0.05 ||
-        candidate.indirectScore > 0.05 ||
-        candidate.knockoffScore > 0.5)
+      candidate.score > 0.00001 &&
+      (candidate.expectedDamage > 0.00001 ||
+        candidate.indirectScore > 0.00001 ||
+        candidate.knockoffScore > 0.00001)
     );
     usefulCandidates.sort((a, b) =>
       b.score - a.score ||
