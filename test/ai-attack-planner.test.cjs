@@ -251,7 +251,7 @@ test("planner rejects backward and near-vertical shots toward a horizontally sep
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 270), false);
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 268), false);
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 250), false);
-  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 245), true);
+  assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 245), false);
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 25, 180), false);
   assert.equal(AttackPlanner.isDirectionTowardTarget(5, 5.5, 0), false);
 });
@@ -262,6 +262,31 @@ test("planner does not fire when every shot has negligible target probability", 
   });
   const result = AttackPlanner.chooseAttack(snapshot, { muzzleOrigin: launch });
   assert.equal(result, null);
+});
+
+test("predicted enemy tracks are clamped to battlefield edges", () => {
+  const track = {
+    lastKnown: { x: 82, y: 3 }, lastObservedTurn: 1,
+    movement: { x: 1.5, y: 0 }
+  };
+  assert.equal(AttackPlanner.predictedTrackPosition(track, 5, 4, 84).x, 84);
+  assert.equal(AttackPlanner.predictedTrackPosition({
+    ...track, lastKnown: { x: 2, y: 3 }, movement: { x: -2, y: 0 }
+  }, 5, 4, 84).x, 0);
+});
+
+test("fallback planner retains safe target-directed shots with negligible confidence", () => {
+  const snapshot = createSnapshot({
+    targetX: 25, targetY: 2.1, uncertainty: 30, confidence: 0.01
+  });
+  const candidates = AttackPlanner.evaluateAttacks(snapshot, {
+    muzzleOrigin: launch, includeFallbackCandidates: true,
+    angleStepDegrees: 5, powers: [40, 60, 80, 100], maxCandidates: 4
+  });
+  assert.ok(candidates.length > 0);
+  assert.ok(candidates.every(candidate =>
+    AttackPlanner.isDirectionTowardTarget(snapshot.actor.x, snapshot.enemyTracks[0].lastKnown.x, candidate.angleDegrees)
+  ));
 });
 
 test("stale target tracks reward deliberate shots through the estimated search area", () => {
