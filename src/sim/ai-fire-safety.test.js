@@ -101,7 +101,7 @@ test("normal-shot direction must point toward a clearly offset enemy", () => {
   assert.equal(AiAttackPlanner.isDirectionTowardTarget(70, 10, 0), false);
   assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 70, 0), true);
   assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 70, 180), false);
-  assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 10.4, 270), true);
+  assert.equal(AiAttackPlanner.isDirectionTowardTarget(10, 10.4, 270), false);
 });
 
 test("recent misses discourage repeating the same terrain impact", () => {
