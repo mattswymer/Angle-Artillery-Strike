@@ -253,7 +253,7 @@
             : 0;
           const splashTarget = splash?.enemies.find(item => item.targetId === enemy.id);
           const expectedIndirectDamage = splashTarget
-            ? splashTarget.expectedDamage * (1 - probability)
+            ? splashTarget.expectedDamage * (impact.type === "terrain" ? 1 : (1 - probability))
             : 0;
           const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
             target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
