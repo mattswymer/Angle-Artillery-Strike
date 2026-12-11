@@ -67,6 +67,16 @@ test("Medium prefers a safe direct attack over a modest positioning move", () =>
   assert.equal(result.action.type, "attack");
 });
 
+test("a plausible attack takes priority over non-urgent positioning", () => {
+  const result = AiDecision.chooseAction({
+    attacks: [attack(0.2)],
+    movement: movement(100),
+    difficulty: "hard", seed: 22, choiceError: 0
+  });
+  assert.equal(result.action.type, "attack");
+  assert.equal(result.candidates.some(candidate => candidate.type === "move"), false);
+});
+
 test("urgent danger can make protective movement preferable on Easy", () => {
   const result = AiDecision.chooseAction({
     attacks: [attack(12)],
@@ -124,7 +134,7 @@ test("turn evaluation combines supplied attack candidates with movement evaluati
   });
   assert.equal(result.action.type, "attack");
   assert.equal(result.difficulty, "medium");
-  assert.equal(result.candidates.length, 2);
+  assert.equal(result.candidates.length, 1);
 });
 
 test("decision evaluation does not mutate its input snapshot", () => {
