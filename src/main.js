@@ -705,10 +705,20 @@
         seed: decisionSeed
       });
 
+      const movementProtection = movement?.currentProtection || movement?.action?.currentProtection || {};
+      const movementUrgency = Math.max(
+        Number.isFinite(movementProtection.hazardRisk) ? movementProtection.hazardRisk : 0,
+        Number.isFinite(movementProtection.edgeRisk) ? movementProtection.edgeRisk : 0,
+        Number.isFinite(movementProtection.incomingExposure)
+          ? movementProtection.incomingExposure * 0.5 : 0
+      );
+      const preserveUrgentMovement = decision.action?.type === "move" && movementUrgency >= 0.65;
+
       // A coarse search is fast, but a narrow firing lane can fall between
-      // its samples. Before surrendering the turn, make one finer, still
-      // track-directed search using only the AI's last-known observations.
-      if (!decision.action && snapshot.enemyTracks.length) {
+      // its samples. Try the finer target-directed search before accepting
+      // ordinary low-value movement; genuinely urgent protection still wins.
+      if ((!decision.action || (decision.action.type === "move" && !preserveUrgentMovement)) &&
+          snapshot.enemyTracks.length) {
         const fallbackAttacks = AiAttackPlanner.evaluateAttacks(snapshot, {
           muzzleOrigins,
           gravity: GRAVITY,
