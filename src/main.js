@@ -14,8 +14,6 @@
   const specialButton = document.getElementById("special");
   const endTurnButton = document.getElementById("end-turn");
   const hazardsButton = document.getElementById("hazards-toggle");
-  const aimModeButton = document.getElementById("aim-mode");
-  const cancelAimButton = document.getElementById("cancel-aim");
   const aiDifficultyInput = document.getElementById("ai-difficulty");
   const angleDial = document.getElementById("angle-dial");
   const angleDialScale = document.getElementById("angle-dial-scale");
@@ -104,7 +102,6 @@
   let turnOrder = null;
   let gameOver = false;
   let matchResult = null;
-  let aimMode = "pullback";
   let selectedAttackType = "normal";
   let pullbackPointer = null;
   let pullbackOrigin = null;
@@ -787,12 +784,12 @@
       specialButton.setAttribute?.("aria-label", "No special ability");
       specialButton.removeAttribute?.("title");
     }
-    fireButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "normal");
-    specialButton.classList?.toggle?.("is-selected", aimMode === "pullback" && selectedAttackType === "special");
+    fireButton.classList?.remove?.("is-selected");
+    specialButton.classList?.toggle?.("is-selected", selectedAttackType === "special");
+    specialButton.setAttribute?.("aria-pressed", String(selectedAttackType === "special"));
     const cpuControlled = gameMode === "cpu" && active?.team === 1;
     fireButton.disabled = cpuControlled || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
     specialButton.disabled = cpuControlled || !specialReady || !WeaponSystem.canUseSpecial(active?.weaponState) || !canAct(active) || activeAction === "move" || activeAction === "attack" || Boolean(projectile);
-    cancelAimButton.disabled = aimMode !== "pullback" || pullbackPointer === null;
     endTurnButton.disabled = cpuControlled || !canAct(active) || Boolean(projectile) || scatterPellets.length > 0 || clusterBombs.length > 0 || pendingTurnChange;
   }
 
@@ -3208,14 +3205,6 @@
     requestAnimationFrame(frame);
   }
 
-  function updateAimModeLabel() {
-    aimModeButton.textContent = aimMode === "pullback" ? "Aim: Pullback" : "Aim: Precision";
-    document.body.classList.toggle("aim-precision", aimMode === "precision");
-    document.body.classList.toggle("aim-pullback", aimMode === "pullback");
-    cancelAimButton.hidden = aimMode !== "pullback";
-    updateHud();
-  }
-
   function cancelPullback() {
     if (pullbackPointer !== null && canvas.hasPointerCapture?.(pullbackPointer)) canvas.releasePointerCapture(pullbackPointer);
     pullbackPointer = null;
@@ -3574,30 +3563,17 @@
     saveActiveAim();
   });
 
-  fireButton.addEventListener("click", () => {
-    if (aimMode === "pullback") {
-      selectedAttackType = "normal";
-      statusEl.textContent = "Fire selected — pull back and release to fire";
-      updateHud();
-    } else fire("normal");
-  });
+  fireButton.addEventListener("click", () => fire(selectedAttackType));
   specialButton.addEventListener("click", () => {
-    if (aimMode === "pullback") {
-      if (!WeaponSystem.canUseSpecial(activeCharacter()?.weaponState)) return;
-      selectedAttackType = "special";
-      statusEl.textContent = "Special selected — pull back and release to use it";
-      updateHud();
-    } else fire("special");
+    const character = activeCharacter();
+    if (!WeaponSystem.canUseSpecial(character?.weaponState)) return;
+    selectedAttackType = selectedAttackType === "special" ? "normal" : "special";
+    statusEl.textContent = selectedAttackType === "special"
+      ? "Special selected — Fire or release a canvas pullback to use it"
+      : "Normal shot selected";
+    updateHud();
   });
-  cancelAimButton.addEventListener("click", cancelPullback);
   endTurnButton.addEventListener("click", changeTurn);
-  aimModeButton.addEventListener("click", () => {
-    aimMode = aimMode === "pullback" ? "precision" : "pullback";
-    updateAimModeLabel();
-    statusEl.textContent = aimMode === "pullback"
-      ? "Pullback aiming — drag away from your combatant and release to fire"
-      : "Precision aiming — adjust angle and power, then fire";
-  });
   canvas.addEventListener("contextmenu", event => event.preventDefault());
   canvas.addEventListener("pointerdown", event => {
     if (event.pointerType === "touch") {
@@ -3621,7 +3597,7 @@
       event.preventDefault();
       return;
     }
-    if ((gameMode === "cpu" && activeCharacter()?.team === 1) || aimMode !== "pullback" || projectile || activeAction === "move" || activeAction === "attack") return;
+    if ((gameMode === "cpu" && activeCharacter()?.team === 1) || projectile || activeAction === "move" || activeAction === "attack") return;
     const character = activeCharacter();
     if (!canAct(character)) return;
     event.preventDefault();
@@ -3932,7 +3908,6 @@
 
   resize();
   setAimLabels();
-  updateAimModeLabel();
   seed = randomSeed();
   createWorld();
   openDraft();
