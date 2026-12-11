@@ -229,8 +229,12 @@
           const confidence = Number.isFinite(enemy.confidence)
             ? Math.max(0, Math.min(1, enemy.confidence)) : 1;
           const probability = rawProbability * confidence;
-          const indirectScore = rawIndirectScore * (1 - probability);
-          if (probability <= 0.015 && !(indirectScore > 0)) continue;
+          // Terrain-impact splash is a separate payoff. Do not erase it merely
+          // because the same path passes near the target before reaching terrain.
+          const indirectScore = impact.type === "terrain"
+            ? rawIndirectScore
+            : rawIndirectScore * (1 - probability);
+          if (probability <= 0 && !(indirectScore > 0)) continue;
 
           // Never let a low estimated enemy-hit probability bypass friendly
           // interception. Also check the shooter after the projectile has cleared
@@ -251,9 +255,6 @@
           const expectedIndirectDamage = splashTarget
             ? splashTarget.expectedDamage * (1 - probability)
             : 0;
-          // Require a plausible payoff. The AI should estimate range and
-          // choose a trajectory, not launch a low-probability guess.
-          if (probability < 0.08 && indirectScore < 0.5) continue;
           const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
             target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
             impact: { x: closest.x, y: closest.y }
@@ -307,11 +308,14 @@
       }
     }
 
+    // Keep the best target-directed low-probability options available. The
+    // decision layer can then choose the most credible shot instead of
+    // silently skipping a turn whenever confidence or aim resolution is low.
     const usefulCandidates = candidates.filter(candidate =>
       candidate.score > 0.05 &&
-      (candidate.expectedDamage >= 4 ||
+      (candidate.expectedDamage > 0.05 ||
         candidate.indirectScore > 0.05 ||
-        candidate.knockoffScore >= 8)
+        candidate.knockoffScore > 0.5)
     );
     usefulCandidates.sort((a, b) =>
       b.score - a.score ||
