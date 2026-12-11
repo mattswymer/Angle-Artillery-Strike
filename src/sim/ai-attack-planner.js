@@ -259,8 +259,7 @@
             ? Math.hypot(impact.x - target.x, impact.y - target.y)
             : Infinity;
           const terrainProximityScore = impact.type === "terrain"
-            ? Math.max(0, 1 - terrainTargetDistance / (blastRadius * 2.1)) *
-              confidence * 3.5
+            ? Math.max(0, 1 - closest.distance / 3.5) * confidence * 3.5
             : 0;
           const missPenalty = impact.type === "terrain"
             ? scoreRepeatMissPenalty(impact, snapshot.turnNumber, recentMisses, repeatMissPenalty)
