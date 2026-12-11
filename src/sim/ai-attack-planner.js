@@ -41,7 +41,7 @@
     return towardTarget >= Math.max(0.35, tolerance);
   }
 
-  function predictedTrackPosition(track, turnNumber, maxLeadTurns = 4) {
+  function predictedTrackPosition(track, turnNumber, maxLeadTurns = 4, worldWidth = Infinity) {
     const lastKnown = track.lastKnown;
     const age = Number.isInteger(turnNumber) && Number.isInteger(track.lastObservedTurn)
       ? Math.max(0, turnNumber - track.lastObservedTurn) : 0;
@@ -55,7 +55,11 @@
       dx *= maximumLead / length;
       dy *= maximumLead / length;
     }
-    return { x: lastKnown.x + dx, y: lastKnown.y + dy };
+    const predictedX = lastKnown.x + dx;
+    const x = Number.isFinite(worldWidth) && worldWidth > 0
+      ? Math.max(0, Math.min(worldWidth, predictedX))
+      : predictedX;
+    return { x, y: lastKnown.y + dy };
   }
 
   function scoreUncertainTrackSearch(points, target, uncertaintyRadius, hitRadius, confidence = 1) {
@@ -174,21 +178,21 @@
       throw new RangeError("invalid attack-planning parameters");
     }
 
+    const terrain = snapshot.terrain;
+    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
+      ? snapshot.settings.worldWidth : terrain.width;
+    const includeFallbackCandidates = options.includeFallbackCandidates === true;
     const enemies = snapshot.enemyTracks.filter(track =>
       track && track.lastKnown && Number.isFinite(track.lastKnown.x) &&
       Number.isFinite(track.lastKnown.y) && track.uncertaintyRadius >= 0
     ).map(track => ({
       ...track,
-      lastKnown: predictedTrackPosition(track, snapshot.turnNumber)
+      lastKnown: predictedTrackPosition(track, snapshot.turnNumber, 4, worldWidth)
     }));
     if (!enemies.length) return Object.freeze([]);
 
     const allies = snapshot.allies.filter(living);
     const candidates = [];
-    const terrain = snapshot.terrain;
-    const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
-      ? snapshot.settings.worldWidth : terrain.width;
-
     for (let angle = 0; angle < 360; angle += angleStep) {
       const angleMuzzle = muzzleByAngle.get(angle) || muzzle;
       if (!angleMuzzle) continue;
@@ -264,7 +268,8 @@
             : rawIndirectScore * (1 - probability);
           // A stale but still credible track should remain targetable. Large
           // uncertainty lowers expected payoff; it must not erase every shot.
-          if (confidence < 0.02 || (probability <= 0.000001 && !(indirectScore > 0))) continue;
+          if (!includeFallbackCandidates &&
+              (confidence < 0.02 || (probability <= 0.000001 && !(indirectScore > 0)))) continue;
 
           // Never let a low estimated enemy-hit probability bypass friendly
           // interception. Also check the shooter after the projectile has cleared
@@ -367,12 +372,12 @@
     // decision layer can then choose the most credible shot instead of
     // silently skipping a turn whenever confidence or aim resolution is low.
     const usefulCandidates = candidates.filter(candidate =>
-      candidate.score > 0.00001 &&
+      includeFallbackCandidates || (candidate.score > 0.00001 &&
       (candidate.expectedDamage > 0.00001 ||
         candidate.indirectScore > 0.00001 ||
         candidate.knockoffScore > 0.00001 ||
         candidate.terrainProximityScore > 0.00001 ||
-        candidate.searchScore > 0.00001)
+        candidate.searchScore > 0.00001))
     );
     usefulCandidates.sort((a, b) =>
       b.score - a.score ||
