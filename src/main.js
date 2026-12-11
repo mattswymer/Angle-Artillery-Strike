@@ -881,7 +881,7 @@
 
   function setAimLabels() {
     angleValue.value = angleInput.value + "°";
-    powerValue.value = powerInput.value;
+    powerValue.value = powerInput.value + "%";
     updateAngleDial();
   }
 
@@ -3557,8 +3557,8 @@
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 1;
-    angleInput.value = String(Math.max(0, Math.min(360,
-      Number(angleInput.value) + (event.key === "ArrowRight" ? step : -step))));
+    angleInput.value = String(((Number(angleInput.value) +
+      (event.key === "ArrowRight" ? step : -step)) % 360 + 360) % 360);
     setAimLabels();
     saveActiveAim();
   });
