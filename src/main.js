@@ -685,7 +685,17 @@
         difficulty: aiDifficulty,
         muzzleOrigins
       });
-      const attacks = [...normalAttacks, ...specialAttacks];
+      // Apply the same horizontal target-direction gate to every aimed
+      // special attack. Special evaluators can otherwise rank a near-vertical
+      // or backward cone/ray above a valid normal shot.
+      const attacks = [...normalAttacks, ...specialAttacks].filter(action =>
+        !Number.isFinite(action.angleDegrees) ||
+        snapshot.enemyTracks.some(track =>
+          AiAttackPlanner.isDirectionTowardTarget(
+            snapshot.actor.x, track.lastKnown.x, action.angleDegrees
+          )
+        )
+      );
       const movement = character.mode === "active" && character.stableTime >= 0.08
         ? AiMovement.evaluateMovement(snapshot)
         : { action: null, currentProtection: null, candidates: [] };
