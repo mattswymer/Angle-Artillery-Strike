@@ -68,6 +68,14 @@
     }, 0);
   }
 
+  function isShooterBlastSafe(actor, impact, blastRadius = AiIndirectDamage.DEFAULT_BLAST_RADIUS) {
+    if (!actor || !impact || ![actor.x, actor.y, impact.x, impact.y, blastRadius].every(Number.isFinite) ||
+        blastRadius <= 0) return false;
+    const shooterX = actor.x;
+    const shooterY = actor.y + TARGET_HEIGHT;
+    return Math.hypot(impact.x - shooterX, impact.y - shooterY) >= blastRadius;
+  }
+
   function friendlyBlocksPath(points, friendlies, targetTime, friendlyRadius, shooterId) {
     return friendlies.some(ally => {
       // The projectile starts near the shooter's body. Remove only the initial
@@ -173,20 +181,26 @@
         });
 
         const impact = path.impact;
-        // The firing character is a friendly too. Omitting it made self-damaging
-        // shots look artificially attractive, especially in caves and close quarters.
+        const blastRadius = Number.isFinite(options.blastRadius)
+          ? options.blastRadius : AiIndirectDamage.DEFAULT_BLAST_RADIUS;
+        // Never consider a terrain impact that can blast the shooter. A
+        // player would not deliberately fire into the ground at their own feet.
+        if (impact.type === "terrain" &&
+            !isShooterBlastSafe(snapshot.actor, impact, blastRadius)) continue;
         const friendlies = [snapshot.actor, ...allies];
         const splash = impact.type === "terrain"
           ? AiIndirectDamage.scoreBlast({
               point: { x: impact.x, y: impact.y },
               enemyTracks: enemies,
               allies: friendlies,
-              blastRadius: Number.isFinite(options.blastRadius)
-                ? options.blastRadius : AiIndirectDamage.DEFAULT_BLAST_RADIUS,
+              blastRadius,
               friendlyFirePenalty: Number.isFinite(options.friendlyFirePenalty)
                 ? options.friendlyFirePenalty : AiIndirectDamage.FRIENDLY_FIRE_PENALTY
             })
           : null;
+        // Friendly damage is a hard safety constraint, not merely a score
+        // deduction that can be outweighed by a speculative enemy hit.
+        if (splash?.friendlies.some(item => item.expectedDamage > 0)) continue;
         const indirectWeight = INDIRECT_WEIGHTS[
           String(snapshot.settings?.difficulty || "medium").toLowerCase()
         ] ?? INDIRECT_WEIGHTS.medium;
@@ -215,24 +229,44 @@
           const confidence = Number.isFinite(enemy.confidence)
             ? Math.max(0, Math.min(1, enemy.confidence)) : 1;
           const probability = rawProbability * confidence;
-          const indirectScore = rawIndirectScore * (1 - probability);
-          if (probability <= 0.015 && !(indirectScore > 0)) continue;
+          // Terrain-impact splash is a separate payoff. Do not erase it merely
+          // because the same path passes near the target before reaching terrain.
+          const indirectScore = impact.type === "terrain"
+            ? rawIndirectScore
+            : rawIndirectScore * (1 - probability);
+          // A stale but still credible track should remain targetable. Large
+          // uncertainty lowers expected payoff; it must not erase every shot.
+          if (confidence < 0.02 || (probability <= 0.000001 && !(indirectScore > 0))) continue;
 
           // Never let a low estimated enemy-hit probability bypass friendly
           // interception. Also check the shooter after the projectile has cleared
           // the muzzle; same-team collision filtering does not protect against blasts.
-          const friendlyBlock = friendlyBlocksPath(
-            path.points, friendlies, closest.time, friendlyRadius, snapshot.actor.id
+          const shooterBlock = friendlyBlocksPath(
+            path.points, [snapshot.actor], path.duration, friendlyRadius, snapshot.actor.id
           );
-          if (friendlyBlock) continue;
+          const allyBlock = friendlyBlocksPath(
+            path.points, allies, closest.time, friendlyRadius, snapshot.actor.id
+          );
+          if (shooterBlock || allyBlock) continue;
 
           const expectedDamage = directDamage * probability;
+          // A shell that strikes terrain just short of an enemy can still be
+          // a worthwhile risk. Give close, target-directed terrain impacts a
+          // small proximity value even when the direct-hit model returns zero.
+          // This is not counted as damage; it simply prevents the planner from
+          // treating every obstructed-but-near shot as equivalent to no shot.
+          const terrainTargetDistance = impact.type === "terrain"
+            ? Math.hypot(impact.x - target.x, impact.y - target.y)
+            : Infinity;
+          const terrainProximityScore = impact.type === "terrain"
+            ? Math.max(0, 1 - closest.distance / 3.5) * confidence * 3.5
+            : 0;
           const missPenalty = impact.type === "terrain"
             ? scoreRepeatMissPenalty(impact, snapshot.turnNumber, recentMisses, repeatMissPenalty)
             : 0;
           const splashTarget = splash?.enemies.find(item => item.targetId === enemy.id);
           const expectedIndirectDamage = splashTarget
-            ? splashTarget.expectedDamage * (1 - probability)
+            ? splashTarget.expectedDamage * (impact.type === "terrain" ? 1 : (1 - probability))
             : 0;
           const estimatedImpulse = AiKnockback.estimateDirectHitImpulse({
             target: { x: enemy.lastKnown.x, y: enemy.lastKnown.y },
@@ -249,17 +283,24 @@
           const difficulty = String(snapshot.settings?.difficulty || "medium").toLowerCase();
           const knockoffWeight = KNOCKOFF_WEIGHTS[difficulty] ?? KNOCKOFF_WEIGHTS.medium;
           const knockoffScore = knockoffProbability * knockoffWeight;
+          const grossAttackScore = expectedDamage + indirectScore +
+            knockoffScore + terrainProximityScore;
+          // A miss-history penalty should steer the AI toward a different
+          // trajectory, not make every attack disappear and consume the turn.
+          const appliedMissPenalty = Math.min(missPenalty, grossAttackScore * 0.65);
           candidates.push(Object.freeze({
             type: "attack",
             attackType: "normal",
             targetId: enemy.id,
             angleDegrees: angle,
             power,
-            score: expectedDamage + indirectScore + knockoffScore - missPenalty,
+            score: grossAttackScore - appliedMissPenalty,
             repeatMissPenalty: missPenalty,
+            appliedMissPenalty,
             expectedDamage,
             expectedIndirectDamage,
             indirectScore,
+            terrainProximityScore,
             expectedFriendlyDamage: splash?.expectedFriendlyDamage || 0,
             collateralPenalty: splash?.collateralPenalty || 0,
             splashTargetId: bestSplashTarget?.targetId || null,
@@ -287,8 +328,15 @@
       }
     }
 
+    // Keep the best target-directed low-probability options available. The
+    // decision layer can then choose the most credible shot instead of
+    // silently skipping a turn whenever confidence or aim resolution is low.
     const usefulCandidates = candidates.filter(candidate =>
-      candidate.score > 0.05 || candidate.repeatMissPenalty === 0
+      candidate.score > 0.00001 &&
+      (candidate.expectedDamage > 0.00001 ||
+        candidate.indirectScore > 0.00001 ||
+        candidate.knockoffScore > 0.00001 ||
+        candidate.terrainProximityScore > 0.00001)
     );
     usefulCandidates.sort((a, b) =>
       b.score - a.score ||
@@ -305,7 +353,7 @@
   }
 
   return {
-    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget, scoreRepeatMissPenalty,
+    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget, scoreRepeatMissPenalty, isShooterBlastSafe,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
     KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS
