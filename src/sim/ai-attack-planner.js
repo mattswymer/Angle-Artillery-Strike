@@ -250,6 +250,18 @@
           if (shooterBlock || allyBlock) continue;
 
           const expectedDamage = directDamage * probability;
+          // A shell that strikes terrain just short of an enemy can still be
+          // a worthwhile risk. Give close, target-directed terrain impacts a
+          // small proximity value even when the direct-hit model returns zero.
+          // This is not counted as damage; it simply prevents the planner from
+          // treating every obstructed-but-near shot as equivalent to no shot.
+          const terrainTargetDistance = impact.type === "terrain"
+            ? Math.hypot(impact.x - target.x, impact.y - target.y)
+            : Infinity;
+          const terrainProximityScore = impact.type === "terrain"
+            ? Math.max(0, 1 - terrainTargetDistance / (blastRadius * 2.1)) *
+              confidence * 3.5
+            : 0;
           const missPenalty = impact.type === "terrain"
             ? scoreRepeatMissPenalty(impact, snapshot.turnNumber, recentMisses, repeatMissPenalty)
             : 0;
@@ -272,7 +284,8 @@
           const difficulty = String(snapshot.settings?.difficulty || "medium").toLowerCase();
           const knockoffWeight = KNOCKOFF_WEIGHTS[difficulty] ?? KNOCKOFF_WEIGHTS.medium;
           const knockoffScore = knockoffProbability * knockoffWeight;
-          const grossAttackScore = expectedDamage + indirectScore + knockoffScore;
+          const grossAttackScore = expectedDamage + indirectScore +
+            knockoffScore + terrainProximityScore;
           // A miss-history penalty should steer the AI toward a different
           // trajectory, not make every attack disappear and consume the turn.
           const appliedMissPenalty = Math.min(missPenalty, grossAttackScore * 0.65);
@@ -288,6 +301,7 @@
             expectedDamage,
             expectedIndirectDamage,
             indirectScore,
+            terrainProximityScore,
             expectedFriendlyDamage: splash?.expectedFriendlyDamage || 0,
             collateralPenalty: splash?.collateralPenalty || 0,
             splashTargetId: bestSplashTarget?.targetId || null,
@@ -322,7 +336,8 @@
       candidate.score > 0.00001 &&
       (candidate.expectedDamage > 0.00001 ||
         candidate.indirectScore > 0.00001 ||
-        candidate.knockoffScore > 0.00001)
+        candidate.knockoffScore > 0.00001 ||
+        candidate.terrainProximityScore > 0.00001)
     );
     usefulCandidates.sort((a, b) =>
       b.score - a.score ||
