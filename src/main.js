@@ -622,6 +622,7 @@
   }
 
   function executeCpuTurn(character) {
+    let recoverySnapshot = null;
     if (gameMode !== "cpu" || character !== activeCharacter() ||
         character.team !== 1 || !canAct(character) || projectile ||
         pendingTurnChange || activeAction) return;
@@ -653,6 +654,7 @@
         },
         turnNumber
       });
+      recoverySnapshot = snapshot;
 
       const muzzleOrigins = [];
       for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 1) {
@@ -866,7 +868,31 @@
       console.error("[CPU turn failure]", {
         turnNumber, actor: character?.displayName, position: character?.body?.getPosition?.(), error
       });
-      statusEl.textContent = "CPU turn skipped: " + (error?.message || "planning error");
+
+      // If attack planning fails, make one independent attempt to use the
+      // already-captured battlefield snapshot for a legitimate safety move.
+      // This prevents a planner exception from automatically consuming a turn.
+      try {
+        if (recoverySnapshot && character.mode === "active") {
+          const recovery = AiMovement.evaluateMovement(recoverySnapshot);
+          const position = character.body.getPosition();
+          const direction = recovery.action
+            ? Math.sign(recovery.action.destination.x - position.x) : 0;
+          if (recovery.action && direction) {
+            held = { left: false, right: false, jump: false };
+            tapMoveDirection = direction;
+            tapMoveRemaining = recovery.action.distance / ActiveCharacter.BODY.walkSpeed;
+            aiMovementAutoEnd = true;
+            statusEl.textContent = "CPU recovery movement — planning error";
+            return;
+          }
+        }
+      } catch (recoveryError) {
+        console.error("[CPU recovery movement failure]", recoveryError);
+      }
+
+      statusEl.textContent = "CPU could not complete a safe action: " +
+        (error?.message || "planning error");
       changeTurn();
     }
   }
