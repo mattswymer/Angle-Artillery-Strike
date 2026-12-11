@@ -39,7 +39,7 @@
     return horizontalAim * horizontalDelta > Math.max(0.15, tolerance);
   }
 
-  function predictedTrackPosition(track, turnNumber, maxLeadTurns = 2) {
+  function predictedTrackPosition(track, turnNumber, maxLeadTurns = 4) {
     const lastKnown = track.lastKnown;
     const age = Number.isInteger(turnNumber) && Number.isInteger(track.lastObservedTurn)
       ? Math.max(0, turnNumber - track.lastObservedTurn) : 0;
@@ -48,12 +48,36 @@
     let dx = Number.isFinite(movement.x) ? movement.x * lead : 0;
     let dy = Number.isFinite(movement.y) ? movement.y * lead : 0;
     const length = Math.hypot(dx, dy);
-    const maximumLead = 2.5;
+    const maximumLead = 5.5;
     if (length > maximumLead) {
       dx *= maximumLead / length;
       dy *= maximumLead / length;
     }
     return { x: lastKnown.x + dx, y: lastKnown.y + dy };
+  }
+
+  function scoreUncertainTrackSearch(points, target, uncertaintyRadius, hitRadius, confidence = 1) {
+    if (!Array.isArray(points) || !target ||
+        ![target.x, target.y, uncertaintyRadius, hitRadius, confidence].every(Number.isFinite) ||
+        uncertaintyRadius <= 1.2 || hitRadius <= 0 || confidence <= 0) return 0;
+    const samples = [{ x: target.x, y: target.y, weight: 0.4 }];
+    const ringRadius = uncertaintyRadius * 0.62;
+    for (let index = 0; index < 8; index++) {
+      const angle = index * Math.PI / 4;
+      samples.push({
+        x: target.x + Math.cos(angle) * ringRadius,
+        y: target.y + Math.sin(angle) * ringRadius,
+        weight: 0.075
+      });
+    }
+    const residualUncertainty = Math.max(0.35, Math.min(0.55, uncertaintyRadius * 0.12));
+    const probability = samples.reduce((total, sample) => {
+      const closest = AiTrajectory.closestApproach(points, sample);
+      return total + sample.weight * AiTrajectory.hitProbability(
+        closest.distance, residualUncertainty, hitRadius
+      );
+    }, 0);
+    return probability * Math.max(0, Math.min(1, confidence));
   }
 
   function scoreRepeatMissPenalty(impact, turnNumber, recentMisses, basePenalty = 80) {
@@ -260,8 +284,14 @@
           const terrainTargetDistance = impact.type === "terrain"
             ? Math.hypot(impact.x - target.x, impact.y - target.y)
             : Infinity;
+          const searchScore = !enemy.currentlyObservable
+            ? scoreUncertainTrackSearch(
+                path.points, target, enemy.uncertaintyRadius, hitRadius, confidence
+              ) * 42
+            : 0;
+          const terrainSearchRadius = Math.max(3.5, Math.min(11, enemy.uncertaintyRadius + 2));
           const terrainProximityScore = impact.type === "terrain"
-            ? Math.max(0, 1 - closest.distance / 3.5) * confidence * 3.5
+            ? Math.max(0, 1 - closest.distance / terrainSearchRadius) * confidence * 4.5
             : 0;
           const missPenalty = impact.type === "terrain"
             ? scoreRepeatMissPenalty(impact, snapshot.turnNumber, recentMisses, repeatMissPenalty)
@@ -286,7 +316,7 @@
           const knockoffWeight = KNOCKOFF_WEIGHTS[difficulty] ?? KNOCKOFF_WEIGHTS.medium;
           const knockoffScore = knockoffProbability * knockoffWeight;
           const grossAttackScore = expectedDamage + indirectScore +
-            knockoffScore + terrainProximityScore;
+            knockoffScore + terrainProximityScore + searchScore;
           // A miss-history penalty should steer the AI toward a different
           // trajectory, not make every attack disappear and consume the turn.
           const appliedMissPenalty = Math.min(missPenalty, grossAttackScore * 0.65);
@@ -303,6 +333,7 @@
             expectedIndirectDamage,
             indirectScore,
             terrainProximityScore,
+            searchScore,
             expectedFriendlyDamage: splash?.expectedFriendlyDamage || 0,
             collateralPenalty: splash?.collateralPenalty || 0,
             splashTargetId: bestSplashTarget?.targetId || null,
@@ -338,7 +369,8 @@
       (candidate.expectedDamage > 0.00001 ||
         candidate.indirectScore > 0.00001 ||
         candidate.knockoffScore > 0.00001 ||
-        candidate.terrainProximityScore > 0.00001)
+        candidate.terrainProximityScore > 0.00001 ||
+        candidate.searchScore > 0.00001)
     );
     usefulCandidates.sort((a, b) =>
       b.score - a.score ||
@@ -355,7 +387,7 @@
   }
 
   return {
-    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, isDirectionTowardTarget, scoreRepeatMissPenalty, isShooterBlastSafe,
+    evaluateAttacks, chooseAttack, friendlyBlocksPath, predictedTrackPosition, scoreUncertainTrackSearch, isDirectionTowardTarget, scoreRepeatMissPenalty, isShooterBlastSafe,
     DEFAULT_POWERS, DEFAULT_ANGLE_STEP,
     TARGET_HEIGHT, TARGET_HIT_RADIUS, FRIENDLY_HIT_RADIUS, CHEST_DAMAGE,
     KNOCKOFF_EDGE_RANGE, KNOCKOFF_WEIGHTS, INDIRECT_WEIGHTS
