@@ -129,8 +129,18 @@
       const utility = scoreAttack(attack, profile, difficulty);
       if (Number.isFinite(utility)) candidates.push({ action: attack, utility, category: "attack" });
     }
+    const protection = movement?.currentProtection || movement?.action?.currentProtection || {};
+    const urgentProtection = Math.max(
+      Number.isFinite(protection.hazardRisk) ? protection.hazardRisk : 0,
+      Number.isFinite(protection.edgeRisk) ? protection.edgeRisk : 0,
+      Number.isFinite(protection.incomingExposure) ? protection.incomingExposure * 0.5 : 0
+    );
+    // If there is a plausible shot, take it. Do not spend a turn on small
+    // positional improvements while an opponent is available to engage.
+    // Retreat remains valid when the battlefield presents urgent danger.
+    const movementIsUrgent = urgentProtection >= 0.65;
     const movementUtility = scoreMovement(movement, profile);
-    if (Number.isFinite(movementUtility)) {
+    if (Number.isFinite(movementUtility) && (!attacks.length || movementIsUrgent)) {
       candidates.push({ action: movement.action, utility: movementUtility, category: "move" });
     }
 
