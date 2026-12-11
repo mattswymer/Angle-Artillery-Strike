@@ -702,13 +702,6 @@
 
       if (decision.action.type === "attack") {
         const attackType = decision.action.attackType === "special" ? "special" : "normal";
-        let executionAction = Number.isFinite(decision.action.angleDegrees)
-          ? AiDecision.applyAimError(decision.action, {
-              difficulty: aiDifficulty,
-              seed: decisionSeed
-            })
-          : decision.action;
-
         const executionAction = Number.isFinite(decision.action.angleDegrees)
           ? AiDecision.applyAimError(decision.action, {
               difficulty: aiDifficulty,
