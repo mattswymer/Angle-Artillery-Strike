@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const AiSnapshot = require("../src/sim/ai-snapshot.js");
 const AttackPlanner = require("../src/sim/ai-attack-planner.js");
+const AiTrajectory = require("../src/sim/ai-trajectory.js");
 
 function createSnapshot({ targetX = 25, targetY = 2.1, uncertainty = 0.1, confidence = 0.95, allies = [], actorX = 5 } = {}) {
   const width = 84;
@@ -33,6 +34,37 @@ function createSnapshot({ targetX = 25, targetY = 2.1, uncertainty = 0.1, confid
 }
 
 const launch = { x: 5, y: 3.5 };
+
+test("selected normal-shot trajectories travel horizontally toward targets on either side", () => {
+  for (const scenario of [
+    { actorX: 5, targetX: 25, launch: { x: 5, y: 3.5 } },
+    { actorX: 75, targetX: 25, launch: { x: 75, y: 3.5 } }
+  ]) {
+    const snapshot = createSnapshot({
+      actorX: scenario.actorX, targetX: scenario.targetX
+    });
+    const candidate = AttackPlanner.chooseAttack(snapshot, {
+      muzzleOrigin: scenario.launch,
+      gravity: 10, timeStep: 1 / 50, maxTime: 6,
+      angleStepDegrees: 2, powers: [30, 40, 50, 60, 70, 80, 90, 100]
+    });
+    assert.ok(candidate, "planner should select an attack for a visible target");
+    assert.ok(AttackPlanner.isDirectionTowardTarget(
+      scenario.actorX, scenario.targetX, candidate.angleDegrees
+    ));
+    const path = AiTrajectory.simulate({
+      origin: scenario.launch, angle: candidate.angleDegrees,
+      power: candidate.power, terrain: snapshot.terrain,
+      worldWidth: snapshot.settings.worldWidth,
+      gravity: 10, timeStep: 1 / 50, maxTime: 6,
+      projectileRadius: 0.105
+    });
+    assert.ok(path.points.length > 1);
+    const horizontalStep = path.points[1].x - path.points[0].x;
+    assert.equal(Math.sign(horizontalStep), Math.sign(scenario.targetX - scenario.actorX));
+    assert.ok(Math.abs(horizontalStep) > 0.001);
+  }
+});
 
 test("direct-shot planner finds a useful ballistic shot using only the enemy track", () => {
   const snapshot = createSnapshot();
