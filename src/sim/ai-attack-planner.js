@@ -32,9 +32,11 @@
   function isDirectionTowardTarget(actorX, targetX, angleDegrees, tolerance = 0.15) {
     if (![actorX, targetX, angleDegrees, tolerance].every(Number.isFinite)) return false;
     const horizontalDelta = targetX - actorX;
-    if (Math.abs(horizontalDelta) <= 0.9) return true;
     const horizontalAim = Math.cos(angleDegrees * Math.PI / 180);
-    return horizontalAim * horizontalDelta >= -tolerance;
+    // Do not treat near-vertical fire as target-directed. It has almost no
+    // horizontal travel and was allowing upward shots to win the planner.
+    if (Math.abs(horizontalDelta) <= 0.9) return false;
+    return horizontalAim * horizontalDelta > Math.max(0.15, tolerance);
   }
 
   function predictedTrackPosition(track, turnNumber, maxLeadTurns = 2) {
