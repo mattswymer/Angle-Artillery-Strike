@@ -274,3 +274,40 @@ test("planner keeps a deliberate shot option for a stale low-confidence target t
   ));
 });
 
+test("planner keeps a risky target-directed shot when terrain stops it just short of the enemy", () => {
+  const snapshot = createSnapshot({ targetX: 25, targetY: 2.1 });
+  const terrain = {
+    width: 84, height: 70, cellSize: 1, originY: -7.5,
+    columns: 84, rows: 70,
+    mask: new Array(84 * 70).fill(0),
+    materialMask: new Array(84 * 70).fill(0),
+    surfaceHeights: [2, 2]
+  };
+  // A tall obstruction close to the tracked enemy blocks direct flight but
+  // leaves a plausible near-impact opportunity.
+  for (let row = 0; row < terrain.rows; row++) {
+    terrain.mask[row * terrain.columns + 23] = 1;
+  }
+  const obstructed = AiSnapshot.create({
+    turnNumber: snapshot.turnNumber,
+    actor: snapshot.actor,
+    allies: snapshot.allies,
+    terrain,
+    hazards: snapshot.hazards,
+    enemyTracks: snapshot.enemyTracks,
+    settings: snapshot.settings
+  });
+  const candidates = AttackPlanner.evaluateAttacks(obstructed, {
+    muzzleOrigin: launch,
+    angleStepDegrees: 1,
+    powers: [30, 40, 50, 60, 70, 80, 90, 100],
+    maxCandidates: 12
+  });
+
+  assert.ok(candidates.length > 0);
+  assert.ok(candidates.some(candidate =>
+    candidate.estimatedImpact.type === "terrain" &&
+    candidate.terrainProximityScore > 0
+  ));
+});
+
