@@ -261,6 +261,25 @@ test("planner does not fire when every shot has negligible target probability", 
   assert.equal(result, null);
 });
 
+test("stale target tracks reward deliberate shots through the estimated search area", () => {
+  const points = [
+    { x: 5, y: 3, time: 0 },
+    { x: 12, y: 4, time: 1 },
+    { x: 20, y: 5, time: 2 }
+  ];
+  const searchScore = AttackPlanner.scoreUncertainTrackSearch(
+    points, { x: 15, y: 4.5 }, 5, 0.46, 0.8
+  );
+  const unrelatedScore = AttackPlanner.scoreUncertainTrackSearch(
+    points, { x: 15, y: 25 }, 5, 0.46, 0.8
+  );
+  assert.ok(searchScore > 0);
+  assert.ok(searchScore > unrelatedScore);
+  assert.equal(AttackPlanner.scoreUncertainTrackSearch(
+    points, { x: 15, y: 4.5 }, 0.5, 0.46, 0.8
+  ), 0);
+});
+
 test("planner keeps a deliberate shot option for a stale low-confidence target track", () => {
   const snapshot = createSnapshot({
     targetX: 25, targetY: 2.1, uncertainty: 8.5, confidence: 0.12
