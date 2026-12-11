@@ -234,7 +234,7 @@
           const indirectScore = impact.type === "terrain"
             ? rawIndirectScore
             : rawIndirectScore * (1 - probability);
-          if (probability <= 0 && !(indirectScore > 0)) continue;
+          if (probability <= 0.015 && !(indirectScore > 0)) continue;
 
           // Never let a low estimated enemy-hit probability bypass friendly
           // interception. Also check the shooter after the projectile has cleared
