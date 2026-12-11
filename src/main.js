@@ -676,7 +676,7 @@
         ...snapshot,
         enemyTracks: snapshot.enemyTracks.map(track => ({
           ...track,
-          lastKnown: AiAttackPlanner.predictedTrackPosition(track, turnNumber)
+          lastKnown: AiAttackPlanner.predictedTrackPosition(track, turnNumber, 4, WORLD_WIDTH)
         }))
       };
       const specialAttacks = AiSpecialPlanner.evaluateSpecials(specialSnapshot, {
@@ -729,6 +729,48 @@
           });
         }
       }
+
+      if (!decision.action && movement?.action) {
+        decision = AiDecision.chooseAction({
+          snapshot, attacks: [], movement, difficulty: aiDifficulty,
+          seed: decisionSeed + ":movement-fallback", choiceError: 0
+        });
+      }
+
+      // Final fallback: retain only shots that still pass the planner's hard
+      // direction, muzzle-clearance, self-blast, and friendly-fire checks.
+      // A low-confidence miss is preferable to silently forfeiting a turn.
+      if (!decision.action && snapshot.enemyTracks.length) {
+        const leastBadAttacks = AiAttackPlanner.evaluateAttacks(snapshot, {
+          muzzleOrigins, gravity: GRAVITY, timeStep: FIXED_STEP,
+          maxTime: 6, angleStepDegrees: 1,
+          powers: [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
+          maxCandidates: 1, recentMisses: aiRecentMisses,
+          includeFallbackCandidates: true
+        });
+        if (leastBadAttacks.length) {
+          decision = AiDecision.chooseAction({
+            snapshot, attacks: leastBadAttacks, movement: null,
+            difficulty: aiDifficulty, seed: decisionSeed + ":least-bad-shot",
+            choiceError: 0
+          });
+        }
+      }
+
+      console.info("[CPU decision]", {
+        turnNumber, actor: { id: snapshot.actor.id, x: snapshot.actor.x, y: snapshot.actor.y },
+        enemyTracks: snapshot.enemyTracks.map(track => ({
+          id: track.id, lastKnown: track.lastKnown, confidence: track.confidence,
+          uncertaintyRadius: track.uncertaintyRadius, currentlyObservable: track.currentlyObservable
+        })),
+        topCandidates: decision.candidates.slice(0, 5).map(candidate => ({
+          type: candidate.type, utility: candidate.utility, selected: candidate.selected,
+          attackType: candidate.action.attackType, targetId: candidate.action.targetId,
+          angleDegrees: candidate.action.angleDegrees, power: candidate.action.power,
+          score: candidate.action.score, estimatedImpact: candidate.action.estimatedImpact
+        })),
+        selectedAction: decision.action
+      });
 
       if (!decision.action) {
         statusEl.textContent = snapshot.enemyTracks.length
@@ -811,6 +853,9 @@
     } catch (error) {
       aiExecutingAction = false;
       aiMovementAutoEnd = false;
+      console.error("[CPU turn failure]", {
+        turnNumber, actor: character?.displayName, position: character?.body?.getPosition?.(), error
+      });
       statusEl.textContent = "CPU turn skipped: " + (error?.message || "planning error");
       changeTurn();
     }
@@ -1210,6 +1255,12 @@
     const angle = Number(angleInput.value) * Math.PI / 180;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
+    if (gameMode === "cpu" && aiExecutingAction) {
+      console.info("[CPU projectile launch]", {
+        actor: character?.displayName, angleDegrees: Number(angleInput.value),
+        direction: { x: dx, y: dy }, power: Number(powerInput.value)
+      });
+    }
     const requestedSpecial = attackType === "special" ? WeaponSystem.specialFor(character.characterId) : null;
     if (requestedSpecial && requestedSpecial.behavior !== "terrain-saw" && resolveInstantSpecial(character, requestedSpecial, angle)) return;
     const firingPose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
