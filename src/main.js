@@ -775,7 +775,7 @@
     const availableCharges = Math.max(0, 2 - cooldown);
     fireButton.textContent = "Fire";
     if (special) {
-      specialButton.innerHTML = `<span class="special-label">${special.name}</span><span class="special-charge-dots" aria-hidden="true"><i class="special-charge ${availableCharges >= 1 ? "is-ready" : ""}"></i><i class="special-charge ${availableCharges >= 2 ? "is-ready" : ""}"></i></span>`;
+      specialButton.innerHTML = `<span class="special-label">Special</span><span class="special-charge-dots" aria-hidden="true"><i class="special-charge ${availableCharges >= 1 ? "is-ready" : ""}"></i><i class="special-charge ${availableCharges >= 2 ? "is-ready" : ""}"></i></span>`;
       const stateLabel = !specialReady ? "Coming soon" : cooldown ? `Ready in ${cooldown} turns` : "Ready";
       specialButton.setAttribute?.("aria-label", `Special: ${special.name}. ${stateLabel}`);
       specialButton.title = `Special: ${special.name} — ${stateLabel}`;
