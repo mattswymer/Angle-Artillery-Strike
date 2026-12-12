@@ -763,7 +763,10 @@
         targetPosition: {
           x: actualTarget.body.getPosition().x,
           y: actualTarget.body.getPosition().y
-        }
+        },
+        selectedAngle: shot.angleDegrees,
+        selectedPower: shot.power,
+        predictedPass: shot.estimatedPass
       } : null;
       aiExecutingAction = true;
       fire("normal");
@@ -1218,6 +1221,16 @@
     activeAction = "attack";
     updateHud();
     const start = V(clearLaunch.x, clearLaunch.y);
+    if (gameMode === "cpu" && aiExecutingAction) {
+      console.info("[CPU launch verification]", {
+        angleDegrees: Number(angleInput.value),
+        power: Number(powerInput.value),
+        muzzle,
+        launch: { x: start.x, y: start.y, clearance: clearLaunch.distance },
+        targetId: aiPendingShotLearning?.targetId,
+        predictedPass: aiPendingShotLearning?.predictedPass
+      });
+    }
     if (special?.behavior === "machine-gun") {
       activeAction = "attack";
       const shots = Array.from({ length: special.projectileCount }, (_, index) => {
@@ -1523,6 +1536,24 @@
     impactPoint = null;
     const directHit = mineBlast ? null : projectileHit;
     if (wasShot && attackOwner?.team === 1 && aiPendingShotLearning) {
+      const intendedTarget = characters.find(character =>
+        String(character.team) + "-" + String(character.number) === aiPendingShotLearning.targetId
+      );
+      const currentTargetPosition = intendedTarget && !intendedTarget.eliminated
+        ? intendedTarget.body.getPosition() : null;
+      console.info("[CPU impact comparison]", {
+        targetId: aiPendingShotLearning.targetId,
+        selectedAngle: aiPendingShotLearning.selectedAngle,
+        selectedPower: aiPendingShotLearning.selectedPower,
+        predictedPass: aiPendingShotLearning.predictedPass,
+        actualImpact: { x: point.x, y: point.y },
+        targetPositionAtFire: aiPendingShotLearning.targetPosition,
+        targetPositionAtImpact: currentTargetPosition
+          ? { x: currentTargetPosition.x, y: currentTargetPosition.y } : null,
+        directHit: directHit?.character
+          ? String(directHit.character.team) + "-" + String(directHit.character.number)
+          : null
+      });
       const intendedTargetHit = directHit?.character &&
         String(directHit.character.team) + "-" + String(directHit.character.number) ===
           aiPendingShotLearning.targetId;
