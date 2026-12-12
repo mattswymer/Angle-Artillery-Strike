@@ -90,7 +90,7 @@
       if (best) {
         const centerAngle = best.angleDegrees;
         const centerPower = best.power;
-        for (let angleOffset = -4; angleOffset <= 4; angleOffset += 0.5) {
+        for (let angleOffset = -4; angleOffset <= 4; angleOffset += 1) {
           for (let powerOffset = -8; powerOffset <= 8; powerOffset += 1) {
             const power = centerPower + powerOffset;
             if (power < 10 || power > 100) continue;
