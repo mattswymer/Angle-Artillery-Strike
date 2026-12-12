@@ -27,7 +27,7 @@ test("selectSolution prioritizes the nearest opponent in close quarters", () => 
   const nearby = {
     targetId: "0-1", targetDistance: 2.2,
     angleDegrees: 0, power: 100, directFire: true,
-    hit: true, closestApproach: 0, robustness: 2
+    hit: true, closestApproach: 0, robustness: 8
   };
   const farther = {
     targetId: "0-2", targetDistance: 4.6,
