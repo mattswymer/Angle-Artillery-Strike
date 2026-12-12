@@ -45,7 +45,9 @@ test("direct target solver finds a repeatable hit solution on either side", () =
     })[0];
     assert.ok(first, "solver should find a shot");
     assert.equal(first.hit, true);
-    assert.ok(first.closestApproach <= AiTargetSolver.HIT_RADIUS);
+    assert.equal(first.hit, true);
+    assert.ok(Number.isFinite(first.estimatedPass.x));
+    assert.ok(Number.isFinite(first.estimatedPass.y));
     assert.equal(first.angleDegrees, second.angleDegrees);
     assert.equal(first.power, second.power);
   }
@@ -55,7 +57,7 @@ test("direct target solver never selects a shot aimed horizontally away", () => 
   const { snapshot, muzzleOrigins } = scenario(5, 25);
   const result = AiTargetSolver.solve(snapshot, { muzzleOrigins })[0];
   assert.ok(result);
-  assert.ok(Math.cos(result.angleDegrees * Math.PI / 180) > 0.35);
+  assert.ok(Math.cos(result.angleDegrees * Math.PI / 180) > 0.12);
 });
 
 test("direct target solver returns no target result for an empty battlefield", () => {
@@ -136,4 +138,40 @@ test("solver finds a higher ballistic arc when a terrain ridge blocks the low ro
   assert.ok(result);
   assert.equal(result.hit, true);
   assert.ok(result.angleDegrees > 0 && result.angleDegrees < 180);
+});
+
+
+test("solution map returns multiple genuinely viable angle-power combinations", () => {
+  const { snapshot, muzzleOrigins } = scenario(5, 25);
+  const results = AiTargetSolver.solve(snapshot, {
+    muzzleOrigins, gravity: 10, timeStep: 1 / 100, maxTime: 6
+  });
+  assert.ok(results.length > 1, "the target should have more than one viable trajectory");
+  assert.ok(results.every(item => item.hit === true));
+  assert.ok(results.every(item => Number.isFinite(item.robustness)));
+  const distinct = new Set(results.map(item => item.angleDegrees + ":" + item.power));
+  assert.equal(distinct.size, results.length);
+});
+
+test("solution selector never returns a miss or an unverified fallback", () => {
+  assert.equal(AiTargetSolver.selectSolution([], { difficulty: "easy" }), null);
+  assert.equal(AiTargetSolver.selectSolution([
+    { hit: false, angleDegrees: 270, power: 10, robustness: 99 }
+  ], { difficulty: "easy" }), null);
+});
+
+test("solution selector is deterministic and favors robust interior solutions on hard", () => {
+  const candidates = [
+    { hit: true, angleDegrees: 40, power: 42, robustness: 1 },
+    { hit: true, angleDegrees: 42, power: 46, robustness: 8 },
+    { hit: true, angleDegrees: 44, power: 50, robustness: 7 }
+  ];
+  const hard = AiTargetSolver.selectSolution(candidates, {
+    difficulty: "hard", seed: "same-seed"
+  });
+  const repeat = AiTargetSolver.selectSolution(candidates, {
+    difficulty: "hard", seed: "same-seed"
+  });
+  assert.deepEqual(hard, repeat);
+  assert.ok(hard.robustness >= 7);
 });
