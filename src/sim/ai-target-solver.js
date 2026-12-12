@@ -7,108 +7,244 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function (AiTrajectory) {
   "use strict";
 
-  const TARGET_HEIGHT = 0.72;
-  const HIT_RADIUS = 0.46;
-  const FRIENDLY_RADIUS = 0.5;
+  const PROJECTILE_RADIUS = 0.105;
+  const TARGET_HALF_WIDTH = 0.22;
+  const TARGET_BOTTOM = -0.04;
+  const TARGET_TOP = 1.04;
+  const FRIENDLY_RADIUS = 0.22;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-  function towardTarget(actorX, targetX, angle) {
-    const dx = targetX - actorX;
-    if (Math.abs(dx) <= 0.9) return true;
-    return Math.sign(dx) * Math.cos(angle * Math.PI / 180) >= 0.35;
+  function segmentIntersectsBox(from, to, box, expansion = 0) {
+    const minX = box.x - TARGET_HALF_WIDTH - expansion;
+    const maxX = box.x + TARGET_HALF_WIDTH + expansion;
+    const minY = box.y + TARGET_BOTTOM - expansion;
+    const maxY = box.y + TARGET_TOP + expansion;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    let enter = 0;
+    let exit = 1;
+    for (const [origin, delta, min, max] of [
+      [from.x, dx, minX, maxX],
+      [from.y, dy, minY, maxY]
+    ]) {
+      if (Math.abs(delta) < 1e-10) {
+        if (origin < min || origin > max) return null;
+        continue;
+      }
+      let a = (min - origin) / delta;
+      let b = (max - origin) / delta;
+      if (a > b) [a, b] = [b, a];
+      enter = Math.max(enter, a);
+      exit = Math.min(exit, b);
+      if (enter > exit) return null;
+    }
+    return enter >= 0 && enter <= 1 ? enter : null;
   }
 
-  function friendlyBlocksPath(points, friendlies, duration, shooterId) {
+  function firstBoxHit(points, box, projectileRadius, minimumTime = 0) {
+    for (let index = 1; index < points.length; index++) {
+      const from = points[index - 1];
+      const to = points[index];
+      if (to.time < minimumTime) continue;
+      const fraction = segmentIntersectsBox(from, to, box, projectileRadius);
+      if (fraction == null) continue;
+      const time = from.time + (to.time - from.time) * fraction;
+      if (time < minimumTime) continue;
+      return {
+        x: from.x + (to.x - from.x) * fraction,
+        y: from.y + (to.y - from.y) * fraction,
+        time
+      };
+    }
+    return null;
+  }
+
+  function friendlyBlocksPath(points, friendlies, shooterId) {
     for (const ally of friendlies) {
-      const minimumTime = ally.id === shooterId ? 0.14 : 0;
-      const path = minimumTime ? points.filter(point => point.time >= minimumTime) : points;
-      if (!path.length) continue;
-      const closest = AiTrajectory.closestApproach(path, {
-        x: ally.x, y: ally.y + TARGET_HEIGHT
-      });
-      if (closest.distance <= FRIENDLY_RADIUS && closest.time <= duration) return true;
+      const hit = firstBoxHit(points, ally, PROJECTILE_RADIUS, 0);
+      if (!hit) continue;
+      // The launch point is expected to be outside the shooter's body. Any
+      // later return through the shooter is a real self-hit and is rejected.
+      if (String(ally.id) === String(shooterId) && hit.time <= 0.025) continue;
+      return true;
     }
     return false;
+  }
+
+  function makeMuzzleMap(items) {
+    const map = new Map();
+    for (const item of items || []) {
+      if (!Number.isFinite(item.angleDegrees) ||
+          !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+      map.set(Math.round(item.angleDegrees), { x: item.x, y: item.y });
+    }
+    return map;
   }
 
   function solve(snapshot, options = {}) {
     if (!snapshot?.actor || !snapshot.terrain || !Array.isArray(snapshot.enemyTracks)) {
       throw new TypeError("A battlefield snapshot with targets is required");
     }
-    const origins = new Map((options.muzzleOrigins || []).map(item => [
-      Math.round(item.angleDegrees), { x: item.x, y: item.y }
-    ]));
+    const origins = makeMuzzleMap(options.muzzleOrigins);
     if (!origins.size) throw new TypeError("Angle-specific muzzle origins are required");
 
     const gravity = Number.isFinite(options.gravity) ? options.gravity : 10;
-    const timeStep = Number.isFinite(options.timeStep) ? options.timeStep : 1 / 50;
+    const timeStep = Number.isFinite(options.timeStep) ? options.timeStep : 1 / 100;
     const maxTime = Number.isFinite(options.maxTime) ? options.maxTime : 6;
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     const terrain = snapshot.terrain;
     const friendlies = [snapshot.actor, ...(snapshot.allies || [])];
+    const angleStep = Number.isFinite(options.angleStep) ? clamp(options.angleStep, 1, 8) : 3;
+    const powerStep = Number.isFinite(options.powerStep) ? clamp(options.powerStep, 1, 8) : 3;
     const results = [];
 
     for (const enemy of snapshot.enemyTracks) {
       if (!enemy?.lastKnown || !Number.isFinite(enemy.lastKnown.x) ||
           !Number.isFinite(enemy.lastKnown.y)) continue;
-      const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y + TARGET_HEIGHT };
-      let best = null;
+      const target = { x: enemy.lastKnown.x, y: enemy.lastKnown.y };
+      const candidates = [];
+      const seen = new Set();
 
       const evaluate = (angle, power) => {
-        angle = ((angle % 360) + 360) % 360;
-        if (!towardTarget(snapshot.actor.x, target.x, angle)) return;
-        const origin = origins.get(Math.round(angle));
-        if (!origin) return;
-        const launch = AiTrajectory.findClearLaunchOrigin(origin, angle, terrain, 0.13, 1.8);
+        angle = ((Math.round(angle) % 360) + 360) % 360;
+        power = Math.round(power);
+        if (power < 10 || power > 100) return;
+        const key = angle + ":" + power;
+        if (seen.has(key)) return;
+        seen.add(key);
+
+        // A projectile must initially travel toward the target. For nearly
+        // vertical separation, both horizontal directions remain eligible.
+        const dx = target.x - snapshot.actor.x;
+        if (Math.abs(dx) > 0.35) {
+          const horizontalVelocity = Math.cos(angle * Math.PI / 180);
+          if (Math.sign(horizontalVelocity) !== Math.sign(dx) ||
+              Math.abs(horizontalVelocity) < 0.12) return;
+        }
+
+        const muzzle = origins.get(angle);
+        if (!muzzle) return;
+        const launch = AiTrajectory.findClearLaunchOrigin(
+          muzzle, angle, terrain, PROJECTILE_RADIUS + 0.025, 1.8
+        );
         if (!launch) return;
+
         const path = AiTrajectory.simulate({
-          origin: launch, angle, power, terrain, worldWidth, gravity,
-          timeStep, maxTime, projectileRadius: 0.105
+          origin: launch,
+          angle,
+          power,
+          terrain,
+          worldWidth,
+          gravity,
+          timeStep,
+          maxTime,
+          projectileRadius: PROJECTILE_RADIUS
         });
-        const closest = AiTrajectory.closestApproach(path.points, target);
-        if (!Number.isFinite(closest.distance)) return;
-        if (friendlyBlocksPath(path.points, friendlies, closest.time, snapshot.actor.id)) return;
-        const candidate = {
-          type: "attack", attackType: "normal", targetId: enemy.id,
-          angleDegrees: angle, power,
-          closestApproach: closest.distance,
-          estimatedPass: { x: closest.x, y: closest.y, time: closest.time },
+        const hit = firstBoxHit(path.points, target, PROJECTILE_RADIUS);
+        if (!hit || hit.time > path.duration + 1e-8) return;
+        if (friendlyBlocksPath(path.points, friendlies, snapshot.actor.id)) return;
+
+        candidates.push({
+          type: "attack",
+          attackType: "normal",
+          targetId: enemy.id,
+          angleDegrees: angle,
+          power,
+          hit: true,
+          closestApproach: 0,
+          estimatedPass: hit,
           estimatedImpact: { ...path.impact },
-          hit: closest.distance <= HIT_RADIUS
-        };
-        if (!best || candidate.closestApproach < best.closestApproach - 1e-6 ||
-            (Math.abs(candidate.closestApproach - best.closestApproach) <= 1e-6 &&
-             candidate.power < best.power)) best = candidate;
+          impactType: path.impact.type
+        });
       };
 
-      // Broad search, followed by a local refinement around the best trajectory.
-      for (let angle = 0; angle < 360; angle += 4) {
-        if (!towardTarget(snapshot.actor.x, target.x, angle)) continue;
-        for (let power = 10; power <= 100; power += 4) evaluate(angle, power);
+      // Sweep the complete legal angle/power space. This is a solution map,
+      // not a search for the least-bad miss.
+      for (let angle = 0; angle < 360; angle += angleStep) {
+        for (let power = 10; power <= 100; power += powerStep) {
+          evaluate(angle, power);
+        }
       }
-      if (best) {
-        const centerAngle = best.angleDegrees;
-        const centerPower = best.power;
-        for (let angleOffset = -4; angleOffset <= 4; angleOffset += 1) {
-          for (let powerOffset = -8; powerOffset <= 8; powerOffset += 1) {
-            const power = centerPower + powerOffset;
-            if (power < 10 || power > 100) continue;
-            evaluate(centerAngle + angleOffset, power);
+
+      // Refine the boundaries of every coarse hit island. The resulting
+      // candidates describe multiple valid angle/power combinations.
+      const coarseHits = candidates.slice();
+      for (const candidate of coarseHits) {
+        for (let angleOffset = -2; angleOffset <= 2; angleOffset++) {
+          for (let powerOffset = -3; powerOffset <= 3; powerOffset++) {
+            if (angleOffset === 0 && powerOffset === 0) continue;
+            evaluate(candidate.angleDegrees + angleOffset,
+              candidate.power + powerOffset);
           }
         }
       }
-      if (best) results.push(Object.freeze(best));
+
+      if (!candidates.length) continue;
+
+      // Score each solution by its local neighborhood. Interior points are
+      // more tolerant of small aim/execution error than fragile edge hits.
+      const hitKeys = new Set(candidates.map(item => item.angleDegrees + ":" + item.power));
+      for (const candidate of candidates) {
+        let neighbors = 0;
+        for (const da of [-2, -1, 0, 1, 2]) {
+          for (const dp of [-4, 0, 4]) {
+            if (da === 0 && dp === 0) continue;
+            const angle = (candidate.angleDegrees + da + 360) % 360;
+            if (hitKeys.has(angle + ":" + (candidate.power + dp))) neighbors++;
+          }
+        }
+        candidate.robustness = neighbors;
+      }
+
+      candidates.sort((a, b) =>
+        b.robustness - a.robustness ||
+        a.power - b.power ||
+        a.angleDegrees - b.angleDegrees
+      );
+      results.push(...candidates);
     }
 
     results.sort((a, b) =>
-      Number(b.hit) - Number(a.hit) ||
-      a.closestApproach - b.closestApproach ||
+      b.robustness - a.robustness ||
+      String(a.targetId).localeCompare(String(b.targetId)) ||
       a.power - b.power ||
-      String(a.targetId).localeCompare(String(b.targetId))
+      a.angleDegrees - b.angleDegrees
     );
-    return Object.freeze(results);
+    return Object.freeze(results.map(item => Object.freeze(item)));
   }
 
-  return { solve, TARGET_HEIGHT, HIT_RADIUS, FRIENDLY_RADIUS };
+  function selectSolution(solutions, options = {}) {
+    if (!Array.isArray(solutions) || !solutions.length) return null;
+    const difficulty = String(options.difficulty || "medium").toLowerCase();
+    const errorBand = Number.isFinite(options.errorBand) ? Math.max(0, options.errorBand) : 0;
+    let pool = solutions.filter(item => item.hit === true);
+    if (!pool.length) return null;
+
+    const bestRobustness = Math.max(...pool.map(item => item.robustness || 0));
+    if (difficulty === "hard") {
+      pool = pool.filter(item => (item.robustness || 0) >= Math.max(1, bestRobustness - 1));
+    } else if (difficulty === "easy") {
+      const edgeFloor = Math.max(0, bestRobustness - Math.max(2, Math.ceil(errorBand * 3)));
+      pool = pool.filter(item => (item.robustness || 0) >= edgeFloor);
+    } else {
+      pool = pool.filter(item => (item.robustness || 0) >= Math.max(0, bestRobustness - 2));
+    }
+
+    const seed = String(options.seed ?? 0);
+    let hash = 2166136261;
+    for (const character of seed) {
+      hash ^= character.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+    const index = (hash >>> 0) % pool.length;
+    return pool[index];
+  }
+
+  return {
+    solve,
+    selectSolution,
+    TARGET_HALF_WIDTH,
+    PROJECTILE_RADIUS
+  };
 });
