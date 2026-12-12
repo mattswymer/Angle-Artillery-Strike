@@ -622,28 +622,36 @@
   }
 
   function executeCpuTurn(character) {
-    let recoverySnapshot = null;
     if (gameMode !== "cpu" || character !== activeCharacter() ||
         character.team !== 1 || !canAct(character) || projectile ||
         pendingTurnChange || activeAction) return;
 
     try {
-      const observers = characters.filter(item => item.team === 1 && !item.eliminated)
-        .map(aiObservationRecord);
-      const opponents = characters.filter(item => item.team === 0 && !item.eliminated)
-        .map(aiObservationRecord);
-      aiInformation.update({
-        observers, opponents,
-        terrain: AiAdapter.captureTerrain(terrainSystem),
-        turnNumber, difficulty: aiDifficulty
+      const opponents = characters.filter(item =>
+        item.team === 0 && !item.eliminated && item.health > 0
+      );
+      const enemyTracks = opponents.map(item => {
+        const position = item.body.getPosition();
+        return {
+          id: String(item.team) + "-" + String(item.number),
+          team: item.team,
+          lastKnown: { x: position.x, y: position.y },
+          lastObservedTurn: turnNumber,
+          confidence: 1,
+          uncertaintyRadius: 0,
+          movement: { x: 0, y: 0 },
+          currentlyObservable: true
+        };
       });
 
       const snapshot = AiAdapter.createSnapshot({
         actor: character,
-        allies: characters.filter(item => item.team === 1 && item !== character && !item.eliminated),
+        allies: characters.filter(item =>
+          item.team === 1 && item !== character && !item.eliminated
+        ),
         terrain: terrainSystem,
         hazards,
-        enemyTracks: aiInformation.getTracks(),
+        enemyTracks,
         settings: {
           difficulty: aiDifficulty,
           hazardsEnabled: true,
@@ -654,245 +662,71 @@
         },
         turnNumber
       });
-      recoverySnapshot = snapshot;
+
+      if (!snapshot.enemyTracks.length) {
+        statusEl.textContent = "CPU has no living targets";
+        changeTurn();
+        return;
+      }
 
       const muzzleOrigins = [];
       for (let angleDegrees = 0; angleDegrees < 360; angleDegrees += 1) {
         const muzzle = character.muzzlePosition(angleDegrees * Math.PI / 180);
         muzzleOrigins.push({ angleDegrees, x: muzzle.x, y: muzzle.y });
       }
-      const normalAttacks = AiAttackPlanner.evaluateAttacks(snapshot, {
+
+      const solutions = AiTargetSolver.solve(snapshot, {
         muzzleOrigins,
         gravity: GRAVITY,
         timeStep: FIXED_STEP,
-        maxTime: 6,
-        angleStepDegrees: 2,
-        powers: [30, 40, 50, 60, 70, 80, 90, 100],
-        maxCandidates: 16,
-        recentMisses: aiRecentMisses
+        maxTime: 6
       });
-      // Special evaluators use the same restricted, last-known enemy tracks as
-      // normal fire. Apply the same bounded movement lead so stale observations
-      // do not make specials target the same empty patch of ground repeatedly.
-      const specialSnapshot = {
-        ...snapshot,
-        enemyTracks: snapshot.enemyTracks.map(track => ({
-          ...track,
-          lastKnown: AiAttackPlanner.predictedTrackPosition(track, turnNumber, 4, WORLD_WIDTH)
-        }))
-      };
-      const specialAttacks = AiSpecialPlanner.evaluateSpecials(specialSnapshot, {
-        characterId: character.characterId,
-        specialCooldown: character.weaponState?.specialCooldown || 0,
-        difficulty: aiDifficulty,
-        muzzleOrigins
-      });
-      // Apply the same horizontal target-direction gate to every aimed
-      // special attack. Special evaluators can otherwise rank a near-vertical
-      // or backward cone/ray above a valid normal shot.
-      const attacks = [...normalAttacks, ...specialAttacks].filter(action =>
-        !Number.isFinite(action.angleDegrees) ||
-        snapshot.enemyTracks.some(track =>
-          AiAttackPlanner.isDirectionTowardTarget(
-            snapshot.actor.x, track.lastKnown.x, action.angleDegrees
-          )
-        )
-      );
-      const movement = character.mode === "active" && character.stableTime >= 0.08
-        ? AiMovement.evaluateMovement(snapshot)
-        : { action: null, currentProtection: null, candidates: [] };
-      const decisionSeed = String(seed) + ":" + String(turnNumber) + ":" + String(character.number);
-      let decision = AiDecision.chooseAction({
-        snapshot, attacks, movement, difficulty: aiDifficulty,
-        seed: decisionSeed
-      });
+      const shot = solutions[0] || null;
 
-      const movementProtection = movement?.currentProtection || movement?.action?.currentProtection || {};
-      const movementUrgency = Math.max(
-        Number.isFinite(movementProtection.hazardRisk) ? movementProtection.hazardRisk : 0,
-        Number.isFinite(movementProtection.edgeRisk) ? movementProtection.edgeRisk : 0,
-        Number.isFinite(movementProtection.incomingExposure)
-          ? movementProtection.incomingExposure * 0.5 : 0
-      );
-      const preserveUrgentMovement = decision.action?.type === "move" && movementUrgency >= 0.65;
-
-      // A coarse search is fast, but a narrow firing lane can fall between
-      // its samples. Try the finer target-directed search before accepting
-      // ordinary low-value movement; genuinely urgent protection still wins.
-      if ((!decision.action || (decision.action.type === "move" && !preserveUrgentMovement)) &&
-          snapshot.enemyTracks.length) {
-        const fallbackAttacks = AiAttackPlanner.evaluateAttacks(snapshot, {
-          muzzleOrigins,
-          gravity: GRAVITY,
-          timeStep: FIXED_STEP,
-          maxTime: 6,
-          angleStepDegrees: 1,
-          powers: [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
-          maxCandidates: 12,
-          recentMisses: aiRecentMisses,
-          repeatMissPenalty: 45
-        });
-        if (fallbackAttacks.length) {
-          decision = AiDecision.chooseAction({
-            snapshot, attacks: fallbackAttacks, movement,
-            difficulty: aiDifficulty,
-            seed: decisionSeed + ":refined",
-            choiceError: 0
-          });
-        }
-      }
-
-      if (!decision.action && movement?.action) {
-        decision = AiDecision.chooseAction({
-          snapshot, attacks: [], movement, difficulty: aiDifficulty,
-          seed: decisionSeed + ":movement-fallback", choiceError: 0
-        });
-      }
-
-      // Final fallback: retain only shots that still pass the planner's hard
-      // direction, muzzle-clearance, self-blast, and friendly-fire checks.
-      // A low-confidence miss is preferable to silently forfeiting a turn.
-      if (!decision.action && snapshot.enemyTracks.length) {
-        const leastBadAttacks = AiAttackPlanner.evaluateAttacks(snapshot, {
-          muzzleOrigins, gravity: GRAVITY, timeStep: FIXED_STEP,
-          maxTime: 6, angleStepDegrees: 1,
-          powers: [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
-          maxCandidates: 1, recentMisses: aiRecentMisses,
-          includeFallbackCandidates: true
-        });
-        if (leastBadAttacks.length) {
-          decision = AiDecision.chooseAction({
-            snapshot, attacks: leastBadAttacks, movement: null,
-            difficulty: aiDifficulty, seed: decisionSeed + ":least-bad-shot",
-            choiceError: 0
-          });
-        }
-      }
-
-      console.info("[CPU decision]", {
-        turnNumber, actor: { id: snapshot.actor.id, x: snapshot.actor.x, y: snapshot.actor.y },
-        enemyTracks: snapshot.enemyTracks.map(track => ({
-          id: track.id, lastKnown: track.lastKnown, confidence: track.confidence,
-          uncertaintyRadius: track.uncertaintyRadius, currentlyObservable: track.currentlyObservable
+      console.info("[CPU targeting]", {
+        turnNumber,
+        shooter: { id: snapshot.actor.id, x: snapshot.actor.x, y: snapshot.actor.y },
+        targets: snapshot.enemyTracks.map(target => ({
+          id: target.id, x: target.lastKnown.x, y: target.lastKnown.y
         })),
-        topCandidates: decision.candidates.slice(0, 5).map(candidate => ({
-          type: candidate.type, utility: candidate.utility, selected: candidate.selected,
-          attackType: candidate.action.attackType, targetId: candidate.action.targetId,
-          angleDegrees: candidate.action.angleDegrees, power: candidate.action.power,
-          score: candidate.action.score, estimatedImpact: candidate.action.estimatedImpact
+        solutions: solutions.slice(0, 4).map(solution => ({
+          targetId: solution.targetId,
+          angleDegrees: solution.angleDegrees,
+          power: solution.power,
+          closestApproach: solution.closestApproach,
+          hit: solution.hit,
+          estimatedPass: solution.estimatedPass,
+          estimatedImpact: solution.estimatedImpact
         })),
-        selectedAction: decision.action
+        selected: shot
       });
 
-      if (!decision.action) {
-        statusEl.textContent = snapshot.enemyTracks.length
-          ? "CPU could not find a safe shot or useful move"
-          : "CPU has no observed target";
+      if (!shot) {
+        statusEl.textContent = "CPU could not find a clear shot";
         changeTurn();
         return;
       }
 
-      if (decision.action.type === "attack") {
-        const attackType = decision.action.attackType === "special" ? "special" : "normal";
-        let executionAction = Number.isFinite(decision.action.angleDegrees)
-          ? AiDecision.applyAimError(decision.action, {
-              difficulty: aiDifficulty,
-              seed: decisionSeed
-            })
-          : decision.action;
-
-        // Aim error must never turn a planner-approved clear lane into a
-        // friendly-fire shot. Re-simulate the actual perturbed trajectory.
-        if (attackType === "normal" && Number.isFinite(executionAction.angleDegrees)) {
-          const radians = executionAction.angleDegrees * Math.PI / 180;
-          const muzzle = character.muzzlePosition(radians);
-          const executionTerrain = AiAdapter.captureTerrain(terrainSystem);
-          const launch = AiTrajectory.findClearLaunchOrigin(
-            muzzle, executionAction.angleDegrees, executionTerrain, 0.13, 1.8
-          );
-          let unsafeAimError = !launch;
-          if (launch) {
-            const path = AiTrajectory.simulate({
-              origin: launch,
-              angle: executionAction.angleDegrees,
-              power: Number.isFinite(executionAction.power) ? executionAction.power : decision.action.power,
-              terrain: executionTerrain,
-              worldWidth: WORLD_WIDTH,
-              gravity: GRAVITY,
-              timeStep: FIXED_STEP,
-              maxTime: 6,
-              projectileRadius: 0.105
-            });
-            unsafeAimError = AiAttackPlanner.friendlyBlocksPath(
-              path.points,
-              [snapshot.actor, ...snapshot.allies],
-              path.duration,
-              AiAttackPlanner.FRIENDLY_HIT_RADIUS,
-              snapshot.actor.id
-            );
-          }
-          if (unsafeAimError) executionAction = decision.action;
-        }
-
-        if (Number.isFinite(executionAction.angleDegrees)) {
-          angleInput.value = String(Math.round(executionAction.angleDegrees));
-        }
-        if (Number.isFinite(executionAction.power)) {
-          powerInput.value = String(Math.round(executionAction.power));
-        }
-        setAimLabels();
-        saveActiveAim();
-        statusEl.textContent = "CPU attack — " + decision.reason;
-        aiExecutingAction = true;
-        fire(attackType);
-        aiExecutingAction = false;
-        if (!projectile && !pendingTurnChange && activeAction !== "attack") changeTurn();
-        return;
-      }
-
-      const position = character.body.getPosition();
-      const direction = Math.sign(decision.action.destination.x - position.x);
-      if (!direction || character.mode !== "active") {
-        statusEl.textContent = "CPU movement proposal was no longer actionable";
-        changeTurn();
-        return;
-      }
-      held = { left: false, right: false, jump: false };
-      tapMoveDirection = direction;
-      tapMoveRemaining = decision.action.distance / ActiveCharacter.BODY.walkSpeed;
-      aiMovementAutoEnd = true;
-      statusEl.textContent = "CPU movement — " + decision.reason;
+      angleInput.value = String(Math.round(shot.angleDegrees));
+      powerInput.value = String(Math.round(shot.power));
+      setAimLabels();
+      saveActiveAim();
+      statusEl.textContent = "CPU firing at " + shot.targetId +
+        (shot.hit ? " — clear trajectory" : " — closest available trajectory");
+      aiExecutingAction = true;
+      fire("normal");
+      aiExecutingAction = false;
+      if (!projectile && !pendingTurnChange && activeAction !== "attack") changeTurn();
     } catch (error) {
       aiExecutingAction = false;
-      aiMovementAutoEnd = false;
-      console.error("[CPU turn failure]", {
-        turnNumber, actor: character?.displayName, position: character?.body?.getPosition?.(), error
+      console.error("[CPU targeting failure]", {
+        turnNumber,
+        actor: character?.displayName,
+        position: character?.body?.getPosition?.(),
+        error
       });
-
-      // If attack planning fails, make one independent attempt to use the
-      // already-captured battlefield snapshot for a legitimate safety move.
-      // This prevents a planner exception from automatically consuming a turn.
-      try {
-        if (recoverySnapshot && character.mode === "active") {
-          const recovery = AiMovement.evaluateMovement(recoverySnapshot);
-          const position = character.body.getPosition();
-          const direction = recovery.action
-            ? Math.sign(recovery.action.destination.x - position.x) : 0;
-          if (recovery.action && direction) {
-            held = { left: false, right: false, jump: false };
-            tapMoveDirection = direction;
-            tapMoveRemaining = recovery.action.distance / ActiveCharacter.BODY.walkSpeed;
-            aiMovementAutoEnd = true;
-            statusEl.textContent = "CPU recovery movement — planning error";
-            return;
-          }
-        }
-      } catch (recoveryError) {
-        console.error("[CPU recovery movement failure]", recoveryError);
-      }
-
-      statusEl.textContent = "CPU could not complete a safe action: " +
-        (error?.message || "planning error");
+      statusEl.textContent = "CPU could not complete a shot: " +
+        (error?.message || "targeting error");
       changeTurn();
     }
   }
