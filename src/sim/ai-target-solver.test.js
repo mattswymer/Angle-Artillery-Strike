@@ -8,7 +8,7 @@ test("selectSolution prefers a safe full-power straight shot over a lob", () => 
   const straight = {
     targetId: "0-1", targetDistance: 12,
     angleDegrees: 0, power: 100, directFire: true,
-    hit: true, closestApproach: 0, robustness: 1
+    hit: true, closestApproach: 0, robustness: 8
   };
   const lob = {
     targetId: "0-1", targetDistance: 12,
