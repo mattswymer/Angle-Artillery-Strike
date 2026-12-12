@@ -6,6 +6,7 @@ const AiSnapshot = require("../src/sim/ai-snapshot.js");
 const AiTargetSolver = require("../src/sim/ai-target-solver.js");
 const AiTrajectory = require("../src/sim/ai-trajectory.js");
 const Planck = require("planck");
+const ActiveCharacter = require("../src/sim/active-character.js");
 
 function scenario(actorX, targetX) {
   const width = 84, height = 15, cellSize = 1;
@@ -174,4 +175,97 @@ test("solution selector is deterministic and favors robust interior solutions on
   });
   assert.deepEqual(hard, repeat);
   assert.ok(hard.robustness >= 7);
+});
+
+
+test("selected solution hits the real ActiveCharacter fixture in Planck on either side", () => {
+  for (const [actorX, targetX] of [[5, 25], [75, 25]]) {
+    const world = new Planck.World({ gravity: Planck.Vec2(0, -10) });
+    world.setAllowSleeping(false);
+    const shooter = ActiveCharacter.create(Planck, world, {
+      x: actorX, worldWidth: 84, heightAt: () => 3,
+      collisionGroup: -1, team: 1
+    });
+    const target = ActiveCharacter.create(Planck, world, {
+      x: targetX, worldWidth: 84, heightAt: () => 2.1,
+      collisionGroup: 1, team: 0
+    });
+    shooter.body.setType("static");
+    target.body.setType("static");
+
+    const terrain = {
+      width: 84, height: 15, cellSize: 1, originY: -7.5,
+      columns: 84, rows: 15,
+      mask: new Array(84 * 15).fill(0),
+      materialMask: new Array(84 * 15).fill(0),
+      surfaceHeights: []
+    };
+    const actorPosition = shooter.body.getPosition();
+    const targetPosition = target.body.getPosition();
+    const snapshot = AiSnapshot.create({
+      turnNumber: 1,
+      actor: { id: "cpu-1", team: 1, x: actorPosition.x, y: actorPosition.y },
+      allies: [],
+      terrain,
+      hazards: { barrels: [], mines: [], fires: [], constants: {} },
+      enemyTracks: [{
+        id: "player-1", team: 0,
+        lastKnown: { x: targetPosition.x, y: targetPosition.y },
+        lastObservedTurn: 1, confidence: 1, uncertaintyRadius: 0,
+        movement: { x: 0, y: 0 }, currentlyObservable: true
+      }],
+      settings: { worldWidth: 84 }
+    });
+    const muzzleOrigins = Array.from({ length: 360 }, (_, angleDegrees) => {
+      const muzzle = shooter.muzzlePosition(angleDegrees * Math.PI / 180);
+      return { angleDegrees, x: muzzle.x, y: muzzle.y };
+    });
+    const solutions = AiTargetSolver.solve(snapshot, {
+      muzzleOrigins, gravity: 10, timeStep: 1 / 100, maxTime: 6
+    });
+    const shot = AiTargetSolver.selectSolution(solutions, {
+      difficulty: "medium", seed: "live-fixture"
+    });
+    assert.ok(shot, "solver should find a verified hit against the real character shape");
+
+    const radians = shot.angleDegrees * Math.PI / 180;
+    const muzzle = shooter.muzzlePosition(radians);
+    const start = {
+      x: muzzle.x + Math.cos(radians) * 0.08,
+      y: muzzle.y + Math.sin(radians) * 0.08
+    };
+    const projectile = world.createDynamicBody({
+      position: Planck.Vec2(start.x, start.y),
+      bullet: true, linearDamping: 0, gravityScale: 1,
+      userData: { kind: "projectile" }
+    });
+    projectile.createFixture(new Planck.Circle(0.105), {
+      density: 0.18, restitution: 0.18, friction: 0.2,
+      filterGroupIndex: -1
+    });
+    const speed = Math.sqrt(84 * 10) * shot.power / 100;
+    projectile.setLinearVelocity(Planck.Vec2(
+      Math.cos(radians) * speed, Math.sin(radians) * speed
+    ));
+
+    let targetContact = false;
+    world.on("begin-contact", contact => {
+      const bodyA = contact.getFixtureA().getBody();
+      const bodyB = contact.getFixtureB().getBody();
+      const a = bodyA.getUserData();
+      const b = bodyB.getUserData();
+      if ((a?.kind === "projectile" && b?.kind === "character") ||
+          (b?.kind === "projectile" && a?.kind === "character")) {
+        targetContact = true;
+      }
+    });
+
+    for (let step = 0; step < 6 * 50 && !targetContact; step++) {
+      for (let substep = 0; substep < 4; substep++) {
+        world.step(1 / 200, 90, 30);
+      }
+    }
+    assert.equal(targetContact, true,
+      "the selected angle and power must contact the actual production character fixture");
+  }
 });
