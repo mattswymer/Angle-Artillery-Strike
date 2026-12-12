@@ -734,6 +734,8 @@
           targetId: solution.targetId,
           angleDegrees: solution.angleDegrees,
           power: solution.power,
+          directFire: solution.directFire,
+          targetDistance: solution.targetDistance,
           closestApproach: solution.closestApproach,
           hit: solution.hit,
           estimatedPass: solution.estimatedPass,
@@ -753,7 +755,8 @@
       setAimLabels();
       saveActiveAim();
       statusEl.textContent = "CPU firing at " + shot.targetId +
-        (shot.hit ? " — direct-hit solution" :
+        (shot.directFire ? " — straight shot" : " — lob shot") +
+        (shot.hit ? " — direct hit" :
           " — " + shot.closestApproach.toFixed(2) + "u controlled miss");
       const actualTarget = opponents.find(item =>
         String(item.team) + "-" + String(item.number) === shot.targetId
