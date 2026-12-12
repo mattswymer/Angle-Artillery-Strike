@@ -6,9 +6,9 @@
   "use strict";
 
   const PROFILES = Object.freeze({
-    easy: Object.freeze({ initialError: 1.35, decay: 0.72, minimumError: 0.12 }),
-    medium: Object.freeze({ initialError: 0.9, decay: 0.62, minimumError: 0.1 }),
-    hard: Object.freeze({ initialError: 0.5, decay: 0.5, minimumError: 0.08 })
+    easy: Object.freeze({ initialError: 1.8, decay: 0.84, minimumError: 0.18 }),
+    medium: Object.freeze({ initialError: 1.45, decay: 0.82, minimumError: 0.14 }),
+    hard: Object.freeze({ initialError: 1.1, decay: 0.78, minimumError: 0.1 })
   });
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
