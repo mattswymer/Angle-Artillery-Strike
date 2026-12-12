@@ -140,8 +140,24 @@
           projectileRadius: PROJECTILE_RADIUS
         });
         const hit = firstBoxHit(path.points, target, PROJECTILE_RADIUS);
-        if (!hit || hit.time > path.duration + 1e-8) return;
         if (friendlyBlocksPath(path.points, friendlies)) return;
+
+        // Measure miss distance from the target's actual hitbox, not its
+        // center. AiTrajectory.closestApproach works on each line segment,
+        // avoiding timestep-only sampling and projectile tunneling.
+        const closest = AiTrajectory.closestApproach(path.points, target);
+        const dx = Math.max(0, Math.abs(closest.x - target.x) -
+          TARGET_HALF_WIDTH - PROJECTILE_RADIUS);
+        const dy = closest.y < target.y + TARGET_BOTTOM - PROJECTILE_RADIUS
+          ? target.y + TARGET_BOTTOM - PROJECTILE_RADIUS - closest.y
+          : closest.y > target.y + TARGET_TOP + PROJECTILE_RADIUS
+            ? closest.y - (target.y + TARGET_TOP + PROJECTILE_RADIUS) : 0;
+        const missDistance = Math.hypot(dx, dy);
+        const isHit = Boolean(hit && hit.time <= path.duration + 1e-8);
+        const nearMissLimit = Number.isFinite(options.maxNearMissDistance)
+          ? Math.max(0, options.maxNearMissDistance) : 2.25;
+        if (!isHit && (missDistance > nearMissLimit ||
+            closest.time > path.impact.time + 1e-8)) return;
 
         candidates.push({
           type: "attack",
@@ -149,16 +165,16 @@
           targetId: enemy.id,
           angleDegrees: angle,
           power,
-          hit: true,
-          closestApproach: 0,
-          estimatedPass: hit,
+          hit: isHit,
+          closestApproach: isHit ? 0 : missDistance,
+          estimatedPass: isHit ? hit : closest,
           estimatedImpact: { ...path.impact },
           impactType: path.impact.type
         });
       };
 
-      // Sweep the complete legal angle/power space. This is a solution map,
-      // not a search for the least-bad miss.
+      // Sweep legal angle/power space for direct hits and physically reachable
+      // near misses. Near misses are measured against the target hitbox.
       for (let angle = 0; angle < 360; angle += angleStep) {
         for (let power = 10; power <= 100; power += powerStep) {
           evaluate(angle, power);
@@ -220,18 +236,27 @@
     if (!Array.isArray(solutions) || !solutions.length) return null;
     const difficulty = String(options.difficulty || "medium").toLowerCase();
     const errorBand = Number.isFinite(options.errorBand) ? Math.max(0, options.errorBand) : 0;
-    let pool = solutions.filter(item => item.hit === true);
+    let pool = solutions.filter(item =>
+      item && Number.isFinite(item.closestApproach) &&
+      (item.hit === true || item.closestApproach <= 2.25)
+    );
     if (!pool.length) return null;
 
+    // Error is expressed in world-space distance from the target hitbox.
+    // Early shots deliberately favor a controlled near miss; as the band
+    // shrinks, exact hits naturally become the preferred solutions.
+    const desiredMiss = errorBand <= 0.16 ? 0 : errorBand * 0.72;
+    const tolerance = Math.max(0.12, errorBand * 0.38);
+    const nearPool = pool.filter(item =>
+      Math.abs(item.closestApproach - desiredMiss) <= tolerance
+    );
+    if (nearPool.length) pool = nearPool;
+
     const bestRobustness = Math.max(...pool.map(item => item.robustness || 0));
-    if (difficulty === "hard") {
-      pool = pool.filter(item => (item.robustness || 0) >= Math.max(1, bestRobustness - 1));
-    } else if (difficulty === "easy") {
-      const edgeFloor = Math.max(0, bestRobustness - Math.max(2, Math.ceil(errorBand * 3)));
-      pool = pool.filter(item => (item.robustness || 0) >= edgeFloor);
-    } else {
-      pool = pool.filter(item => (item.robustness || 0) >= Math.max(0, bestRobustness - 2));
-    }
+    const margin = difficulty === "hard" ? 1 : difficulty === "easy" ? 3 : 2;
+    pool = pool.filter(item =>
+      (item.robustness || 0) >= Math.max(0, bestRobustness - margin)
+    );
 
     const seed = String(options.seed ?? 0);
     let hash = 2166136261;
@@ -239,8 +264,15 @@
       hash ^= character.charCodeAt(0);
       hash = Math.imul(hash, 16777619);
     }
-    const index = (hash >>> 0) % pool.length;
-    return pool[index];
+    // Prefer candidates close to the intended miss distance, then use a
+    // stable seed to vary among similarly accurate ballistic solutions.
+    pool.sort((a, b) =>
+      Math.abs(a.closestApproach - desiredMiss) -
+        Math.abs(b.closestApproach - desiredMiss) ||
+      (b.robustness || 0) - (a.robustness || 0)
+    );
+    const shortlist = pool.slice(0, Math.min(12, pool.length));
+    return shortlist[(hash >>> 0) % shortlist.length];
   }
 
   return {
