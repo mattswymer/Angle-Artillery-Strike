@@ -107,6 +107,11 @@
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     const terrain = snapshot.terrain;
     const friendlies = snapshot.allies || [];
+    const recentImpacts = (options.recentImpacts || []).filter(point =>
+      point && Number.isFinite(point.x) && Number.isFinite(point.y)
+    );
+    const recentImpactRadius = Number.isFinite(options.recentImpactRadius)
+      ? Math.max(0, options.recentImpactRadius) : 1.5;
     const angleStep = Number.isFinite(options.angleStep) ? clamp(options.angleStep, 1, 8) : 3;
     const powerStep = Number.isFinite(options.powerStep) ? clamp(options.powerStep, 1, 8) : 3;
     const results = [];
@@ -156,6 +161,13 @@
         const hit = firstBoxHit(path.points, target, PROJECTILE_RADIUS);
         const actualBlastPoint = hit || path.impact;
         if (friendlyBlocksShot(path.points, friendlies, actualBlastPoint, 2.6, hit)) return;
+        const nearestRecentImpact = recentImpacts.length
+          ? Math.min(...recentImpacts.map(point =>
+              Math.hypot(path.impact.x - point.x, path.impact.y - point.y)
+            ))
+          : Infinity;
+        const repeatImpact = path.impact.type === "terrain" &&
+          nearestRecentImpact <= recentImpactRadius;
 
         // Measure miss distance from the target's actual hitbox, not its
         // center. AiTrajectory.closestApproach works on each line segment,
@@ -186,6 +198,8 @@
           power,
           directFire: isDirectFire(angle, power),
           hit: isHit,
+          repeatImpact,
+          nearestRecentImpact,
           closestApproach: isHit ? 0 : missDistance,
           estimatedPass: isHit ? hit : closest,
           estimatedImpact: { ...path.impact },
@@ -273,6 +287,11 @@
       Math.abs(item.closestApproach - desiredMiss) <= tolerance
     );
     if (nearPool.length) pool = nearPool;
+
+    // Avoid repeating an unproductive terrain impact when another viable
+    // trajectory reaches the target area and lands somewhere different.
+    const freshImpactPool = pool.filter(item => item.repeatImpact !== true);
+    if (freshImpactPool.length) pool = freshImpactPool;
 
     // A clear billiards-style shot takes precedence over a lob. The solver
     // only marks a shot directFire when it is essentially horizontal and at
