@@ -49,9 +49,32 @@
   }
 
 
-  function findClearLaunchOrigin(muzzle, angle, terrain, radius = 0.13, maxDistance = 1.8) {
+  // Keep launch clearance byte-for-byte equivalent to the live firing
+  // rule: inspect every terrain-mask cell in the same ceil(radius/cellSize)
+  // neighborhood used by main.js, rather than sampling only eight points.
+  function launchOverlapsTerrain(terrain, x, y, radius) {
+    const column = Math.floor(x / terrain.cellSize);
+    const row = Math.floor((y - terrain.originY) / terrain.cellSize);
+    const radiusCells = Math.ceil(radius / terrain.cellSize);
+    for (let oy = -radiusCells; oy <= radiusCells; oy++) {
+      for (let ox = -radiusCells; ox <= radiusCells; ox++) {
+        if (ox * ox + oy * oy > radiusCells * radiusCells) continue;
+        const cx = column + ox, cy = row + oy;
+        if (cx < 0 || cx >= terrain.columns || cy < 0 || cy >= terrain.rows) continue;
+        if (terrain.mask[cy * terrain.columns + cx] === 1) return true;
+      }
+    }
+    return false;
+  }
+
+  function findClearLaunchOrigin(muzzle, angle, terrain, radius = 0.13, maxDistance = 1.88) {
     if (!muzzle || !Number.isFinite(muzzle.x) || !Number.isFinite(muzzle.y)) {
       throw new TypeError("muzzle must contain finite x and y coordinates");
+    }
+    if (!terrain || !terrain.mask || !Number.isFinite(terrain.cellSize) ||
+        !Number.isFinite(terrain.originY) || !Number.isFinite(terrain.columns) ||
+        !Number.isFinite(terrain.rows)) {
+      throw new TypeError("launch clearance requires the live terrain mask");
     }
     finite(angle, "angle");
     finite(radius, "radius");
@@ -65,7 +88,7 @@
         x: muzzle.x + dx * distance,
         y: muzzle.y + dy * distance
       };
-      if (!overlapsTerrain(terrain, point.x, point.y, radius)) {
+      if (!launchOverlapsTerrain(terrain, point.x, point.y, radius)) {
         return Object.freeze({ ...point, distance });
       }
     }
