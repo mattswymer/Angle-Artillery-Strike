@@ -714,13 +714,15 @@
         recentImpacts: aiRecentMisses,
         recentImpactRadius: 1.5
       });
-      const currentErrorBand = Math.max(
-        0,
-        ...Array.from(aimPlans.values(), plan => plan.errorBand || 0)
+      const errorBands = Object.fromEntries(
+        Array.from(aimPlans, ([targetId, plan]) => [
+          targetId,
+          Number.isFinite(plan.errorBand) ? plan.errorBand : 0
+        ])
       );
       const shot = AiTargetSolver.selectSolution(solutions, {
         difficulty: aiDifficulty,
-        errorBand: currentErrorBand,
+        errorBands,
         seed: String(seed) + ":" + String(turnNumber) + ":" + shooter.id
       });
 
