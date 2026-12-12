@@ -76,3 +76,24 @@ test("solver rejects a direct hit whose blast would damage a teammate", () => {
     "the direct shot must be rejected because its blast overlaps the teammate"
   );
 });
+
+test("selectSolution avoids repeating an unproductive terrain impact when an alternative exists", () => {
+  const repeated = {
+    targetId: "0-1", targetDistance: 18,
+    angleDegrees: 42, power: 70, directFire: false,
+    hit: false, closestApproach: 0.4, robustness: 8,
+    repeatImpact: true
+  };
+  const alternative = {
+    targetId: "0-1", targetDistance: 18,
+    angleDegrees: 51, power: 76, directFire: false,
+    hit: false, closestApproach: 0.45, robustness: 5,
+    repeatImpact: false
+  };
+
+  const selected = AiTargetSolver.selectSolution([repeated, alternative], {
+    difficulty: "medium", errorBand: 0.5, seed: "valley"
+  });
+
+  assert.equal(selected, alternative);
+});
