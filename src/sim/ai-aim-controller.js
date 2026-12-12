@@ -101,15 +101,19 @@
           errorBand * 0.8
         );
       }
-      const offsetX = clamp(
+      const requestedOffset = clamp(
         sign * magnitude + correction,
         -errorBand,
         errorBand
       );
+      const minimumX = Number.isFinite(input.worldWidth) ? 0.4 : -Infinity;
+      const maximumX = Number.isFinite(input.worldWidth) ? input.worldWidth - 0.4 : Infinity;
+      const x = clamp(target.x + requestedOffset, minimumX, maximumX);
+      const offsetX = x - target.x;
 
       return Object.freeze({
         key,
-        x: target.x + offsetX,
+        x,
         y: target.y,
         offsetX,
         errorBand,
