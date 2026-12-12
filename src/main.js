@@ -666,7 +666,10 @@
         aimPlans.set(track.id, aimPlan);
         return {
           ...track,
-          lastKnown: { x: aimPlan.x, y: position.y }
+          // Solve against the opponent's real current position. Accuracy
+          // error is applied by selecting among viable ballistic solutions,
+          // never by moving the target to an invented coordinate.
+          lastKnown: { x: position.x, y: position.y }
         };
       });
 
@@ -707,7 +710,15 @@
         timeStep: FIXED_STEP,
         maxTime: 6
       });
-      const shot = solutions[0] || null;
+      const currentErrorBand = Math.max(
+        0,
+        ...Array.from(aimPlans.values(), plan => plan.errorBand || 0)
+      );
+      const shot = AiTargetSolver.selectSolution(solutions, {
+        difficulty: aiDifficulty,
+        errorBand: currentErrorBand,
+        seed: String(seed) + ":" + String(turnNumber) + ":" + shooter.id
+      });
 
       console.info("[CPU targeting]", {
         turnNumber,
@@ -740,7 +751,7 @@
       setAimLabels();
       saveActiveAim();
       statusEl.textContent = "CPU firing at " + shot.targetId +
-        (shot.hit ? " — clear trajectory" : " — closest available trajectory");
+        " — viable trajectory";
       const actualTarget = opponents.find(item =>
         String(item.team) + "-" + String(item.number) === shot.targetId
       );
