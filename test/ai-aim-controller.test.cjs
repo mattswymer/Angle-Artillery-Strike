@@ -63,7 +63,10 @@ test("terrain changes invalidate the current convergence state", () => {
   const first = aim();
   controller.recordShot(first.key);
   terrain.mask[3] = 1;
-  assert.equal(aim().reset, true);
+  const afterTerrainChange = aim();
+  assert.equal(afterTerrainChange.reset, false);
+  assert.equal(afterTerrainChange.terrainChanged, true);
+  assert.ok(afterTerrainChange.errorBand < first.errorBand);
   terrain.mask[3] = 0;
 });
 
