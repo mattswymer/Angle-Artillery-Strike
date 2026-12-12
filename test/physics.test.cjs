@@ -545,6 +545,7 @@ test("browser entry point creates eight articulated combatants before its first 
   });
   vm.runInContext(fs.readFileSync("src/terrain.js", "utf8"), context, { filename: "src/terrain.js" });
   vm.runInContext(fs.readFileSync("src/sim/active-character.js", "utf8"), context, { filename: "src/sim/active-character.js" });
+  vm.runInContext(fs.readFileSync("src/sim/ai-aim-controller.js", "utf8"), context, { filename: "src/sim/ai-aim-controller.js" });
   vm.runInContext(fs.readFileSync("src/main.js", "utf8"), context, { filename: "src/main.js" });
 
   assert.equal(worlds.length, 1);
@@ -853,6 +854,7 @@ test("an 8v8 draft starts a match with all sixteen selected combatants", () => {
   });
   vm.runInContext(fs.readFileSync("src/terrain.js", "utf8"), context, { filename: "src/terrain.js" });
   vm.runInContext(fs.readFileSync("src/sim/active-character.js", "utf8"), context, { filename: "src/sim/active-character.js" });
+  vm.runInContext(fs.readFileSync("src/sim/ai-aim-controller.js", "utf8"), context, { filename: "src/sim/ai-aim-controller.js" });
   vm.runInContext(fs.readFileSync("src/sim/draft.js", "utf8"), context, { filename: "src/sim/draft.js" });
   vm.runInContext(fs.readFileSync("src/sim/roster.js", "utf8"), context, { filename: "src/sim/roster.js" });
   vm.runInContext(fs.readFileSync("src/main.js", "utf8"), context, { filename: "src/main.js" });
