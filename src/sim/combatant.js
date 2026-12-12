@@ -42,7 +42,8 @@
         ? sampleX => heightAt(sampleX, surfaceReferenceY)
         : heightAt;
       state.active = options.ActiveCharacter.create(Planck, world, {
-        x, heightAt: localHeightAt, collisionGroup, team, number
+        x, heightAt: localHeightAt, collisionGroup, team, number,
+        worldWidth: options.worldWidth
       });
       state.body = state.active.body;
       state.active.snapToGround(0);
