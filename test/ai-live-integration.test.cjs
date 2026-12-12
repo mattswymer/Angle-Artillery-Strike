@@ -25,6 +25,7 @@ test("AI browser modules load before the live game entrypoint in dependency orde
     "src/sim/ai-movement.js",
     "src/sim/ai-attack-planner.js",
     "src/sim/ai-target-solver.js",
+    "src/sim/ai-aim-controller.js",
     "src/sim/ai-decision.js",
     "src/sim/ai-snapshot.js",
     "src/sim/ai-adapter.js",
