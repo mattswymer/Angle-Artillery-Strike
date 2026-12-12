@@ -55,7 +55,7 @@
   const AiAdapter = window.AiAdapter;
   const AiAttackPlanner = window.AiAttackPlanner;
   const AiTargetSolver = window.AiTargetSolver;
-  const AiAimController = window.AiAimController;
+  const AiAimController = window.AiAimController || globalThis.AiAimController;
   const AiMovement = window.AiMovement;
   const AiDecision = window.AiDecision;
   const AiSpecialPlanner = window.AiSpecialPlanner;
