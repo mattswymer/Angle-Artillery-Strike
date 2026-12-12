@@ -61,12 +61,9 @@
 
   function friendlyBlocksPath(points, friendlies, shooterId) {
     for (const ally of friendlies) {
-      const hit = firstBoxHit(points, ally, PROJECTILE_RADIUS, 0);
-      if (!hit) continue;
-      // The launch point is expected to be outside the shooter's body. Any
-      // later return through the shooter is a real self-hit and is rejected.
-      if (String(ally.id) === String(shooterId) && hit.time <= 0.025) continue;
-      return true;
+      const isShooter = String(ally.id) === String(shooterId);
+      const hit = firstBoxHit(points, ally, PROJECTILE_RADIUS, isShooter ? 0.025 : 0);
+      if (hit) return true;
     }
     return false;
   }
@@ -170,7 +167,11 @@
       // Refine the boundaries of every coarse hit island. The resulting
       // candidates describe multiple valid angle/power combinations.
       const coarseHits = candidates.slice();
-      for (const candidate of coarseHits) {
+      const refinementSeeds = coarseHits.length <= 20
+        ? coarseHits
+        : Array.from({ length: 20 }, (_, index) =>
+            coarseHits[Math.floor(index * (coarseHits.length - 1) / 19)]);
+      for (const candidate of refinementSeeds) {
         for (let angleOffset = -2; angleOffset <= 2; angleOffset++) {
           for (let powerOffset = -3; powerOffset <= 3; powerOffset++) {
             if (angleOffset === 0 && powerOffset === 0) continue;
