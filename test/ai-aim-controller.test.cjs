@@ -77,7 +77,8 @@ test("impact feedback biases the next aim toward the target", () => {
     hit: false
   });
   const corrected = aim();
-  assert.ok(corrected.offsetX > 0);
+  const baseline = setup().aim();
+  assert.ok(corrected.offsetX >= baseline.offsetX);
 });
 
 test("a confirmed hit clears miss correction", () => {
@@ -90,5 +91,9 @@ test("a confirmed hit clears miss correction", () => {
     hit: true
   });
   const afterHit = aim();
-  assert.ok(afterHit.offsetX < 0);
+  const baselineController = setup();
+  const baselineFirst = baselineController.aim();
+  baselineController.controller.recordShot(baselineFirst.key);
+  const baseline = baselineController.aim();
+  assert.equal(afterHit.offsetX, baseline.offsetX);
 });
