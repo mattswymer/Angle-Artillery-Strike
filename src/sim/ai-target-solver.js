@@ -184,10 +184,18 @@
         const nearMissLimit = Number.isFinite(options.maxNearMissDistance)
           ? Math.max(0, options.maxNearMissDistance) : 2.25;
         const terminatedAtTerrainBeforePassing = path.impact.type === "terrain" &&
-          closest.time >= path.impact.time - timeStep * 1.5;
+          closest.time >= path.impact.time - Math.max(0.12, timeStep * 3);
+        const targetIsBeyondTerrainImpact =
+          (target.x - snapshot.actor.x) * (target.x - path.impact.x) > 0 &&
+          Math.abs(target.x - path.impact.x) >
+            TARGET_HALF_WIDTH + PROJECTILE_RADIUS &&
+          path.impact.y < target.y + TARGET_TOP;
+        const terrainBlocksTarget = path.impact.type === "terrain" &&
+          targetIsBeyondTerrainImpact;
         if (!isHit && (missDistance > nearMissLimit ||
             closest.time > path.impact.time + 1e-8 ||
-            terminatedAtTerrainBeforePassing)) return;
+            terminatedAtTerrainBeforePassing ||
+            terrainBlocksTarget)) return;
 
         candidates.push({
           type: "attack",
@@ -271,20 +279,29 @@
   function selectSolution(solutions, options = {}) {
     if (!Array.isArray(solutions) || !solutions.length) return null;
     const difficulty = String(options.difficulty || "medium").toLowerCase();
-    const errorBand = Number.isFinite(options.errorBand) ? Math.max(0, options.errorBand) : 0;
+    const fallbackErrorBand = Number.isFinite(options.errorBand)
+      ? Math.max(0, options.errorBand) : 0;
+    const errorBandFor = item => {
+      const targetBand = options.errorBands &&
+        Number(options.errorBands[item.targetId]);
+      return Number.isFinite(targetBand)
+        ? Math.max(0, targetBand) : fallbackErrorBand;
+    };
+    const desiredMissFor = item => {
+      const band = errorBandFor(item);
+      return band <= 0.16 ? 0 : band * 0.72;
+    };
+    const toleranceFor = item => Math.max(0.12, errorBandFor(item) * 0.38);
     let pool = solutions.filter(item =>
       item && Number.isFinite(item.closestApproach) &&
       (item.hit === true || item.closestApproach <= 2.25)
     );
     if (!pool.length) return null;
 
-    // Error is expressed in world-space distance from the target hitbox.
-    // Early shots deliberately favor a controlled near miss; as the band
-    // shrinks, exact hits naturally become the preferred solutions.
-    const desiredMiss = errorBand <= 0.16 ? 0 : errorBand * 0.72;
-    const tolerance = Math.max(0.12, errorBand * 0.38);
+    // Each shooter-target pairing has its own world-space error band.
+    // Never let one opponent's learning progress alter another pairing.
     const nearPool = pool.filter(item =>
-      Math.abs(item.closestApproach - desiredMiss) <= tolerance
+      Math.abs(item.closestApproach - desiredMissFor(item)) <= toleranceFor(item)
     );
     if (nearPool.length) pool = nearPool;
 
@@ -329,8 +346,8 @@
     // Favor the intended impact-space error, then a strong direct shot.
     // Stable seeded variation prevents identical tie-breaking every match.
     pool.sort((a, b) =>
-      Math.abs(a.closestApproach - desiredMiss) -
-        Math.abs(b.closestApproach - desiredMiss) ||
+      Math.abs(a.closestApproach - desiredMissFor(a)) -
+        Math.abs(b.closestApproach - desiredMissFor(b)) ||
       Number(b.directFire === true) - Number(a.directFire === true) ||
       (Number.isFinite(a.targetDistance) ? a.targetDistance : Infinity) -
         (Number.isFinite(b.targetDistance) ? b.targetDistance : Infinity) ||
