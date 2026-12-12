@@ -146,13 +146,13 @@
         // center. AiTrajectory.closestApproach works on each line segment,
         // avoiding timestep-only sampling and projectile tunneling.
         const closest = AiTrajectory.closestApproach(path.points, target);
-        const dx = Math.max(0, Math.abs(closest.x - target.x) -
+        const missX = Math.max(0, Math.abs(closest.x - target.x) -
           TARGET_HALF_WIDTH - PROJECTILE_RADIUS);
-        const dy = closest.y < target.y + TARGET_BOTTOM - PROJECTILE_RADIUS
+        const missY = closest.y < target.y + TARGET_BOTTOM - PROJECTILE_RADIUS
           ? target.y + TARGET_BOTTOM - PROJECTILE_RADIUS - closest.y
           : closest.y > target.y + TARGET_TOP + PROJECTILE_RADIUS
             ? closest.y - (target.y + TARGET_TOP + PROJECTILE_RADIUS) : 0;
-        const missDistance = Math.hypot(dx, dy);
+        const missDistance = Math.hypot(missX, missY);
         const isHit = Boolean(hit && hit.time <= path.duration + 1e-8);
         const nearMissLimit = Number.isFinite(options.maxNearMissDistance)
           ? Math.max(0, options.maxNearMissDistance) : 2.25;
