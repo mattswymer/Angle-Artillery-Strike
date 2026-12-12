@@ -369,6 +369,7 @@
   return {
     solve,
     selectSolution,
+    terrainBlocksTargetForShot,
     TARGET_HALF_WIDTH,
     PROJECTILE_RADIUS
   };
