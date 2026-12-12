@@ -80,7 +80,7 @@
   function isDirectFire(angleDegrees, power) {
     const angle = ((angleDegrees % 360) + 360) % 360;
     const horizontalDeviation = Math.min(angle, Math.abs(180 - angle), 360 - angle);
-    return horizontalDeviation <= 6 && power >= 95;
+    return horizontalDeviation <= 3 && power === 100;
   }
 
   function makeMuzzleMap(items) {
@@ -294,7 +294,7 @@
     if (freshImpactPool.length) pool = freshImpactPool;
 
     // A clear billiards-style shot takes precedence over a lob. The solver
-    // only marks a shot directFire when it is essentially horizontal and at
+    // only marks a shot directFire when it is nearly horizontal and exactly
     // full power; terrain and teammate safety have already been checked.
     const directPool = pool.filter(item =>
       item.directFire === true && item.hit === true &&
