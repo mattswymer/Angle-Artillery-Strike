@@ -60,13 +60,26 @@
   }
 
   // The projectile shares its owner's negative Planck collision group, so
-  // the live physics engine intentionally ignores owner collisions. Only
-  // other teammates can block the shot.
-  function friendlyBlocksPath(points, allies) {
+  // the live physics engine intentionally ignores owner collisions. Teammates
+  // must be protected from both a direct projectile hit and the normal blast.
+  function friendlyBlocksShot(points, allies, impact, blastRadius = 2.6) {
     for (const ally of allies) {
       if (firstBoxHit(points, ally, PROJECTILE_RADIUS, 0)) return true;
+      if (!impact || !Number.isFinite(impact.x) || !Number.isFinite(impact.y)) continue;
+      const dx = Math.max(0, Math.abs(impact.x - ally.x) - TARGET_HALF_WIDTH);
+      const minY = ally.y + TARGET_BOTTOM;
+      const maxY = ally.y + TARGET_TOP;
+      const dy = impact.y < minY ? minY - impact.y
+        : impact.y > maxY ? impact.y - maxY : 0;
+      if (Math.hypot(dx, dy) <= blastRadius + 0.05) return true;
     }
     return false;
+  }
+
+  function isDirectFire(angleDegrees, power) {
+    const angle = ((angleDegrees % 360) + 360) % 360;
+    const horizontalDeviation = Math.min(angle, Math.abs(180 - angle), 360 - angle);
+    return horizontalDeviation <= 6 && power >= 95;
   }
 
   function makeMuzzleMap(items) {
@@ -140,7 +153,6 @@
           projectileRadius: PROJECTILE_RADIUS
         });
         const hit = firstBoxHit(path.points, target, PROJECTILE_RADIUS);
-        if (friendlyBlocksPath(path.points, friendlies)) return;
 
         // Measure miss distance from the target's actual hitbox, not its
         // center. AiTrajectory.closestApproach works on each line segment,
@@ -154,6 +166,7 @@
             ? closest.y - (target.y + TARGET_TOP + PROJECTILE_RADIUS) : 0;
         const missDistance = Math.hypot(missX, missY);
         const isHit = Boolean(hit && hit.time <= path.duration + 1e-8);
+        if (friendlyBlocksShot(path.points, friendlies, path.impact, 2.6)) return;
         const nearMissLimit = Number.isFinite(options.maxNearMissDistance)
           ? Math.max(0, options.maxNearMissDistance) : 2.25;
         const terminatedAtTerrainBeforePassing = path.impact.type === "terrain" &&
@@ -166,8 +179,10 @@
           type: "attack",
           attackType: "normal",
           targetId: enemy.id,
+          targetDistance: Math.hypot(target.x - snapshot.actor.x, target.y - snapshot.actor.y),
           angleDegrees: angle,
           power,
+          directFire: isDirectFire(angle, power),
           hit: isHit,
           closestApproach: isHit ? 0 : missDistance,
           estimatedPass: isHit ? hit : closest,
@@ -257,6 +272,28 @@
     );
     if (nearPool.length) pool = nearPool;
 
+    // A clear billiards-style shot takes precedence over a lob. The solver
+    // only marks a shot directFire when it is essentially horizontal and at
+    // full power; terrain and teammate safety have already been checked.
+    const directPool = pool.filter(item => item.directFire === true);
+    if (directPool.length) {
+      pool = directPool;
+    } else {
+      // When no safe direct shot exists, use the most direct viable ballistic
+      // option before considering steeper lob trajectories.
+      const bestHorizontal = Math.min(...pool.map(item => {
+        const angle = ((item.angleDegrees % 360) + 360) % 360;
+        return Math.min(angle, Math.abs(180 - angle), 360 - angle);
+      }));
+      if (bestHorizontal <= 18) {
+        pool = pool.filter(item => {
+          const angle = ((item.angleDegrees % 360) + 360) % 360;
+          return Math.min(angle, Math.abs(180 - angle), 360 - angle) <=
+            bestHorizontal + 3;
+        });
+      }
+    }
+
     const bestRobustness = Math.max(...pool.map(item => item.robustness || 0));
     const margin = difficulty === "hard" ? 1 : difficulty === "easy" ? 3 : 2;
     pool = pool.filter(item =>
@@ -269,11 +306,27 @@
       hash ^= character.charCodeAt(0);
       hash = Math.imul(hash, 16777619);
     }
-    // Prefer candidates close to the intended miss distance, then use a
-    // stable seed to vary among similarly accurate ballistic solutions.
+    // In close quarters, prioritize the nearest opponent instead of choosing
+    // a distant target simply because it has a larger ballistic solution set.
+    const nearestTargetDistance = Math.min(...pool.map(item =>
+      Number.isFinite(item.targetDistance) ? item.targetDistance : Infinity
+    ));
+    if (nearestTargetDistance <= 5) {
+      pool = pool.filter(item =>
+        !Number.isFinite(item.targetDistance) ||
+        item.targetDistance <= nearestTargetDistance + 0.75
+      );
+    }
+
+    // Favor the intended impact-space error, then a strong direct shot.
+    // Stable seeded variation prevents identical tie-breaking every match.
     pool.sort((a, b) =>
       Math.abs(a.closestApproach - desiredMiss) -
         Math.abs(b.closestApproach - desiredMiss) ||
+      Number(b.directFire === true) - Number(a.directFire === true) ||
+      (Number.isFinite(a.targetDistance) ? a.targetDistance : Infinity) -
+        (Number.isFinite(b.targetDistance) ? b.targetDistance : Infinity) ||
+      b.power - a.power ||
       (b.robustness || 0) - (a.robustness || 0)
     );
     const shortlist = pool.slice(0, Math.min(12, pool.length));
