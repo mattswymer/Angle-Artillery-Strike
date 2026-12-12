@@ -148,24 +148,33 @@ test("solution map returns multiple genuinely viable angle-power combinations", 
     muzzleOrigins, gravity: 10, timeStep: 1 / 100, maxTime: 6
   });
   assert.ok(results.length > 1, "the target should have more than one viable trajectory");
-  assert.ok(results.every(item => item.hit === true));
+  assert.ok(results.some(item => item.hit === true));
+  assert.ok(results.every(item =>
+    item.hit === true ||
+    (Number.isFinite(item.closestApproach) && item.closestApproach <= 2.25)
+  ));
   assert.ok(results.every(item => Number.isFinite(item.robustness)));
   const distinct = new Set(results.map(item => item.angleDegrees + ":" + item.power));
   assert.equal(distinct.size, results.length);
 });
 
-test("solution selector never returns a miss or an unverified fallback", () => {
+test("solution selector accepts controlled near misses but rejects distant misses", () => {
   assert.equal(AiTargetSolver.selectSolution([], { difficulty: "easy" }), null);
   assert.equal(AiTargetSolver.selectSolution([
-    { hit: false, angleDegrees: 270, power: 10, robustness: 99 }
-  ], { difficulty: "easy" }), null);
+    { hit: false, closestApproach: 3.1, angleDegrees: 270, power: 10, robustness: 99 }
+  ], { difficulty: "easy", errorBand: 1.1 }), null);
+  const nearMiss = AiTargetSolver.selectSolution([
+    { hit: false, closestApproach: 0.8, angleDegrees: 45, power: 55, robustness: 4 }
+  ], { difficulty: "easy", errorBand: 1.1 });
+  assert.ok(nearMiss);
+  assert.equal(nearMiss.hit, false);
 });
 
 test("solution selector is deterministic and favors robust interior solutions on hard", () => {
   const candidates = [
-    { hit: true, angleDegrees: 40, power: 42, robustness: 1 },
-    { hit: true, angleDegrees: 42, power: 46, robustness: 8 },
-    { hit: true, angleDegrees: 44, power: 50, robustness: 7 }
+    { hit: true, closestApproach: 0, angleDegrees: 40, power: 42, robustness: 1 },
+    { hit: true, closestApproach: 0, angleDegrees: 42, power: 46, robustness: 8 },
+    { hit: true, closestApproach: 0, angleDegrees: 44, power: 50, robustness: 7 }
   ];
   const hard = AiTargetSolver.selectSolution(candidates, {
     difficulty: "hard", seed: "same-seed"
