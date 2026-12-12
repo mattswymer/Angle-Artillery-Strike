@@ -49,6 +49,9 @@ test("live CPU supplies exact current opponent positions to the target solver", 
   assert.match(source, /lastKnown: \{ x: position\.x, y: position\.y \}/);
   assert.match(source, /AiTargetSolver\.solve\(snapshot,[\s\S]{0,300}muzzleOrigins/);
   assert.doesNotMatch(source, /aiInformation\.update\(/);
+  assert.match(source, /aiAimController\\.getAimPoint\\(/);
+  assert.match(source, /aiAimController\\.recordShot\\(/);
+  assert.match(source, /aiAimController\\.recordImpact\\(/);
 });
 
 test("live CPU fires the solver's integer angle and power without random personality actions", () => {
