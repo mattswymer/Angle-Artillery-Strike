@@ -55,6 +55,7 @@
   const AiAdapter = window.AiAdapter;
   const AiAttackPlanner = window.AiAttackPlanner;
   const AiTargetSolver = window.AiTargetSolver;
+  const AiTrajectory = window.AiTrajectory;
   const AiAimController = window.AiAimController || globalThis.AiAimController;
   const AiMovement = window.AiMovement;
   const AiDecision = window.AiDecision;
@@ -1189,36 +1190,34 @@
     }
     const requestedSpecial = attackType === "special" ? WeaponSystem.specialFor(character.characterId) : null;
     if (requestedSpecial && requestedSpecial.behavior !== "terrain-saw" && resolveInstantSpecial(character, requestedSpecial, angle)) return;
-    const firingPose = character.mode === "active" ? character.pose() : ragdollStickmanPose(character);
-    if (!firingPose) return;
-    const muzzle = muzzleFromPose(firingPose, angle);
-    // Find a genuinely clear launch point along the aim ray. If terrain blocks
-    // the muzzle, refuse the shot instead of spawning a projectile inside soil.
-    let launchDistance = 0.08;
-    const isBlocked = distance => {
-      const x = muzzle.x + dx * distance;
-      const y = muzzle.y + dy * distance;
-      const cellX = Math.floor(x / terrainSystem.cellSize);
-      const cellY = Math.floor((y - terrainSystem.originY) / terrainSystem.cellSize);
-      const radiusCells = Math.ceil(0.13 / terrainSystem.cellSize);
-      for (let oy = -radiusCells; oy <= radiusCells; oy++) {
-        for (let ox = -radiusCells; ox <= radiusCells; ox++) {
-          if (ox * ox + oy * oy <= radiusCells * radiusCells &&
-              terrainSystem.isSolid(cellX + ox, cellY + oy)) return true;
-        }
-      }
-      return false;
-    };
-    while (launchDistance < 1.8 && isBlocked(launchDistance)) launchDistance += 0.1;
-    if (isBlocked(launchDistance)) {
+    // Use the same pose-derived muzzle exposed to the solver. This matters
+    // especially for ragdolls, where the firing hand can be far from the
+    // active-body muzzle.
+    if (typeof character.muzzlePosition !== "function") return;
+    const muzzle = character.muzzlePosition(angle);
+    // The solver and live fire now share one exact terrain-mask clearance
+    // function, so a predicted launch cannot be refused by a second,
+    // differently-sized collision test.
+    const clearLaunch = AiTrajectory.findClearLaunchOrigin(
+      muzzle, Number(angleInput.value), terrainSystem, 0.13, 1.89
+    );
+    if (!clearLaunch) {
       statusEl.textContent = "Shot blocked by terrain — adjust your angle or position";
+      if (gameMode === "cpu" && aiExecutingAction) {
+        console.warn("[CPU launch rejected]", {
+          actor: character.displayName,
+          angleDegrees: Number(angleInput.value),
+          muzzle,
+          reason: "No clear launch point within 1.88 units"
+        });
+      }
       return;
     }
     if (!WeaponSystem.useAttack(character.weaponState, attackType)) return;
     const special = attackType === "special" ? WeaponSystem.specialFor(character.characterId) : null;
     activeAction = "attack";
     updateHud();
-    const start = V(muzzle.x + dx * launchDistance, muzzle.y + dy * launchDistance);
+    const start = V(clearLaunch.x, clearLaunch.y);
     if (special?.behavior === "machine-gun") {
       activeAction = "attack";
       const shots = Array.from({ length: special.projectileCount }, (_, index) => {
