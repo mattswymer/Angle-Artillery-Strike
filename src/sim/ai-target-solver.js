@@ -156,8 +156,11 @@
         const isHit = Boolean(hit && hit.time <= path.duration + 1e-8);
         const nearMissLimit = Number.isFinite(options.maxNearMissDistance)
           ? Math.max(0, options.maxNearMissDistance) : 2.25;
+        const terminatedAtTerrainBeforePassing = path.impact.type === "terrain" &&
+          closest.time >= path.impact.time - timeStep * 1.5;
         if (!isHit && (missDistance > nearMissLimit ||
-            closest.time > path.impact.time + 1e-8)) return;
+            closest.time > path.impact.time + 1e-8 ||
+            terminatedAtTerrainBeforePassing)) return;
 
         candidates.push({
           type: "attack",
