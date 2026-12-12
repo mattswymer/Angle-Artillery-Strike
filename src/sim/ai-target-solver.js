@@ -219,6 +219,7 @@
       }
 
       candidates.sort((a, b) =>
+        Number(b.hit) - Number(a.hit) ||
         b.robustness - a.robustness ||
         a.power - b.power ||
         a.angleDegrees - b.angleDegrees
@@ -227,6 +228,7 @@
     }
 
     results.sort((a, b) =>
+      Number(b.hit) - Number(a.hit) ||
       b.robustness - a.robustness ||
       String(a.targetId).localeCompare(String(b.targetId)) ||
       a.power - b.power ||
