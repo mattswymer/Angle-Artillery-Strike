@@ -269,3 +269,30 @@ test("selected solution hits the real ActiveCharacter fixture in Planck on eithe
       "the selected angle and power must contact the actual production character fixture");
   }
 });
+
+
+test("launch clearance uses the exact live terrain-mask cell neighborhood", () => {
+  const terrain = {
+    width: 10, height: 10, cellSize: 0.05, originY: 0,
+    columns: 200, rows: 200,
+    mask: new Array(200 * 200).fill(0)
+  };
+  // The cell is inside the live ceil(0.13 / 0.05) = 3-cell disk,
+  // but outside the old eight-point circle sample.
+  terrain.mask[100 * 200 + 103] = 1;
+  const launch = AiTrajectory.findClearLaunchOrigin(
+    { x: 5, y: 5 }, 0, terrain, 0.13, 1.89
+  );
+  assert.ok(launch);
+  assert.ok(launch.distance >= 0.18,
+    "the launch search must advance past every cell the live fire check treats as blocked");
+});
+
+test("solver does not treat the shooter's own collision-filtered body as an obstruction", () => {
+  const { snapshot, muzzleOrigins } = scenario(5, 25);
+  const results = AiTargetSolver.solve(snapshot, {
+    muzzleOrigins, gravity: 10, timeStep: 1 / 50, maxTime: 6
+  });
+  assert.ok(results.length > 0,
+    "the projectile's owner shares a negative Planck group and cannot block its own shot");
+});
