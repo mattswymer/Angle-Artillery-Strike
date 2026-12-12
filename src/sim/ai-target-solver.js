@@ -77,6 +77,18 @@
     return false;
   }
 
+  function terrainBlocksTargetForShot(actor, target, impact) {
+    if (!impact || impact.type !== "terrain" ||
+        ![actor?.x, target?.x, target?.y, impact.x, impact.y].every(Number.isFinite)) {
+      return false;
+    }
+    const targetIsBeyondImpact =
+      (target.x - actor.x) * (target.x - impact.x) > 0 &&
+      Math.abs(target.x - impact.x) > TARGET_HALF_WIDTH + PROJECTILE_RADIUS &&
+      impact.y < target.y + TARGET_TOP;
+    return targetIsBeyondImpact;
+  }
+
   function isDirectFire(angleDegrees, power) {
     const angle = ((angleDegrees % 360) + 360) % 360;
     const horizontalDeviation = Math.min(angle, Math.abs(180 - angle), 360 - angle);
@@ -185,13 +197,9 @@
           ? Math.max(0, options.maxNearMissDistance) : 2.25;
         const terminatedAtTerrainBeforePassing = path.impact.type === "terrain" &&
           closest.time >= path.impact.time - Math.max(0.12, timeStep * 3);
-        const targetIsBeyondTerrainImpact =
-          (target.x - snapshot.actor.x) * (target.x - path.impact.x) > 0 &&
-          Math.abs(target.x - path.impact.x) >
-            TARGET_HALF_WIDTH + PROJECTILE_RADIUS &&
-          path.impact.y < target.y + TARGET_TOP;
-        const terrainBlocksTarget = path.impact.type === "terrain" &&
-          targetIsBeyondTerrainImpact;
+        const terrainBlocksTarget = terrainBlocksTargetForShot(
+          snapshot.actor, target, path.impact
+        );
         if (!isHit && (missDistance > nearMissLimit ||
             closest.time > path.impact.time + 1e-8 ||
             terminatedAtTerrainBeforePassing ||
