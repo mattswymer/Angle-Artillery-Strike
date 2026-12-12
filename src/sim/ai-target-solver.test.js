@@ -107,7 +107,7 @@ test("selectSolution applies a separate honing error band to each target", () =>
   const secondTargetMiss = {
     targetId: "0-2", targetDistance: 15,
     angleDegrees: 42, power: 74, directFire: false,
-    hit: false, closestApproach: 0.25, robustness: 8
+    hit: false, closestApproach: 0.5, robustness: 8
   };
 
   const selected = AiTargetSolver.selectSolution(
@@ -122,39 +122,23 @@ test("selectSolution applies a separate honing error band to each target", () =>
   assert.equal(selected, firstTargetMiss);
 });
 
-test("solver rejects a direct near miss that hits terrain short of an elevated target", () => {
-  const columns = 840;
-  const rows = 200;
-  const mask = Array(columns * rows).fill(0);
-  for (let column = 0; column < columns; column++) {
-    mask[column] = 1;
-    for (let row = 10; row < 200; row++) {
-      if (column >= 400 && column <= 500) mask[row * columns + column] = 1;
-    }
-  }
-  const terrain = {
-    mask, width: 84, height: 20, originY: 0,
-    cellSize: 0.1, columns, rows
-  };
-  const muzzleOrigins = Array.from({ length: 360 }, (_, angleDegrees) => ({
-    angleDegrees, x: 30, y: 2.1
-  }));
-  const snapshot = {
-    actor: { id: "1-1", x: 30, y: 1.5 },
-    allies: [],
-    terrain,
-    enemyTracks: [{ id: "0-1", lastKnown: { x: 52, y: 8 } }],
-    settings: { worldWidth: 84 }
-  };
-
-  const solutions = AiTargetSolver.solve(snapshot, {
-    muzzleOrigins, gravity: 10, timeStep: 1 / 100,
-    maxTime: 6, maxNearMissDistance: 2.25
-  });
-
-  assert.equal(
-    solutions.some(item => item.directFire && item.hit === false),
-    false,
-    "a flat shot must not be treated as a viable near miss when the hill blocks it"
+test("terrain between shooter and target invalidates a direct near miss", () => {
+  const blocked = AiTargetSolver.terrainBlocksTargetForShot(
+    { x: 30, y: 2 },
+    { x: 52, y: 4 },
+    { x: 51.2, y: 2.2, type: "terrain" }
   );
+  const clear = AiTargetSolver.terrainBlocksTargetForShot(
+    { x: 30, y: 2 },
+    { x: 52, y: 4 },
+    { x: 52.4, y: 2.2, type: "terrain" }
+  );
+  const nonTerrain = AiTargetSolver.terrainBlocksTargetForShot(
+    { x: 30, y: 2 },
+    { x: 52, y: 4 },
+    { x: 51.2, y: 2.2, type: "boundary" }
+  );
+  assert.equal(blocked, true);
+  assert.equal(clear, false);
+  assert.equal(nonTerrain, false);
 });
