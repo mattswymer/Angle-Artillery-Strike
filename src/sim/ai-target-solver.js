@@ -296,18 +296,6 @@
       }
     }
 
-    const bestRobustness = Math.max(...pool.map(item => item.robustness || 0));
-    const margin = difficulty === "hard" ? 1 : difficulty === "easy" ? 3 : 2;
-    pool = pool.filter(item =>
-      (item.robustness || 0) >= Math.max(0, bestRobustness - margin)
-    );
-
-    const seed = String(options.seed ?? 0);
-    let hash = 2166136261;
-    for (const character of seed) {
-      hash ^= character.charCodeAt(0);
-      hash = Math.imul(hash, 16777619);
-    }
     // In close quarters, prioritize the nearest opponent instead of choosing
     // a distant target simply because it has a larger ballistic solution set.
     const nearestTargetDistance = Math.min(...pool.map(item =>
@@ -320,6 +308,18 @@
       );
     }
 
+    const bestRobustness = Math.max(...pool.map(item => item.robustness || 0));
+    const margin = difficulty === "hard" ? 1 : difficulty === "easy" ? 3 : 2;
+    pool = pool.filter(item =>
+      (item.robustness || 0) >= Math.max(0, bestRobustness - margin)
+    );
+
+    const seed = String(options.seed ?? 0);
+    let hash = 2166136261;
+    for (const character of seed) {
+      hash ^= character.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
     // Favor the intended impact-space error, then a strong direct shot.
     // Stable seeded variation prevents identical tie-breaking every match.
     pool.sort((a, b) =>
