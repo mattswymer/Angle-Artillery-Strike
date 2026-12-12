@@ -62,9 +62,10 @@
   // The projectile shares its owner's negative Planck collision group, so
   // the live physics engine intentionally ignores owner collisions. Teammates
   // must be protected from both a direct projectile hit and the normal blast.
-  function friendlyBlocksShot(points, allies, impact, blastRadius = 2.6) {
+  function friendlyBlocksShot(points, allies, impact, blastRadius = 2.6, targetHit = null) {
     for (const ally of allies) {
-      if (firstBoxHit(points, ally, PROJECTILE_RADIUS, 0)) return true;
+      const allyHit = firstBoxHit(points, ally, PROJECTILE_RADIUS, 0);
+      if (allyHit && (!targetHit || allyHit.time <= targetHit.time + 1e-8)) return true;
       if (!impact || !Number.isFinite(impact.x) || !Number.isFinite(impact.y)) continue;
       const dx = Math.max(0, Math.abs(impact.x - ally.x) - TARGET_HALF_WIDTH);
       const minY = ally.y + TARGET_BOTTOM;
@@ -153,6 +154,8 @@
           projectileRadius: PROJECTILE_RADIUS
         });
         const hit = firstBoxHit(path.points, target, PROJECTILE_RADIUS);
+        const actualBlastPoint = hit || path.impact;
+        if (friendlyBlocksShot(path.points, friendlies, actualBlastPoint, 2.6, hit)) return;
 
         // Measure miss distance from the target's actual hitbox, not its
         // center. AiTrajectory.closestApproach works on each line segment,
@@ -166,7 +169,6 @@
             ? closest.y - (target.y + TARGET_TOP + PROJECTILE_RADIUS) : 0;
         const missDistance = Math.hypot(missX, missY);
         const isHit = Boolean(hit && hit.time <= path.duration + 1e-8);
-        if (friendlyBlocksShot(path.points, friendlies, path.impact, 2.6)) return;
         const nearMissLimit = Number.isFinite(options.maxNearMissDistance)
           ? Math.max(0, options.maxNearMissDistance) : 2.25;
         const terminatedAtTerrainBeforePassing = path.impact.type === "terrain" &&
