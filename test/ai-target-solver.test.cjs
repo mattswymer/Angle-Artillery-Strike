@@ -88,14 +88,14 @@ test("trajectory simulation matches live Planck projectile motion", () => {
   const gravity = 10;
   const speed = Math.sqrt(width * gravity) * power / 100;
   const radians = angle * Math.PI / 180;
-  const world = new Planck.World(Planck.Vec2(0, -gravity));
+  const world = new Planck.World({ gravity: Planck.Vec2(0, -gravity) });
   const body = world.createDynamicBody({
     position: Planck.Vec2(origin.x, origin.y),
     bullet: true,
     linearDamping: 0,
     gravityScale: 1
   });
-  body.createFixture(Planck.Circle(0.105), {
+  body.createFixture(new Planck.Circle(0.105), {
     density: 0.18, restitution: 0.18, friction: 0.2
   });
   body.setLinearVelocity(Planck.Vec2(
