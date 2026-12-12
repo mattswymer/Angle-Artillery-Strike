@@ -124,7 +124,7 @@
         const muzzle = origins.get(angle);
         if (!muzzle) return;
         const launch = AiTrajectory.findClearLaunchOrigin(
-          muzzle, angle, terrain, PROJECTILE_RADIUS + 0.025, 1.8
+          muzzle, angle, terrain, PROJECTILE_RADIUS + 0.025, 1.89
         );
         if (!launch) return;
 
