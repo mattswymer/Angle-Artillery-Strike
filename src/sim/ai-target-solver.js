@@ -59,11 +59,12 @@
     return null;
   }
 
-  function friendlyBlocksPath(points, friendlies, shooterId) {
-    for (const ally of friendlies) {
-      const isShooter = String(ally.id) === String(shooterId);
-      const hit = firstBoxHit(points, ally, PROJECTILE_RADIUS, isShooter ? 0.025 : 0);
-      if (hit) return true;
+  // The projectile shares its owner's negative Planck collision group, so
+  // the live physics engine intentionally ignores owner collisions. Only
+  // other teammates can block the shot.
+  function friendlyBlocksPath(points, allies) {
+    for (const ally of allies) {
+      if (firstBoxHit(points, ally, PROJECTILE_RADIUS, 0)) return true;
     }
     return false;
   }
@@ -91,7 +92,7 @@
     const worldWidth = Number.isFinite(snapshot.settings?.worldWidth)
       ? snapshot.settings.worldWidth : snapshot.terrain.width;
     const terrain = snapshot.terrain;
-    const friendlies = [snapshot.actor, ...(snapshot.allies || [])];
+    const friendlies = snapshot.allies || [];
     const angleStep = Number.isFinite(options.angleStep) ? clamp(options.angleStep, 1, 8) : 3;
     const powerStep = Number.isFinite(options.powerStep) ? clamp(options.powerStep, 1, 8) : 3;
     const results = [];
@@ -140,7 +141,7 @@
         });
         const hit = firstBoxHit(path.points, target, PROJECTILE_RADIUS);
         if (!hit || hit.time > path.duration + 1e-8) return;
-        if (friendlyBlocksPath(path.points, friendlies, snapshot.actor.id)) return;
+        if (friendlyBlocksPath(path.points, friendlies)) return;
 
         candidates.push({
           type: "attack",
