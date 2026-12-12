@@ -62,3 +62,15 @@ test("live CPU fires the solver's integer angle and power without random persona
   assert.doesNotMatch(source, /AiDecision\.applyAimError/);
   assert.doesNotMatch(source, /AiMovement\.evaluateMovement\(snapshot\)/);
 });
+
+
+test("live CPU selects only a verified solution from the angle-power map", () => {
+  const source = fs.readFileSync(path.join(root, "src/main.js"), "utf8");
+  assert.match(source, /AiTargetSolver\.selectSolution\(solutions/);
+  assert.match(source, /lastKnown: \{ x: position\.x, y: position\.y \}/);
+  assert.doesNotMatch(source, /lastKnown: \{ x: aimPlan\.x/);
+  const solver = fs.readFileSync(path.join(root, "src/sim/ai-target-solver.js"), "utf8");
+  assert.match(solver, /if \(!hit \|\| hit\.time > path\.duration/);
+  assert.match(solver, /function selectSolution\(/);
+  assert.match(solver, /item\.hit === true/);
+});
