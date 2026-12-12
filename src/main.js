@@ -709,7 +709,8 @@
         muzzleOrigins,
         gravity: GRAVITY,
         timeStep: FIXED_STEP,
-        maxTime: 6
+        maxTime: 6,
+        maxNearMissDistance: 2.25
       });
       const currentErrorBand = Math.max(
         0,
@@ -752,7 +753,8 @@
       setAimLabels();
       saveActiveAim();
       statusEl.textContent = "CPU firing at " + shot.targetId +
-        " — viable trajectory";
+        (shot.hit ? " — direct-hit solution" :
+          " — " + shot.closestApproach.toFixed(2) + "u controlled miss");
       const actualTarget = opponents.find(item =>
         String(item.team) + "-" + String(item.number) === shot.targetId
       );
