@@ -277,24 +277,11 @@
     // A clear billiards-style shot takes precedence over a lob. The solver
     // only marks a shot directFire when it is essentially horizontal and at
     // full power; terrain and teammate safety have already been checked.
-    const directPool = pool.filter(item => item.directFire === true);
-    if (directPool.length) {
-      pool = directPool;
-    } else {
-      // When no safe direct shot exists, use the most direct viable ballistic
-      // option before considering steeper lob trajectories.
-      const bestHorizontal = Math.min(...pool.map(item => {
-        const angle = ((item.angleDegrees % 360) + 360) % 360;
-        return Math.min(angle, Math.abs(180 - angle), 360 - angle);
-      }));
-      if (bestHorizontal <= 18) {
-        pool = pool.filter(item => {
-          const angle = ((item.angleDegrees % 360) + 360) % 360;
-          return Math.min(angle, Math.abs(180 - angle), 360 - angle) <=
-            bestHorizontal + 3;
-        });
-      }
-    }
+    const directPool = pool.filter(item =>
+      item.directFire === true && item.hit === true &&
+      (item.robustness || 0) >= 7
+    );
+    if (directPool.length) pool = directPool;
 
     // In close quarters, prioritize the nearest opponent instead of choosing
     // a distant target simply because it has a larger ballistic solution set.
