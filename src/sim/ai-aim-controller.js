@@ -33,7 +33,7 @@
   }
 
   function terrainFingerprint(terrain) {
-    if (!terrain || !Array.isArray(terrain.mask)) return "none";
+    if (!terrain || (!Array.isArray(terrain.mask) && !ArrayBuffer.isView(terrain.mask))) return "none";
     let value = 2166136261;
     for (let index = 0; index < terrain.mask.length; index++) {
       value ^= terrain.mask[index] ? 1 : 0;
