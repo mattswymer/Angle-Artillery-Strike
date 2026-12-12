@@ -24,6 +24,7 @@ test("AI browser modules load before the live game entrypoint in dependency orde
     "src/sim/ai-protection.js",
     "src/sim/ai-movement.js",
     "src/sim/ai-attack-planner.js",
+    "src/sim/ai-target-solver.js",
     "src/sim/ai-decision.js",
     "src/sim/ai-snapshot.js",
     "src/sim/ai-adapter.js",
@@ -34,7 +35,7 @@ test("AI browser modules load before the live game entrypoint in dependency orde
   assert.deepEqual(positions, positions.slice().sort((a, b) => a - b));
 });
 
-test("CPU setup exposes all three supported difficulty profiles", () => {
+test("CPU setup exposes all three supported difficulty selections", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /id="ai-difficulty"/);
   for (const difficulty of ["easy", "medium", "hard"]) {
@@ -42,16 +43,18 @@ test("CPU setup exposes all three supported difficulty profiles", () => {
   }
 });
 
-
-test("live CPU passes pose-specific muzzle origins into both attack planners", () => {
+test("live CPU supplies exact current opponent positions to the target solver", () => {
   const source = fs.readFileSync(path.join(root, "src/main.js"), "utf8");
-  assert.match(source, /for \(let angleDegrees = 0; angleDegrees < 360; angleDegrees \+= 1\)/);
-  assert.match(source, /AiAttackPlanner\.evaluateAttacks\(snapshot,[\s\S]{0,500}muzzleOrigins/);
-  assert.match(source, /AiSpecialPlanner\.evaluateSpecials\(specialSnapshot,[\s\S]{0,500}muzzleOrigins/);
+  assert.match(source, /lastKnown: \{ x: position\.x, y: position\.y \}/);
+  assert.match(source, /AiTargetSolver\.solve\(snapshot,[\s\S]{0,300}muzzleOrigins/);
+  assert.doesNotMatch(source, /aiInformation\.update\(/);
 });
 
-test("live CPU applies difficulty-scaled aim error to every action with an aim angle", () => {
+test("live CPU fires the solver's integer angle and power without random personality actions", () => {
   const source = fs.readFileSync(path.join(root, "src/main.js"), "utf8");
-  assert.match(source, /Number\.isFinite\(decision\.action\.angleDegrees\)[\s\S]{0,250}AiDecision\.applyAimError/);
-  assert.doesNotMatch(source, /attackType === "special"\s*\?\s*decision\.action/);
+  assert.match(source, /angleInput\.value = String\(Math\.round\(shot\.angleDegrees\)\)/);
+  assert.match(source, /powerInput\.value = String\(Math\.round\(shot\.power\)\)/);
+  assert.match(source, /fire\("normal"\)/);
+  assert.doesNotMatch(source, /AiDecision\.applyAimError/);
+  assert.doesNotMatch(source, /AiMovement\.evaluateMovement\(snapshot\)/);
 });
