@@ -73,7 +73,7 @@
         distance(target, state.targetPosition) > displacementThreshold
       );
       const terrainChanged = state && state.terrainFingerprint !== fingerprint;
-      const reset = !state || moved || terrainChanged;
+      const reset = !state || moved;
 
       if (reset) {
         state = {
@@ -84,6 +84,12 @@
           lastImpact: null
         };
         states.set(key, state);
+      } else if (terrainChanged) {
+        // The ballistic solution is recalculated every turn. Keep the
+        // stationary-target accuracy progression, but discard impact feedback
+        // learned against the previous terrain shape.
+        state.terrainFingerprint = fingerprint;
+        state.lastImpact = null;
       }
 
       const errorBand = Math.max(
@@ -120,7 +126,8 @@
         offsetX,
         errorBand,
         shots: state.shots,
-        reset
+        reset,
+        terrainChanged: Boolean(terrainChanged)
       });
     }
 
