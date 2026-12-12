@@ -55,6 +55,7 @@
   const AiAdapter = window.AiAdapter;
   const AiAttackPlanner = window.AiAttackPlanner;
   const AiTargetSolver = window.AiTargetSolver;
+  const AiAimController = window.AiAimController;
   const AiMovement = window.AiMovement;
   const AiDecision = window.AiDecision;
   const AiSpecialPlanner = window.AiSpecialPlanner;
@@ -140,6 +141,8 @@
   let activeCanActLastFrame = false;
   let aiInformation = null;
   let aiRecentMisses = [];
+  const aiAimController = AiAimController.create();
+  let aiPendingShotLearning = null;
   let aiDifficulty = "medium";
   let aiScheduledCharacter = null;
   let aiThinkingUntil = 0;
@@ -539,6 +542,8 @@
     aiInformation = gameMode === "cpu" && typeof AiInformation?.create === "function"
       ? AiInformation.create({ seed }) : null;
     aiRecentMisses = [];
+    aiAimController.clear();
+    aiPendingShotLearning = null;
     if (aiInformation) {
       const initialOpponents = characters.filter(character => character.team === 0 && !character.eliminated)
         .map(character => {
@@ -631,9 +636,16 @@
       const opponents = characters.filter(item =>
         item.team === 0 && !item.eliminated && item.health > 0
       );
+      const shooterPosition = character.body.getPosition();
+      const shooter = {
+        id: String(character.team) + "-" + String(character.number),
+        x: shooterPosition.x,
+        y: shooterPosition.y
+      };
+      const aimPlans = new Map();
       const enemyTracks = opponents.map(item => {
         const position = item.body.getPosition();
-        return {
+        const track = {
           id: String(item.team) + "-" + String(item.number),
           team: item.team,
           lastKnown: { x: position.x, y: position.y },
@@ -642,6 +654,18 @@
           uncertaintyRadius: 0,
           movement: { x: 0, y: 0 },
           currentlyObservable: true
+        };
+        const aimPlan = aiAimController.getAimPoint({
+          shooter,
+          target: { id: track.id, x: position.x, y: position.y },
+          difficulty: aiDifficulty,
+          seed: String(seed) + ":" + String(turnNumber),
+          terrain: terrainSystem
+        });
+        aimPlans.set(track.id, aimPlan);
+        return {
+          ...track,
+          lastKnown: { x: aimPlan.x, y: position.y }
         };
       });
 
@@ -688,7 +712,9 @@
         turnNumber,
         shooter: { id: snapshot.actor.id, x: snapshot.actor.x, y: snapshot.actor.y },
         targets: snapshot.enemyTracks.map(target => ({
-          id: target.id, x: target.lastKnown.x, y: target.lastKnown.y
+          id: target.id, x: target.lastKnown.x, y: target.lastKnown.y,
+          aimOffset: aimPlans.get(target.id)?.offsetX,
+          errorBand: aimPlans.get(target.id)?.errorBand
         })),
         solutions: solutions.slice(0, 4).map(solution => ({
           targetId: solution.targetId,
@@ -714,9 +740,26 @@
       saveActiveAim();
       statusEl.textContent = "CPU firing at " + shot.targetId +
         (shot.hit ? " — clear trajectory" : " — closest available trajectory");
+      const actualTarget = opponents.find(item =>
+        String(item.team) + "-" + String(item.number) === shot.targetId
+      );
+      const aimPlan = aimPlans.get(shot.targetId);
+      aiPendingShotLearning = actualTarget && aimPlan ? {
+        key: aimPlan.key,
+        targetId: shot.targetId,
+        targetPosition: {
+          x: actualTarget.body.getPosition().x,
+          y: actualTarget.body.getPosition().y
+        }
+      } : null;
       aiExecutingAction = true;
       fire("normal");
       aiExecutingAction = false;
+      if (projectile && aiPendingShotLearning) {
+        aiAimController.recordShot(aiPendingShotLearning.key);
+      } else {
+        aiPendingShotLearning = null;
+      }
       if (!projectile && !pendingTurnChange && activeAction !== "attack") changeTurn();
     } catch (error) {
       aiExecutingAction = false;
@@ -1468,6 +1511,18 @@
     projectilePrevious = null;
     impactPoint = null;
     const directHit = mineBlast ? null : projectileHit;
+    if (wasShot && attackOwner?.team === 1 && aiPendingShotLearning) {
+      const intendedTargetHit = directHit?.character &&
+        String(directHit.character.team) + "-" + String(directHit.character.number) ===
+          aiPendingShotLearning.targetId;
+      aiAimController.recordImpact({
+        key: aiPendingShotLearning.key,
+        impact: { x: point.x, y: point.y },
+        targetPosition: aiPendingShotLearning.targetPosition,
+        hit: Boolean(intendedTargetHit)
+      });
+      aiPendingShotLearning = null;
+    }
     projectileHit = null;
 
     turnCameraHoldUntil = performance.now() + 1500;
