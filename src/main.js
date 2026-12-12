@@ -710,7 +710,9 @@
         gravity: GRAVITY,
         timeStep: FIXED_STEP,
         maxTime: 6,
-        maxNearMissDistance: 2.25
+        maxNearMissDistance: 2.25,
+        recentImpacts: aiRecentMisses,
+        recentImpactRadius: 1.5
       });
       const currentErrorBand = Math.max(
         0,
@@ -736,6 +738,8 @@
           power: solution.power,
           directFire: solution.directFire,
           targetDistance: solution.targetDistance,
+          repeatImpact: solution.repeatImpact,
+          nearestRecentImpact: solution.nearestRecentImpact,
           closestApproach: solution.closestApproach,
           hit: solution.hit,
           estimatedPass: solution.estimatedPass,
