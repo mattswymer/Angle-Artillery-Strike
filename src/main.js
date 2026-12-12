@@ -660,7 +660,8 @@
           target: { id: track.id, x: position.x, y: position.y },
           difficulty: aiDifficulty,
           seed: String(seed) + ":" + String(turnNumber),
-          terrain: terrainSystem
+          terrain: terrainSystem,
+          worldWidth: WORLD_WIDTH
         });
         aimPlans.set(track.id, aimPlan);
         return {
