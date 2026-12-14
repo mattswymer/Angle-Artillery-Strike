@@ -79,3 +79,14 @@ test("live CPU selects a physics-verified hit or controlled near miss from the a
   assert.match(solver, /function selectSolution\(/);
   assert.match(solver, /item\.hit === true \|\| item\.closestApproach <= 2\.25/);
 });
+
+
+test("live CPU evaluates ready special attacks and can execute a selected special", () => {
+  const source = fs.readFileSync(path.join(root, "src/main.js"), "utf8");
+  assert.match(source, /AiSpecialPlanner\.evaluateSpecials\(snapshot/);
+  assert.match(source, /characterId: character\.characterId/);
+  assert.match(source, /specialCooldown: character\.weaponState\?\.specialCooldown/);
+  assert.match(source, /decision\.action\?\.attackType === "special"/);
+  assert.match(source, /fire\("special"\)/);
+  assert.match(source, /normalExpectedDamage/);
+});
