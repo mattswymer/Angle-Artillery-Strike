@@ -734,7 +734,7 @@
       // dedicated tactical evaluator; this layer compares their value with
       // the verified normal shot and a safe movement proposal.
       const normalExpectedDamage = shot
-        ? (shot.hit ? 40 : Math.max(1, 40 * (1 - shot.closestApproach / 2.25)))
+        ? (shot.hit ? 30 : Math.max(1, 30 * (1 - shot.closestApproach / 2.25)))
         : 0;
       const normalAttack = shot ? {
         type: "attack",
@@ -749,13 +749,27 @@
           ? "A physics-verified direct hit is available"
           : "A physics-verified controlled near miss is available"
       } : null;
+      const special = WeaponSystem.specialFor(character.characterId);
+      const preferredRangeByBehavior = {
+        shotgun: 3.8,
+        flamethrower: 4.5,
+        shockwave: 4.5,
+        terrain-saw: 7,
+        sniper: 18,
+        machine-gun: 16,
+        homing: 12,
+        ricochet: 12
+      };
+      const preferredRange = preferredRangeByBehavior[special?.behavior] || 12;
       const specialAttacks = AiSpecialPlanner.evaluateSpecials(snapshot, {
         characterId: character.characterId,
         specialCooldown: character.weaponState?.specialCooldown || 0,
         difficulty: aiDifficulty,
         muzzleOrigins
       });
-      const movementResult = AiMovement.evaluateMovement(snapshot);
+      const movementResult = AiMovement.evaluateMovement(snapshot, {
+        preferredRange
+      });
       const decision = AiDecision.chooseAction({
         attacks: [...(normalAttack ? [normalAttack] : []), ...specialAttacks],
         movement: movementResult,
@@ -770,6 +784,8 @@
         reason: decision.reason,
         candidates: decision.candidates.map(candidate => ({
           type: candidate.type,
+          behavior: candidate.action?.specialBehavior || candidate.action?.attackType || candidate.action?.reason,
+          score: candidate.action?.score ?? candidate.action?.rawBenefit,
           utility: candidate.utility,
           selected: candidate.selected
         })),
