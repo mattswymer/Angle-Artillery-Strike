@@ -730,21 +730,34 @@
         seed: String(seed) + ":" + String(turnNumber) + ":" + shooter.id
       });
 
-      // Compare the validated normal shot against a movement proposal. The
-      // shot solver remains responsible for aiming; this layer only chooses
-      // whether spending the turn on positioning is worthwhile.
+      // The normal solver owns ordinary aiming. Special attacks use their
+      // dedicated tactical evaluator; this layer compares their value with
+      // the verified normal shot and a safe movement proposal.
+      const normalExpectedDamage = shot
+        ? (shot.hit ? 40 : Math.max(1, 40 * (1 - shot.closestApproach / 2.25)))
+        : 0;
+      const normalAttack = shot ? {
+        type: "attack",
+        attackType: "normal",
+        score: normalExpectedDamage,
+        expectedDamage: normalExpectedDamage,
+        knockoffScore: 0,
+        indirectScore: 0,
+        targetId: shot.targetId,
+        normalShot: true,
+        reason: shot.hit
+          ? "A physics-verified direct hit is available"
+          : "A physics-verified controlled near miss is available"
+      } : null;
+      const specialAttacks = AiSpecialPlanner.evaluateSpecials(snapshot, {
+        characterId: character.characterId,
+        specialCooldown: character.weaponState?.specialCooldown || 0,
+        difficulty: aiDifficulty,
+        muzzleOrigins
+      });
       const movementResult = AiMovement.evaluateMovement(snapshot);
       const decision = AiDecision.chooseAction({
-        attacks: shot ? [{
-          type: "attack",
-          attackType: "normal",
-          score: 1,
-          expectedDamage: 1,
-          knockoffScore: 0,
-          indirectScore: 0,
-          targetId: shot.targetId,
-          reason: "A viable physics-verified shot is available"
-        }] : [],
+        attacks: [...(normalAttack ? [normalAttack] : []), ...specialAttacks],
         movement: movementResult,
         difficulty: aiDifficulty,
         seed: String(seed) + ":" + String(turnNumber) + ":" + shooter.id + ":decision"
@@ -767,6 +780,27 @@
           reason: movementResult.action.reason
         } : null
       });
+
+      if (decision.action?.type === "attack" &&
+          decision.action.attackType === "special") {
+        const specialAttack = decision.action;
+        if (Number.isFinite(specialAttack.angleDegrees)) {
+          angleInput.value = String(Math.round(specialAttack.angleDegrees));
+        }
+        if (Number.isFinite(specialAttack.power)) {
+          powerInput.value = String(Math.round(specialAttack.power));
+        }
+        setAimLabels();
+        saveActiveAim();
+        statusEl.textContent = "CPU using " +
+          (WeaponSystem.specialFor(character.characterId)?.name || "special attack") +
+          " — " + specialAttack.reason;
+        aiExecutingAction = true;
+        fire("special");
+        aiExecutingAction = false;
+        if (!projectile && !pendingTurnChange && activeAction !== "attack") changeTurn();
+        return;
+      }
 
       if (decision.action?.type === "move") {
         const move = decision.action;
