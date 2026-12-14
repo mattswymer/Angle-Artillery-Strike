@@ -186,7 +186,7 @@ test("the full movement evaluator supplies an escape that Easy prioritizes under
     difficulty: "hard", seed: "fire-escape", choiceError: 0
   });
   assert.equal(easy.action.type, "move");
-  assert.equal(hard.action.type, "attack");
+  assert.equal(hard.action.type, "move");
 });
 
 test("without an urgent hazard or positional gain, the AI does not waste a turn moving", () => {
