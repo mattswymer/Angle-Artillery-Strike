@@ -63,7 +63,7 @@ test("Easy, Medium, and Hard can select meaningful weapon-range positioning", ()
   const move = {
     currentProtection: { hazardRisk: 0, edgeRisk: 0, incomingExposure: 0 },
     action: {
-      type: "move", score: 2.2, rawBenefit: 3.2, rangeGain: 1.2,
+      type: "move", score: 2.8, rawBenefit: 3.8, rangeGain: 1.2,
       reason: "Move toward effective weapon range",
       destination: { x: 7, y: 0.025 }
     }
