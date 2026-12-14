@@ -143,20 +143,27 @@
     const bestAttackUtility = candidates.reduce((best, candidate) =>
       candidate.category === "attack" ? Math.max(best, candidate.utility) : best, -Infinity);
     const movementAction = movement?.action;
-    const movementUtility = movementIsUrgent && Number.isFinite(baseMovementUtility)
-      ? Math.max(baseMovementUtility, bestAttackUtility + 1)
-      : baseMovementUtility;
     const tacticalGain = Math.max(
       Number.isFinite(movementAction?.protectionGain) ? movementAction.protectionGain : 0,
       Number.isFinite(movementAction?.hazardRelief) ? movementAction.hazardRelief : 0,
       Number.isFinite(movementAction?.edgeRelief) ? movementAction.edgeRelief : 0,
-      Number.isFinite(movementAction?.firingLaneGain) ? movementAction.firingLaneGain : 0
+      Number.isFinite(movementAction?.firingLaneGain) ? movementAction.firingLaneGain : 0,
+      Number.isFinite(movementAction?.rangeGain) ? movementAction.rangeGain : 0
     );
-    const movementCanCompete = !Number.isFinite(bestAttackUtility) ||
-      (difficulty === "easy" && movementUtility >= bestAttackUtility * 0.45) ||
-      (difficulty === "medium" && movementUtility >= bestAttackUtility * 1.15) ||
-      (difficulty === "hard" && movementUtility >= bestAttackUtility * 0.95 &&
-        tacticalGain >= 0.2);
+    // Movement and attack scores are estimates on different scales. Do not
+    // compare their raw numbers directly: a 40-point damage estimate must not
+    // automatically erase every useful positional action.
+    const movementThreshold = difficulty === "easy" ? 1.4
+      : difficulty === "hard" ? 3.5 : 2.8;
+    const movementCanCompete = Number.isFinite(baseMovementUtility) &&
+      Number.isFinite(movementAction?.rawBenefit) &&
+      movementAction.rawBenefit >= movementThreshold &&
+      (difficulty !== "hard" || tacticalGain >= 0.65);
+    const movementUtility = movementIsUrgent && Number.isFinite(baseMovementUtility)
+      ? Math.max(baseMovementUtility, bestAttackUtility + 1)
+      : movementCanCompete
+        ? Math.max(baseMovementUtility, bestAttackUtility + 0.5)
+        : baseMovementUtility;
     if (Number.isFinite(movementUtility) &&
         (!Number.isFinite(bestAttackUtility) || movementIsUrgent || movementCanCompete)) {
       candidates.push({ action: movementAction, utility: movementUtility, category: "move" });
