@@ -754,9 +754,9 @@
         shotgun: 3.8,
         flamethrower: 4.5,
         shockwave: 4.5,
-        terrain-saw: 7,
+        'terrain-saw': 7,
         sniper: 18,
-        machine-gun: 16,
+        'machine-gun': 16,
         homing: 12,
         ricochet: 12
       };
