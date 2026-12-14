@@ -246,16 +246,16 @@
           path: Object.freeze(path.points.slice()),
           reason: hazardRelief > 0.35
             ? "Escape a nearby hazard"
-            : protectionGain > 0.2
-              ? "Move to a better-protected position"
-              : edgeRelief > 0.2
-                ? "Move away from a lethal boundary"
-                : firingLaneGain > 0.2
-                  ? "Create a clearer firing lane"
-                  : rangeGain > 0.2
-                    ? "Move toward effective weapon range"
-                    : rangeGain < -0.2
-                      ? "Create room for a longer-range attack"
+            : rangeGain > 0.2
+              ? "Move toward effective weapon range"
+              : rangeGain < -0.2
+                ? "Create room for a longer-range attack"
+                : protectionGain > 0.2
+                  ? "Move to a better-protected position"
+                  : edgeRelief > 0.2
+                    ? "Move away from a lethal boundary"
+                    : firingLaneGain > 0.2
+                      ? "Create a clearer firing lane"
                       : "Improve the next firing position"
         }));
       }
