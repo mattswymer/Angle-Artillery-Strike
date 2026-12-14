@@ -158,7 +158,7 @@
     const movementCanCompete = Number.isFinite(baseMovementUtility) &&
       Number.isFinite(movementAction?.rawBenefit) &&
       movementAction.rawBenefit >= movementThreshold &&
-      (difficulty !== "hard" || tacticalGain >= 0.65);
+      (difficulty === "easy" || tacticalGain >= (difficulty === "hard" ? 0.65 : 0.2));
     const movementUtility = movementIsUrgent && Number.isFinite(baseMovementUtility)
       ? Math.max(baseMovementUtility, bestAttackUtility + 1)
       : movementCanCompete
