@@ -60,7 +60,7 @@ test("live CPU fires the solver's integer angle and power without random persona
   assert.match(source, /powerInput\.value = String\(Math\.round\(shot\.power\)\)/);
   assert.match(source, /fire\("normal"\)/);
   assert.doesNotMatch(source, /AiDecision\.applyAimError/);
-  assert.match(source, /AiMovement\.evaluateMovement\(snapshot\)/);
+  assert.match(source, /AiMovement\.evaluateMovement\(snapshot, \{ preferredRange \}\)/);
   assert.match(source, /AiDecision\.chooseAction\(/);
   assert.match(source, /decision\.action\?\.type === "move"/);
   assert.match(source, /aiMoveNoProgress >= 2/);
