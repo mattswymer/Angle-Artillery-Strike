@@ -138,6 +138,29 @@ test("a move that escapes a nearby hazard is preferred over staying put", () => 
   assert.ok(result.action.destination.x > snapshot.actor.x);
 });
 
+test("movement improves weapon engagement range when an enemy is too far away", () => {
+  const snapshot = makeSnapshot({
+    actorX: 5,
+    enemies: [{ id: "blue-1", lastKnown: { x: 17, y: 0.025 }, confidence: 1 }]
+  });
+  const result = AiMovement.evaluateMovement(snapshot, { preferredRange: 6 });
+  assert.ok(result.action);
+  assert.ok(result.action.direction > 0);
+  assert.ok(result.action.rangeGain > 0);
+  assert.match(result.action.reason, /effective weapon range/);
+});
+
+test("movement creates space when a close-range specialist is inside preferred range", () => {
+  const snapshot = makeSnapshot({
+    actorX: 5,
+    enemies: [{ id: "blue-1", lastKnown: { x: 7, y: 0.025 }, confidence: 1 }]
+  });
+  const result = AiMovement.evaluateMovement(snapshot, { preferredRange: 6 });
+  assert.ok(result.action);
+  assert.ok(result.action.direction < 0);
+  assert.ok(result.action.rangeGain > 0);
+});
+
 test("movement planning is read-only and rejects malformed distance options", () => {
   const snapshot = makeSnapshot();
   const before = JSON.stringify(snapshot);
