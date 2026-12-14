@@ -11,7 +11,7 @@
   const PROFILES = Object.freeze({
     easy: Object.freeze({
       attackWeight: 1.05,
-      movementWeight: 0.8,
+      movementWeight: 1.8,
       protectionUrgency: 14.0,
       choiceError: 0.10,
       choiceWindow: 0.20,
@@ -139,10 +139,13 @@
     // Easy reacts more often; Medium protects a reasonable shot; Hard moves
     // only when the positional gain is substantial enough to justify a turn.
     const movementIsUrgent = urgentProtection >= 0.65;
-    const movementUtility = scoreMovement(movement, profile);
+    const baseMovementUtility = scoreMovement(movement, profile);
     const bestAttackUtility = candidates.reduce((best, candidate) =>
       candidate.category === "attack" ? Math.max(best, candidate.utility) : best, -Infinity);
     const movementAction = movement?.action;
+    const movementUtility = movementIsUrgent && Number.isFinite(baseMovementUtility)
+      ? Math.max(baseMovementUtility, bestAttackUtility + 1)
+      : baseMovementUtility;
     const tacticalGain = Math.max(
       Number.isFinite(movementAction?.protectionGain) ? movementAction.protectionGain : 0,
       Number.isFinite(movementAction?.hazardRelief) ? movementAction.hazardRelief : 0,
