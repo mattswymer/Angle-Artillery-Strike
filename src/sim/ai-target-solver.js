@@ -351,9 +351,41 @@
       hash ^= character.charCodeAt(0);
       hash = Math.imul(hash, 16777619);
     }
-    // Favor the intended impact-space error, then a strong direct shot.
-    // Stable seeded variation prevents identical tie-breaking every match.
-    pool.sort((a, b) =>
+    const solutionOrder = (a, b) =>
+      Number(b.hit === true) - Number(a.hit === true) ||
+      (b.robustness || 0) - (a.robustness || 0) ||
+      Math.abs(a.closestApproach - desiredMissFor(a)) -
+        Math.abs(b.closestApproach - desiredMissFor(b)) ||
+      Number(b.directFire === true) - Number(a.directFire === true) ||
+      (Number.isFinite(a.targetDistance) ? a.targetDistance : Infinity) -
+        (Number.isFinite(b.targetDistance) ? b.targetDistance : Infinity) ||
+      b.power - a.power;
+
+    // Keep the best viable shot for each opponent before choosing a target.
+    // A global top-12 shortlist can otherwise be filled by one target's many
+    // similar trajectories and repeatedly ignore equally viable opponents.
+    const bestByTarget = new Map();
+    for (const candidate of pool) {
+      const key = String(candidate.targetId);
+      const previous = bestByTarget.get(key);
+      if (!previous || solutionOrder(candidate, previous) < 0) {
+        bestByTarget.set(key, candidate);
+      }
+    }
+    const targetOptions = [...bestByTarget.values()].sort(solutionOrder);
+    const bestTarget = targetOptions[0];
+    const eligibleTargets = targetOptions.filter(candidate =>
+      candidate.hit === bestTarget.hit &&
+      (candidate.robustness || 0) >= Math.max(0,
+        (bestTarget.robustness || 0) - margin)
+    );
+    // Seeded variation distributes attention among opponents with comparable
+    // shots without sacrificing a clearly better hit or trajectory.
+    const selectedTarget = eligibleTargets[(hash >>> 0) % eligibleTargets.length];
+    const targetPool = pool.filter(item =>
+      String(item.targetId) === String(selectedTarget.targetId)
+    );
+    targetPool.sort((a, b) =>
       Math.abs(a.closestApproach - desiredMissFor(a)) -
         Math.abs(b.closestApproach - desiredMissFor(b)) ||
       Number(b.directFire === true) - Number(a.directFire === true) ||
@@ -362,8 +394,7 @@
       b.power - a.power ||
       (b.robustness || 0) - (a.robustness || 0)
     );
-    const shortlist = pool.slice(0, Math.min(12, pool.length));
-    return shortlist[(hash >>> 0) % shortlist.length];
+    return targetPool[0];
   }
 
   return {
