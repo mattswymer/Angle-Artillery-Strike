@@ -142,3 +142,29 @@ test("terrain between shooter and target invalidates a direct near miss", () => 
   assert.equal(clear, false);
   assert.equal(nonTerrain, false);
 });
+
+test("target selection distributes comparable viable shots across opponents", () => {
+  const solutions = [];
+  for (const targetId of ["blue-1", "blue-2", "blue-3"]) {
+    for (let index = 0; index < 20; index++) {
+      solutions.push({
+        targetId,
+        hit: true,
+        closestApproach: 0,
+        targetDistance: 18 + index * 0.1,
+        directFire: false,
+        power: 70 + index,
+        robustness: 8
+      });
+    }
+  }
+  const selectedTargets = new Set();
+  for (let seed = 0; seed < 30; seed++) {
+    const selected = AiTargetSolver.selectSolution(solutions, {
+      difficulty: "medium",
+      seed: "target-balance-" + seed
+    });
+    selectedTargets.add(selected.targetId);
+  }
+  assert.equal(selectedTargets.size, 3);
+});
