@@ -86,7 +86,7 @@ test("live CPU evaluates ready special attacks and can execute a selected specia
   assert.match(source, /AiSpecialPlanner\.evaluateSpecials\(snapshot/);
   assert.match(source, /characterId: character\.characterId/);
   assert.match(source, /specialCooldown: character\.weaponState\?\.specialCooldown/);
-  assert.match(source, /decision\.action\?\.attackType === "special"/);
+  assert.match(source, /decision\.action\?\.type === "attack" &&\s*decision\.action\.attackType === "special"/);
   assert.match(source, /fire\("special"\)/);
   assert.match(source, /normalExpectedDamage/);
 });
