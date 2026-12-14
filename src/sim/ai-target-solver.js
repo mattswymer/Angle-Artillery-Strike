@@ -308,10 +308,14 @@
 
     // Each shooter-target pairing has its own world-space error band.
     // Never let one opponent's learning progress alter another pairing.
+    const hitPool = pool.filter(item => item.hit === true);
     const nearPool = pool.filter(item =>
       Math.abs(item.closestApproach - desiredMissFor(item)) <= toleranceFor(item)
     );
-    if (nearPool.length) pool = nearPool;
+    // Never discard a verified hit merely to satisfy the intentional-miss
+    // band. Controlled near misses are a fallback when no hit is available.
+    if (hitPool.length) pool = hitPool;
+    else if (nearPool.length) pool = nearPool;
 
     // Avoid repeating an unproductive terrain impact when another viable
     // trajectory reaches the target area and lands somewhere different.
@@ -386,6 +390,7 @@
       String(item.targetId) === String(selectedTarget.targetId)
     );
     targetPool.sort((a, b) =>
+      Number(b.hit === true) - Number(a.hit === true) ||
       Math.abs(a.closestApproach - desiredMissFor(a)) -
         Math.abs(b.closestApproach - desiredMissFor(b)) ||
       Number(b.directFire === true) - Number(a.directFire === true) ||
