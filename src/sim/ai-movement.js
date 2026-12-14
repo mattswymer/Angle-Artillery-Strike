@@ -185,6 +185,20 @@
       : snapshot;
     const currentProtection = AiProtection.evaluatePosition(evaluationSnapshot, currentPosition);
     const currentLane = firingLaneValue(snapshot, currentPosition, options);
+    const preferredRange = Number.isFinite(options.preferredRange)
+      ? Math.max(2, options.preferredRange) : 12;
+    const nearestEnemy = snapshot.enemyTracks
+      .filter(enemy => enemy?.lastKnown &&
+        Number.isFinite(enemy.lastKnown.x) && Number.isFinite(enemy.lastKnown.y))
+      .sort((a, b) =>
+        Math.hypot(a.lastKnown.x - actor.x, a.lastKnown.y - actor.y) -
+        Math.hypot(b.lastKnown.x - actor.x, b.lastKnown.y - actor.y)
+      )[0] || null;
+    const currentEnemyDistance = nearestEnemy
+      ? Math.hypot(nearestEnemy.lastKnown.x - actor.x, nearestEnemy.lastKnown.y - actor.y)
+      : null;
+    const currentRangeError = currentEnemyDistance == null
+      ? 0 : Math.abs(currentEnemyDistance - preferredRange);
     const candidates = [];
 
     for (const direction of [-1, 1]) {
@@ -199,12 +213,19 @@
         const hazardRelief = currentProtection.hazardRisk - protection.hazardRisk;
         const edgeRelief = currentProtection.edgeRisk - protection.edgeRisk;
         const firingLaneGain = lane - currentLane;
+        const enemyDistance = nearestEnemy
+          ? Math.hypot(nearestEnemy.lastKnown.x - destination.x,
+              nearestEnemy.lastKnown.y - destination.y)
+          : null;
+        const rangeGain = enemyDistance == null
+          ? 0 : currentRangeError - Math.abs(enemyDistance - preferredRange);
         const travelPenalty = distance * 0.06;
         const rawBenefit =
           protectionGain * 2.2 +
           hazardRelief * 2.8 +
           edgeRelief * 1.5 +
-          firingLaneGain * 1.4;
+          firingLaneGain * 1.4 +
+          rangeGain * 2.6;
         const score = rawBenefit - turnCost - travelPenalty;
         candidates.push(Object.freeze({
           type: "move",
@@ -217,6 +238,9 @@
           hazardRelief,
           edgeRelief,
           firingLaneGain,
+          rangeGain,
+          preferredRange,
+          enemyDistance,
           currentProtection,
           destinationProtection: protection,
           path: Object.freeze(path.points.slice()),
@@ -228,7 +252,11 @@
                 ? "Move away from a lethal boundary"
                 : firingLaneGain > 0.2
                   ? "Create a clearer firing lane"
-                  : "Improve the next firing position"
+                  : rangeGain > 0.2
+                    ? "Move toward effective weapon range"
+                    : rangeGain < -0.2
+                      ? "Create room for a longer-range attack"
+                      : "Improve the next firing position"
         }));
       }
     }
