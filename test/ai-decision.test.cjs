@@ -59,10 +59,43 @@ test("difficulty profiles change the balance between attacking and protective mo
   assert.equal(hard.action.type, "attack");
 });
 
+test("Easy, Medium, and Hard can select meaningful weapon-range positioning", () => {
+  const move = {
+    currentProtection: { hazardRisk: 0, edgeRisk: 0, incomingExposure: 0 },
+    action: {
+      type: "move", score: 2.2, rawBenefit: 3.2, rangeGain: 1.2,
+      reason: "Move toward effective weapon range",
+      destination: { x: 7, y: 0.025 }
+    }
+  };
+  for (const difficulty of ["easy", "medium", "hard"]) {
+    const result = AiDecision.chooseAction({
+      attacks: [attack(30)], movement: move, difficulty,
+      seed: "range-move-" + difficulty, choiceError: 0
+    });
+    assert.equal(result.action.type, "move", difficulty);
+  }
+});
+
 test("Medium prefers a safe direct attack over a modest positioning move", () => {
   const result = AiDecision.chooseAction({
     attacks: [attack(10)], movement: movement(7),
     difficulty: "medium", seed: 9, choiceError: 0
+  });
+  assert.equal(result.action.type, "attack");
+});
+
+test("Hard rejects movement that has no meaningful tactical gain", () => {
+  const result = AiDecision.chooseAction({
+    attacks: [attack(30)],
+    movement: {
+      currentProtection: { hazardRisk: 0, edgeRisk: 0, incomingExposure: 0 },
+      action: {
+        type: "move", score: 2.5, rawBenefit: 2.9, rangeGain: 0.1,
+        protectionGain: 0, hazardRelief: 0, edgeRelief: 0, firingLaneGain: 0
+      }
+    },
+    difficulty: "hard", seed: "hard-no-move", choiceError: 0
   });
   assert.equal(result.action.type, "attack");
 });
