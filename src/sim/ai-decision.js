@@ -11,7 +11,7 @@
   const PROFILES = Object.freeze({
     easy: Object.freeze({
       attackWeight: 1.05,
-      movementWeight: 0.35,
+      movementWeight: 0.8,
       protectionUrgency: 14.0,
       choiceError: 0.10,
       choiceWindow: 0.20,
@@ -20,7 +20,7 @@
     }),
     medium: Object.freeze({
       attackWeight: 1.10,
-      movementWeight: 0.55,
+      movementWeight: 0.5,
       protectionUrgency: 1.8,
       choiceError: 0.08,
       choiceWindow: 0.15,
@@ -29,7 +29,7 @@
     }),
     hard: Object.freeze({
       attackWeight: 1.2,
-      movementWeight: 0.45,
+      movementWeight: 0.8,
       protectionUrgency: 1.0,
       choiceError: 0.05,
       choiceWindow: 0.10,
@@ -135,13 +135,28 @@
       Number.isFinite(protection.edgeRisk) ? protection.edgeRisk : 0,
       Number.isFinite(protection.incomingExposure) ? protection.incomingExposure * 0.5 : 0
     );
-    // If there is a plausible shot, take it. Do not spend a turn on small
-    // positional improvements while an opponent is available to engage.
-    // Retreat remains valid when the battlefield presents urgent danger.
+    // Movement policy differs by difficulty, but danger is never ignored.
+    // Easy reacts more often; Medium protects a reasonable shot; Hard moves
+    // only when the positional gain is substantial enough to justify a turn.
     const movementIsUrgent = urgentProtection >= 0.65;
     const movementUtility = scoreMovement(movement, profile);
-    if (Number.isFinite(movementUtility) && (!attacks.length || movementIsUrgent)) {
-      candidates.push({ action: movement.action, utility: movementUtility, category: "move" });
+    const bestAttackUtility = candidates.reduce((best, candidate) =>
+      candidate.category === "attack" ? Math.max(best, candidate.utility) : best, -Infinity);
+    const movementAction = movement?.action;
+    const tacticalGain = Math.max(
+      Number.isFinite(movementAction?.protectionGain) ? movementAction.protectionGain : 0,
+      Number.isFinite(movementAction?.hazardRelief) ? movementAction.hazardRelief : 0,
+      Number.isFinite(movementAction?.edgeRelief) ? movementAction.edgeRelief : 0,
+      Number.isFinite(movementAction?.firingLaneGain) ? movementAction.firingLaneGain : 0
+    );
+    const movementCanCompete = !Number.isFinite(bestAttackUtility) ||
+      (difficulty === "easy" && movementUtility >= bestAttackUtility * 0.45) ||
+      (difficulty === "medium" && movementUtility >= bestAttackUtility * 1.15) ||
+      (difficulty === "hard" && movementUtility >= bestAttackUtility * 0.95 &&
+        tacticalGain >= 0.2);
+    if (Number.isFinite(movementUtility) &&
+        (!Number.isFinite(bestAttackUtility) || movementIsUrgent || movementCanCompete)) {
+      candidates.push({ action: movementAction, utility: movementUtility, category: "move" });
     }
 
     candidates.sort((a, b) => {
