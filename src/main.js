@@ -148,6 +148,10 @@
   let aiScheduledCharacter = null;
   let aiThinkingUntil = 0;
   let aiMovementAutoEnd = false;
+  let aiMoveProgressElapsed = 0;
+  let aiMoveLastX = 0;
+  let aiMoveStartX = 0;
+  let aiMoveNoProgress = 0;
   let aiExecutingAction = false;
   let jumpQueued = false;
   let jumpBufferTime = 0;
@@ -726,6 +730,57 @@
         seed: String(seed) + ":" + String(turnNumber) + ":" + shooter.id
       });
 
+      // Compare the validated normal shot against a movement proposal. The
+      // shot solver remains responsible for aiming; this layer only chooses
+      // whether spending the turn on positioning is worthwhile.
+      const movementResult = AiMovement.evaluateMovement(snapshot);
+      const decision = AiDecision.chooseAction({
+        attacks: shot ? [{
+          type: "attack",
+          attackType: "normal",
+          score: 1,
+          expectedDamage: 1,
+          knockoffScore: 0,
+          indirectScore: 0,
+          targetId: shot.targetId,
+          reason: "A viable physics-verified shot is available"
+        }] : [],
+        movement: movementResult,
+        difficulty: aiDifficulty,
+        seed: String(seed) + ":" + String(turnNumber) + ":" + shooter.id + ":decision"
+      });
+
+      console.info("[CPU decision]", {
+        turnNumber,
+        actor: shooter,
+        selected: decision.action?.type || "end-turn",
+        reason: decision.reason,
+        candidates: decision.candidates.map(candidate => ({
+          type: candidate.type,
+          utility: candidate.utility,
+          selected: candidate.selected
+        })),
+        movement: movementResult.action ? {
+          direction: movementResult.action.direction,
+          distance: movementResult.action.distance,
+          destination: movementResult.action.destination,
+          reason: movementResult.action.reason
+        } : null
+      });
+
+      if (decision.action?.type === "move") {
+        const move = decision.action;
+        tapMoveDirection = move.direction;
+        tapMoveRemaining = Math.max(0.2, move.distance / 2.7);
+        aiMovementAutoEnd = true;
+        aiMoveProgressElapsed = 0;
+        aiMoveLastX = shooterPosition.x;
+        aiMoveStartX = shooterPosition.x;
+        aiMoveNoProgress = 0;
+        statusEl.textContent = "CPU repositioning — " + move.reason;
+        return;
+      }
+
       console.info("[CPU targeting]", {
         turnNumber,
         shooter: { id: snapshot.actor.id, x: snapshot.actor.x, y: snapshot.actor.y },
@@ -980,6 +1035,23 @@
     }
 
     character.setMove(direction, FIXED_STEP);
+    if (aiMovementAutoEnd) {
+      aiMoveProgressElapsed += FIXED_STEP;
+      if (aiMoveProgressElapsed >= 0.3) {
+        const currentX = character.body.getPosition().x;
+        const progress = Math.abs(currentX - aiMoveLastX);
+        if (progress < 0.08) aiMoveNoProgress++;
+        else aiMoveNoProgress = 0;
+        aiMoveLastX = currentX;
+        aiMoveProgressElapsed = 0;
+        // A blocked route must not consume the whole turn budget. Two
+        // consecutive checks without meaningful horizontal progress end it.
+        if (aiMoveNoProgress >= 2) {
+          tapMoveRemaining = 0;
+          statusEl.textContent = "CPU movement stopped — route blocked";
+        }
+      }
+    }
     const grounded = isGrounded(character);
     character.grounded = grounded;
     if (grounded) coyoteTime = 0.12;
@@ -997,6 +1069,8 @@
     }
     if (aiMovementAutoEnd && tapMoveRemaining <= 0 && activeAction === "move") {
       aiMovementAutoEnd = false;
+      aiMoveProgressElapsed = 0;
+      aiMoveNoProgress = 0;
       tapMoveDirection = 0;
       changeTurn();
     }
