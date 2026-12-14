@@ -55,7 +55,7 @@ test("difficulty profiles change the balance between attacking and protective mo
     attacks: [attack(10)], movement: movement(9.2),
     difficulty: "hard", seed: 1, choiceError: 0
   });
-  assert.equal(easy.action.type, "attack");
+  assert.equal(easy.action.type, "move");
   assert.equal(hard.action.type, "attack");
 });
 
